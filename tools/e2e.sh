@@ -124,12 +124,33 @@
 #     hook rescale 15*8/6=20 would read 6), string drop, +2 damage.
 #     Derivation: evidence/silentgear/sword/derivation.md (the tier-window
 #     gate leg is blocked there: `GearSwordItem.createToolProperties`).
+#  AJ. cross-gear refusals, dagger half: pickaxe, axe, shovel, hoe and
+#     sword_blade heads on the dagger blueprint are each refused by name
+#     (`... is not a silentgear:dagger_blade.`) and add no dagger.
+#  AK. iron dagger: dagger blueprint + dagger blade + rod assembles
+#     `silentgear:dagger` (250/6/14/iron readout); its patch is
+#     max_damage only (the sword branch: `GearDaggerItem extends
+#     GearSwordItem`, same fixed template rules).
+#  AL. iron dagger mines a pumpkin in exactly 20 ticks (template
+#     #sword_efficient speed 1.5), drops the pumpkin, takes 2 damage.
+#  AM. iron dagger mines a cobweb in exactly 8 ticks (template speed 15),
+#     drops string, +2 damage.
+#  AN. diamond dagger: assembles 1561/8/10, held max_damage 1561, patch
+#     still max_damage only.
+#  AO. diamond dagger mines a pumpkin in the SAME exactly 20 ticks,
+#     drop + 2 damage.
+#  AP. diamond dagger mines a cobweb in the SAME exactly 8 ticks (a
+#     digger hook rescale 15*8/6=20 would read 6), string drop, +2 damage.
+#     Derivation: evidence/silentgear/dagger/derivation.md (the
+#     `GearDaggerItem.hurtEnemy` invulnerability-time cut is recorded
+#     `blocked(...)` there — no attack assertion is made).
 #
-# SELFTEST=1 inverts the diamond sword cobweb tick expectation (phase AI
-# expects 6, the digger-rescaled value), so the run must exit 1 at phase
-# AI, after every pickaxe, axe, shovel, hoe and sword leg has passed; that
-# proves the sword template assertion can fail. (Phase AB's expectation is
-# no longer inverted; it was the hoe slice's selftest point.)
+# SELFTEST=1 inverts the diamond dagger cobweb tick expectation (phase
+# AP expects 6, the digger-rescaled value), so the run must exit 1 at
+# phase AP, after every pickaxe, axe, shovel, hoe, sword and dagger leg
+# has passed; that proves the dagger template assertion can fail.
+# (Phase AI's expectation is no longer inverted; it was the sword
+# slice's selftest point.)
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
 # flat SDK package, because a native mod is compiled into `horizon-client`:
@@ -1300,15 +1321,234 @@ clear_drops
 ctl break 4 101 3 --timeout 2 >/tmp/opencode/silentgear-sword-cobweb-diamond.json || true
 swaibrk=$(cat /tmp/opencode/silentgear-sword-cobweb-diamond.json)
 echo "  diamond sword cobweb break: $swaibrk"
-expected_sword_cobweb_ticks=8
-if [ "$SELFTEST" = 1 ]; then expected_sword_cobweb_ticks=6; fi
 jq -e '.block == "minecraft:air"' <<<"$swaibrk" >/dev/null || fail "the diamond sword did not break the cobweb: $swaibrk"
-jq -e ".ticks == $expected_sword_cobweb_ticks" <<<"$swaibrk" >/dev/null \
-    || fail "the diamond sword's cobweb ticks are $(jq -r '.ticks // -1' <<<"$swaibrk"), expected exactly $expected_sword_cobweb_ticks (template speed 15, hardness 4.0, ÷30; a digger hook rescale 15*8/6=20 would read 6)"
+jq -e ".ticks == 8" <<<"$swaibrk" >/dev/null \
+    || fail "the diamond sword's cobweb ticks are $(jq -r '.ticks // -1' <<<"$swaibrk"), expected exactly 8 (template speed 15, hardness 4.0, ÷30; a digger hook rescale 15*8/6=20 would read 6)"
 jq -e '.drops["minecraft:string"] == 1' <<<"$swaibrk" >/dev/null || fail "the diamond sword broke the cobweb without its string drop: $swaibrk"
 ctl wait 4 >/dev/null
 swaidamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the cobweb (diamond sword): $swaidamage"
 [ "$swaidamage" = 4 ] || fail "the diamond sword's damage is $swaidamage, expected 4 (2 per block)"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds)"
+echo "== AJ. controls: pickaxe, axe, shovel, hoe and sword_blade are refused for the dagger =="
+# Earlier refusals left parts carried; clear them so each count below is exact.
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl command "clear @s silentgear:axe_head" >/dev/null
+ctl command "clear @s silentgear:shovel_head" >/dev/null
+ctl command "clear @s silentgear:hoe_head" >/dev/null
+ctl command "clear @s silentgear:sword_blade" >/dev/null
+ctl command "clear @s silentgear:dagger_blade" >/dev/null
+ctl command "clear @s silentgear:dagger_blueprint" >/dev/null
+ctl command "clear @s silentgear:rod" >/dev/null
+ctl wait 4
+ctl give silentgear:dagger_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble dagger iron wood"
+wrong_pick_dagger=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:dagger_blade" | head -1 || true)
+echo "  refusal: $wrong_pick_dagger"
+case "$wrong_pick_dagger" in
+    *"a silentgear:pickaxe_head is not a silentgear:dagger_blade."*) ;;
+    *) fail "a pickaxe head was not refused as a dagger blade: $wrong_pick_dagger" ;;
+esac
+[ "$(count silentgear:dagger)" = 0 ] || fail "the wrong-head assembly added a dagger"
+
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl give silentgear:axe_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the AJ refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble dagger iron wood"
+wrong_axe_dagger=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:dagger_blade" | head -1 || true)
+echo "  refusal: $wrong_axe_dagger"
+case "$wrong_axe_dagger" in
+    *"a silentgear:axe_head is not a silentgear:dagger_blade."*) ;;
+    *) fail "an axe head was not refused as a dagger blade: $wrong_axe_dagger" ;;
+esac
+[ "$(count silentgear:dagger)" = 0 ] || fail "the wrong-head assembly added a dagger"
+
+ctl command "clear @s silentgear:axe_head" >/dev/null
+ctl give silentgear:shovel_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the AJ refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble dagger iron wood"
+wrong_shovel_dagger=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:dagger_blade" | head -1 || true)
+echo "  refusal: $wrong_shovel_dagger"
+case "$wrong_shovel_dagger" in
+    *"a silentgear:shovel_head is not a silentgear:dagger_blade."*) ;;
+    *) fail "a shovel head was not refused as a dagger blade: $wrong_shovel_dagger" ;;
+esac
+[ "$(count silentgear:dagger)" = 0 ] || fail "the wrong-head assembly added a dagger"
+
+ctl command "clear @s silentgear:shovel_head" >/dev/null
+ctl give silentgear:hoe_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the AJ refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble dagger iron wood"
+wrong_hoe_dagger=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:dagger_blade" | head -1 || true)
+echo "  refusal: $wrong_hoe_dagger"
+case "$wrong_hoe_dagger" in
+    *"a silentgear:hoe_head is not a silentgear:dagger_blade."*) ;;
+    *) fail "a hoe head was not refused as a dagger blade: $wrong_hoe_dagger" ;;
+esac
+[ "$(count silentgear:dagger)" = 0 ] || fail "the wrong-head assembly added a dagger"
+
+ctl command "clear @s silentgear:hoe_head" >/dev/null
+ctl give silentgear:sword_blade 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the AJ refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble dagger iron wood"
+wrong_sword_dagger=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:dagger_blade" | head -1 || true)
+echo "  refusal: $wrong_sword_dagger"
+case "$wrong_sword_dagger" in
+    *"a silentgear:sword_blade is not a silentgear:dagger_blade."*) ;;
+    *) fail "a sword blade was not refused as a dagger blade: $wrong_sword_dagger" ;;
+esac
+[ "$(count silentgear:dagger)" = 0 ] || fail "the wrong-head assembly added a dagger"
+
+echo "== AK. a dagger blade + rod assemble on the dagger blueprint =="
+# The AJ refusals consumed nothing: blueprint and rod are still carried.
+ctl command "clear @s silentgear:sword_blade" >/dev/null
+ctl wait 4
+ctl give silentgear:dagger_blade 1 >/dev/null
+ctl wait 4
+echo "  counts before assembly: dagger_blueprint=$(count silentgear:dagger_blueprint) dagger_blade=$(count silentgear:dagger_blade) rod=$(count silentgear:rod)"
+[ "$(count silentgear:dagger_blueprint)" = 1 ] || fail "the dagger blueprint count before assembly is not 1"
+[ "$(count silentgear:dagger_blade)" = 1 ] || fail "the dagger blade give did not land exactly one"
+[ "$(count silentgear:rod)" = 1 ] || fail "the rod count before assembly is not 1"
+say "silentgear assemble dagger iron wood"
+built_dagger=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:dagger from iron and wood: durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_dagger"
+[ -n "$built_dagger" ] || fail "the iron dagger assembly gave no line (refused?)"
+[ "$(count silentgear:dagger)" = 1 ] || fail "the iron dagger assembly did not give exactly one dagger"
+[ "$(count silentgear:dagger_blade)" = 0 ] || fail "the dagger blade was not consumed"
+[ "$(count silentgear:dagger_blueprint)" = 0 ] || fail "the dagger blueprint was not consumed"
+[ "$(count silentgear:rod)" = 0 ] || fail "the rod was not consumed"
+
+ctl select silentgear:dagger >/dev/null
+ctl wait 4
+say "silentgear stats"
+dgline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  stats (iron dagger): $dgline"
+[ -n "$dgline" ] || fail "the iron dagger stat block read back wrong"
+held_dagger=$(held)
+echo "  held (iron dagger): $held_dagger"
+jq -e '.item == "silentgear:dagger" and ((.components // "") | contains("silentgear:dagger"))' <<<"$held_dagger" >/dev/null \
+    || fail "the iron dagger's gear component is wrong: $held_dagger"
+jq -e '((.components // "") | contains("incorrect_for") | not) and ((.components // "") | contains("mineable/sword") | not)' <<<"$held_dagger" >/dev/null \
+    || fail "the iron dagger carries a digger tool patch it must not have: $held_dagger"
+
+echo "== AL. the iron dagger mines a pumpkin in exactly 20 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select silentgear:dagger >/dev/null
+pumpkin 3 101 1
+burn 3 101 1
+[ "$(block_name 3 101 1)" = "minecraft:pumpkin" ] || fail "the destroy-delay burn dig broke the pumpkin early"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the iron dagger"
+clear_drops
+ctl break 3 101 1 --timeout 2 >/tmp/opencode/silentgear-dagger-pumpkin-iron.json || true
+dgalbrk=$(cat /tmp/opencode/silentgear-dagger-pumpkin-iron.json)
+echo "  iron dagger pumpkin break: $dgalbrk"
+jq -e '.block == "minecraft:air"' <<<"$dgalbrk" >/dev/null || fail "the iron dagger did not break the pumpkin: $dgalbrk"
+jq -e '.drops["minecraft:pumpkin"] == 1' <<<"$dgalbrk" >/dev/null || fail "the iron dagger broke the pumpkin without its pumpkin drop: $dgalbrk"
+jq -e '.ticks == 20' <<<"$dgalbrk" >/dev/null || fail "the iron dagger's pumpkin ticks are $(jq -r '.ticks // -1' <<<"$dgalbrk"), expected exactly 20 (hardness 1.0, template sword_efficient speed 1.5, ÷30)"
+dgadamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the pumpkin (iron dagger): $dgadamage"
+[ "$dgadamage" = 2 ] || fail "the iron dagger's damage is $dgadamage, expected 2 (damage_per_block 2)"
+
+echo "== AM. the iron dagger mines a cobweb in exactly 8 ticks =="
+ctl select silentgear:dagger >/dev/null
+cobweb 3 101 3
+burn 3 101 3
+[ "$(block_name 3 101 3)" = "minecraft:cobweb" ] || fail "the destroy-delay burn dig broke the cobweb early"
+[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the iron dagger"
+clear_drops
+ctl break 3 101 3 --timeout 2 >/tmp/opencode/silentgear-dagger-cobweb-iron.json || true
+dgambrk=$(cat /tmp/opencode/silentgear-dagger-cobweb-iron.json)
+echo "  iron dagger cobweb break: $dgambrk"
+jq -e '.block == "minecraft:air"' <<<"$dgambrk" >/dev/null || fail "the iron dagger did not break the cobweb: $dgambrk"
+jq -e '.drops["minecraft:string"] == 1' <<<"$dgambrk" >/dev/null || fail "the iron dagger broke the cobweb without its string drop: $dgambrk"
+jq -e '.ticks == 8' <<<"$dgambrk" >/dev/null || fail "the iron dagger's cobweb ticks are $(jq -r '.ticks // -1' <<<"$dgambrk"), expected exactly 8 (hardness 4.0, template high-efficient speed 15, ÷30)"
+dgamdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the cobweb (iron dagger): $dgamdamage"
+[ "$dgamdamage" = 4 ] || fail "the iron dagger's damage is $dgamdamage, expected 4 (2 per block)"
+
+echo "== AN. a diamond dagger blade assembles the dagger (1561/8/10) =="
+# Clearing the swords frees the hotbar slots the diamond dagger needs.
+ctl command "clear @s silentgear:sword" >/dev/null
+ctl command "clear @s silentgear:dagger_blueprint" >/dev/null
+ctl command "clear @s silentgear:sword_blueprint" >/dev/null
+ctl wait 4
+ctl give silentgear:dagger_blueprint 1 >/dev/null
+ctl give silentgear:dagger_blade 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble dagger diamond wood"
+built_ddagger=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:dagger from diamond and wood: durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_ddagger"
+[ -n "$built_ddagger" ] || fail "the diamond dagger assembly gave no line (refused?)"
+[ "$(count silentgear:dagger)" = 2 ] || fail "the diamond dagger assembly did not give a second dagger"
+
+inv=$(ctl inventory)
+dgslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:dagger") | select((.components // "") | contains("durability:1561")) | .slot][0] // empty' <<<"$inv")
+echo "  diamond dagger hotbar slot: ${dgslot:-none}"
+[ -n "$dgslot" ] || fail "the diamond dagger is not in the hotbar: $inv"
+ctl select $((dgslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+dgdline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  stats (diamond dagger): $dgdline"
+[ -n "$dgdline" ] || fail "the diamond dagger stat block read back wrong"
+held_ddagger=$(held)
+echo "  held (diamond dagger): $held_ddagger"
+jq -e '.item == "silentgear:dagger" and ((.components // "") | contains("durability:1561") and contains("harvest_speed:8.0d") and contains("silentgear:dagger"))' <<<"$held_ddagger" >/dev/null \
+    || fail "the diamond dagger's gear component is wrong: $held_ddagger"
+jq -e '((.components // "") | contains("incorrect_for") | not) and ((.components // "") | contains("mineable/sword") | not)' <<<"$held_ddagger" >/dev/null \
+    || fail "the diamond dagger carries a digger tool patch it must not have: $held_ddagger"
+dgdmax=$(jq -r '.max_damage // 0' <<<"$held_ddagger")
+echo "  held max_damage (diamond dagger): $dgdmax"
+[ "$dgdmax" = 1561 ] || fail "the diamond dagger's max_damage is $dgdmax, expected the folded 1561"
+[ "$(jq -r '.damage // 0' <<<"$held_ddagger")" = 0 ] || fail "the selected diamond dagger is not fresh: $held_ddagger"
+
+echo "== AO. the diamond dagger mines a pumpkin in the same exactly 20 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((dgslot + 1)) >/dev/null
+pumpkin 4 101 1
+burn 4 101 1
+[ "$(block_name 4 101 1)" = "minecraft:pumpkin" ] || fail "the destroy-delay burn dig broke the pumpkin early (diamond dagger)"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the diamond dagger"
+clear_drops
+ctl break 4 101 1 --timeout 2 >/tmp/opencode/silentgear-dagger-pumpkin-diamond.json || true
+dgaobrk=$(cat /tmp/opencode/silentgear-dagger-pumpkin-diamond.json)
+echo "  diamond dagger pumpkin break: $dgaobrk"
+jq -e '.block == "minecraft:air"' <<<"$dgaobrk" >/dev/null || fail "the diamond dagger did not break the pumpkin: $dgaobrk"
+jq -e '.drops["minecraft:pumpkin"] == 1' <<<"$dgaobrk" >/dev/null || fail "the diamond dagger broke the pumpkin without its pumpkin drop: $dgaobrk"
+jq -e '.ticks == 20' <<<"$dgaobrk" >/dev/null || fail "the diamond dagger's pumpkin ticks are $(jq -r '.ticks // -1' <<<"$dgaobrk"), expected exactly 20 (template speed 1.5 at both tiers; a digger speed-8 read would be 4)"
+dgaodamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the pumpkin (diamond dagger): $dgaodamage"
+[ "$dgaodamage" = 2 ] || fail "the diamond dagger's damage is $dgaodamage, expected 2 (damage_per_block 2)"
+
+echo "== AP. the diamond dagger mines a cobweb in the same exactly 8 ticks =="
+ctl select $((dgslot + 1)) >/dev/null
+cobweb 4 101 3
+burn 4 101 3
+[ "$(block_name 4 101 3)" = "minecraft:cobweb" ] || fail "the destroy-delay burn dig broke the cobweb early (diamond dagger)"
+[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the diamond dagger"
+clear_drops
+ctl break 4 101 3 --timeout 2 >/tmp/opencode/silentgear-dagger-cobweb-diamond.json || true
+dgapbrk=$(cat /tmp/opencode/silentgear-dagger-cobweb-diamond.json)
+echo "  diamond dagger cobweb break: $dgapbrk"
+expected_dagger_cobweb_ticks=8
+if [ "$SELFTEST" = 1 ]; then expected_dagger_cobweb_ticks=6; fi
+jq -e '.block == "minecraft:air"' <<<"$dgapbrk" >/dev/null || fail "the diamond dagger did not break the cobweb: $dgapbrk"
+jq -e ".ticks == $expected_dagger_cobweb_ticks" <<<"$dgapbrk" >/dev/null \
+    || fail "the diamond dagger's cobweb ticks are $(jq -r '.ticks // -1' <<<"$dgapbrk"), expected exactly $expected_dagger_cobweb_ticks (template speed 15, hardness 4.0, ÷30; a digger hook rescale 15*8/6=20 would read 6)"
+jq -e '.drops["minecraft:string"] == 1' <<<"$dgapbrk" >/dev/null || fail "the diamond dagger broke the cobweb without its string drop: $dgapbrk"
+ctl wait 4 >/dev/null
+dgapdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the cobweb (diamond dagger): $dgapdamage"
+[ "$dgapdamage" = 4 ] || fail "the diamond dagger's damage is $dgapdamage, expected 4 (2 per block)"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (the sword branch template speeds, never tier speeds)"

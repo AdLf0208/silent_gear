@@ -1,0 +1,17 @@
+{
+  "category": "misc",
+  "group": "silentgear:blueprints/dagger",
+  "key": {
+    "#": "#silentgear:blueprint_paper",
+    "/": "#c:rods/wooden"
+  },
+  "pattern": [
+    "#",
+    "/"
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:dagger_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}

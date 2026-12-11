@@ -8,10 +8,12 @@
 // (main part) and a `silentgear:rod` (rod part); the axe slice adds
 // `silentgear:axe` from the matching `silentgear:axe_head` + rod, the
 // shovel slice `silentgear:shovel` from `silentgear:shovel_head` + rod,
-// the hoe slice `silentgear:hoe` from `silentgear:hoe_head` + rod, and the
-// sword slice `silentgear:sword` from `silentgear:sword_blade` + rod. The
-// first four are diggers on the same drivers; the sword is not (its mining
-// speeds are the item template's fixed rules — see [`tool_patch`]). The
+// the hoe slice `silentgear:hoe` from `silentgear:hoe_head` + rod, the
+// sword slice `silentgear:sword` from `silentgear:sword_blade` + rod, and
+// the dagger slice `silentgear:dagger` from `silentgear:dagger_blade` +
+// rod. The first four are diggers on the same drivers; the sword and the
+// dagger are not (their mining speeds are the item template's fixed
+// rules — see [`tool_patch`]). The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
@@ -30,6 +32,8 @@ pub const SHOVEL: &str = "silentgear:shovel";
 pub const HOE: &str = "silentgear:hoe";
 /// The fifth assembled gear (jar gear type `silentgear:sword`).
 pub const SWORD: &str = "silentgear:sword";
+/// The sixth assembled gear (jar gear type `silentgear:dagger`).
+pub const DAGGER: &str = "silentgear:dagger";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -40,6 +44,8 @@ pub const SHOVEL_BLUEPRINT: &str = "silentgear:shovel_blueprint";
 pub const HOE_BLUEPRINT: &str = "silentgear:hoe_blueprint";
 /// The sword's reusable template (`silentgear:sword_blueprint`).
 pub const SWORD_BLUEPRINT: &str = "silentgear:sword_blueprint";
+/// The dagger's reusable template (`silentgear:dagger_blueprint`).
+pub const DAGGER_BLUEPRINT: &str = "silentgear:dagger_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -53,6 +59,9 @@ pub const HOE_HEAD: &str = "silentgear:hoe_head";
 /// A sword blade: the `main` part a sword needs (the jar's part item is
 /// `sword_blade`; `sword_head` is only the compound-part recipe's name).
 pub const SWORD_BLADE: &str = "silentgear:sword_blade";
+/// A dagger blade: the `main` part a dagger needs (the jar's part item is
+/// `dagger_blade`; `dagger_head` is only the compound-part recipe's name).
+pub const DAGGER_BLADE: &str = "silentgear:dagger_blade";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -357,7 +366,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe and sword (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword and dagger (got {})",
                     stat.join(", ")
                 )
             }
@@ -743,6 +752,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble shovel <head> <rod>    build the shovel",
         "/silentgear assemble hoe <head> <rod>       build the hoe",
         "/silentgear assemble sword <head> <rod>     build the sword",
+        "/silentgear assemble dagger <head> <rod>    build the dagger",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -773,17 +783,19 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe or sword fold is supported; another gear
-/// type is refused. (A sword's folded durability is driven per stack and its
-/// mining speeds are the item template's fixed rules — [`tool_patch`] and
-/// [`speed_factor`] carry the sword branches; its folded harvest speed/tier
-/// are calculated properties upstream stores but never mines with.)
+/// valid pickaxe, axe, shovel, hoe, sword or dagger fold is supported;
+/// another gear type is refused. (A sword's or dagger's folded durability
+/// is driven per stack and its mining speeds are the item template's fixed
+/// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
+/// handling; its folded harvest speed/tier are calculated properties
+/// upstream stores but never mines with.)
 pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
     if record.gear_type == PICKAXE
         || record.gear_type == AXE
         || record.gear_type == SHOVEL
         || record.gear_type == HOE
         || record.gear_type == SWORD
+        || record.gear_type == DAGGER
     {
         return Ok(());
     }
@@ -797,12 +809,14 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// (`ITEM_STATS`, the iron template's 6.0): the `player_break_speed` hook
 /// multiplies the engine's destroy speed by this factor, which is exact when
 /// no efficiency enchantment is in play and proportional with one (the hook
-/// sees the post-modifier speed, not the tool speed alone). A sword is the
-/// exception: upstream `GearSwordItem` mining speeds are the template's fixed
+/// sees the post-modifier speed, not the tool speed alone). A sword — and
+/// a dagger, whose `GearDaggerItem extends GearSwordItem` — is the
+/// exception: upstream sword-branch mining speeds are the template's fixed
 /// rule speeds (15 / max / 1.5), never the folded harvest speed, so its
-/// factor is 1.0 and the hook leaves a diamond sword's speeds untouched.
+/// factor is 1.0 and the hook leaves a diamond sword's or dagger's speeds
+/// untouched.
 pub fn speed_factor(record: &GearRecord) -> f32 {
-    if record.gear_type == SWORD {
+    if record.gear_type == SWORD || record.gear_type == DAGGER {
         return 1.0;
     }
     let factor = record.stats.harvest_speed / ITEM_STATS.harvest_speed;
@@ -861,9 +875,14 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// have, so the sword patch is `minecraft:max_damage` only (the per-stack
 /// durability every gear drives) and the declared `minecraft:iron_sword`
 /// template's own tool rules drive its mining — the same rules with the
-/// same speeds at every tier, in vanilla and upstream alike.
+/// same speeds at every tier, in vanilla and upstream alike. A **dagger**
+/// takes the same branch: `GearDaggerItem extends GearSwordItem` and
+/// inherits its tool properties unchanged (its one override,
+/// `hurtEnemy`'s invulnerability-time cut, is `blocked(...)` at this pin —
+/// see `notes.md`), and it is likewise declared from `iron_sword` (26.3
+/// has no vanilla dagger template).
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
-    if record.gear_type == SWORD {
+    if record.gear_type == SWORD || record.gear_type == DAGGER {
         return vec![(
             "minecraft:max_damage".to_owned(),
             Value::Int(i64::from(record.stats.durability)),
@@ -1249,11 +1268,61 @@ mod tests {
     }
 
     #[test]
+    fn a_dagger_record_is_supported_with_the_same_folds() {
+        // The dagger gear type folds the same material `main` stats as the
+        // sword (jar `silentgear_materials/*.json`): iron 250/6/14/iron,
+        // diamond 1561/8/10/diamond, with a wood rod.
+        let mut iron_dagger = record("iron", "wood");
+        iron_dagger.gear_type = "silentgear:dagger".to_owned();
+        assert_eq!(supported(&iron_dagger), Ok(()));
+        assert_eq!(iron_dagger.stats, ITEM_STATS);
+
+        let mut diamond_dagger = record("diamond", "wood");
+        diamond_dagger.gear_type = "silentgear:dagger".to_owned();
+        assert_eq!(supported(&diamond_dagger), Ok(()));
+        assert_eq!(diamond_dagger.stats.durability, 1561);
+        assert!((diamond_dagger.stats.harvest_speed - 8.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_dagger_tool_patch_writes_only_the_folded_max_damage() {
+        // Upstream `GearDaggerItem extends GearSwordItem` and inherits its
+        // fixed template tool rules (15 / MAX / 1.5, wear 2) verbatim, so
+        // the dagger patch is the sword branch's: `minecraft:max_damage`
+        // only, no tier/mineable rules the declared iron-sword template
+        // does not carry either.
+        let mut diamond_dagger = record("diamond", "wood");
+        diamond_dagger.gear_type = "silentgear:dagger".to_owned();
+        let patch = tool_patch(&diamond_dagger);
+        assert_eq!(
+            patch.len(),
+            1,
+            "the dagger patch is max_damage only: {patch:?}"
+        );
+        assert_eq!(
+            patch[0],
+            ("minecraft:max_damage".to_owned(), Value::Int(1561))
+        );
+    }
+
+    #[test]
+    fn a_dagger_speed_is_not_rescaled_by_the_break_speed_hook() {
+        // As for the sword: template speeds are fixed, so rescaling a
+        // diamond dagger would fabricate a tier speed upstream does not
+        // have (cobweb 15 -> 20, i.e. 6 ticks instead of 8).
+        let mut diamond_dagger = record("diamond", "wood");
+        diamond_dagger.gear_type = "silentgear:dagger".to_owned();
+        assert!((speed_factor(&diamond_dagger) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond_dagger, 15.0) - 15.0).abs() < 1e-4);
+        assert!((rescaled_speed(&diamond_dagger, 1.5) - 1.5).abs() < 1e-4);
+    }
+
+    #[test]
     fn the_supported_guard_refuses_another_gear_type() {
         let mut wrong = record("iron", "wood");
-        wrong.gear_type = "silentgear:dagger".to_owned();
-        let refused =
-            supported(&wrong).expect_err("only pickaxe, axe, shovel, hoe and sword are built");
+        wrong.gear_type = "silentgear:katana".to_owned();
+        let refused = supported(&wrong)
+            .expect_err("only pickaxe, axe, shovel, hoe, sword and dagger are built");
         assert!(
             matches!(refused, AssembleError::Unsupported(_)),
             "{refused:?}"

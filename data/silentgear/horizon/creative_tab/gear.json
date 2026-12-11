@@ -17,6 +17,9 @@
     "silentgear:hoe_blueprint",
     "silentgear:sword_blade",
     "silentgear:sword",
-    "silentgear:sword_blueprint"
+    "silentgear:sword_blueprint",
+    "silentgear:dagger_blade",
+    "silentgear:dagger",
+    "silentgear:dagger_blueprint"
   ]
 }

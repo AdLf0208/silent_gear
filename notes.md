@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.6**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.7**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -35,7 +35,12 @@ game. **0.2.6 (the sword, below)**: gap 2's fifth gear —
 template's fixed mining rules, not the diggers' tier-speed drivers:
 upstream `GearSwordItem` never reads the folded harvest speed/tier (see
 *Fifth gear: the sword* below; the tier-window gate leg is
-`blocked(...)` there); the other tools/armour, traits, grading, salvage,
+`blocked(...)` there). **0.2.7 (the dagger, below)**: gap 2's sixth gear —
+`silentgear:dagger` assembles from a `dagger_blade` + rod on the sword's
+branch (`GearDaggerItem extends GearSwordItem`, same fixed template
+rules and max_damage-only patch); its one extra override, `hurtEnemy`'s
+invulnerability-time cut, is recorded `blocked(...)` at this pin (see
+*Sixth gear: the dagger* below); the other tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
 value remains, see the gap list).
@@ -1256,28 +1261,162 @@ would read 4 and 6 for diamond). The brief's tier-window gate leg is
 recorded `blocked(GearSwordItem.createToolProperties ...)` in the
 derivation. Unit 39→42, red-first TDD.
 
+## Sixth gear: the dagger (0.2.7, 2026-12-11)
+
+Gap 2's sixth gear on the sword branch. Evidence:
+`../_shared/evidence/silentgear/dagger/` (`derivation.md`, stated before
+playing; `test-red.log`, `test-green.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`). Upstream `GearDaggerItem extends GearSwordItem` and
+overrides only `hurtEnemy`, so the dagger ships on the sword's semantics
+(max_damage-only patch, no hook rescale) with that one override recorded
+`blocked(...)`, rather than claimed.
+
+Derivation (jar + upstream source + pin data, in `derivation.md`): gear
+type `silentgear:dagger` (under `melee_weapon`, not `harvest_tool`), main
+part item **`silentgear:dagger_blade`** (`silentgear_parts/dagger_blade.json`
+— there is no `dagger_head` item; that name is only the compound-part
+recipe that makes the blade; the blade's own properties are attack-only),
+blueprint `silentgear:dagger_blueprint` (recipe pattern `#`/`/`); folds
+calculated identically to the other gears (iron 250/6/14/iron, diamond
+1561/8/10/diamond). Mining semantics are the sword's fixed template rules
+verbatim: `GearDaggerItem` does not override `createToolProperties`, so
+cobweb-via-`#silentgear:sword_high_efficient` at 15.0 correct,
+`#minecraft:sword_instantly_mines` at MAX, `#minecraft:sword_efficient`
+at 1.5, `damage_per_block` 2 — and 26.3 has no vanilla dagger item or
+`#minecraft:mineable/sword` tag (measured). **Template verdict:**
+`silentgear:dagger` is declared from `minecraft:iron_sword` (the sword
+slice's decision, re-derived: the template carries exactly the inherited
+rule set; a stick declaration with hand-copied rules would gain nothing),
+with the recorded deviation that attack damage/speed/reach stay the iron
+sword template's (upstream folds material attack + the blade's ADD
++2.0/−0.5 damage and +2.8 speed per stack; no gear's attack is driven in
+this port). The dagger branch of `tool_patch` writes only
+`minecraft:max_damage` and `speed_factor` returns 1.0, exactly as the
+sword; `supported()` accepts the sixth gear, the tooltip Part attaches
+to the dagger, `gear_spec`'s cross-gear refusal names the first carried
+wrong head against `silentgear:dagger_blade`, and `dagger_blade` joins
+every other gear's other-heads list. No new hook.
+
+**`hurtEnemy` verdict: `blocked(Item.hurtEnemy post-hit
+invulnerableTime write — no stamped hook at 11cd443 names a successful
+weapon hit + held stack + target to cut its remaining window;
+living_damage_post is listen-only)`** (full surface examination in
+`derivation.md`): upstream cuts the target's *remaining*
+`invulnerableTime` to 67% after a dagger hit lands;
+`living_damage_post` is listen-only and cannot write the entity,
+`entity_invulnerability_check` flips only a pre-hit bool, and
+`living_incoming_damage`'s container setter defines only the ticks a
+*fresh* hit leaves — none expresses the post-hit cut (notably on a
+stronger hit inside the cooldown), and no campaign attack harness proves
+one, so nothing is implemented or claimed for it.
+
+Tick derivation (engine `destroy_progress = speed / hardness /
+(harvest ? 30 : 100)`, speeds fixed for both tiers, as the sword):
+**`minecraft:pumpkin`** (hardness 1.0, joint-hardest `#sword_efficient`):
+ceil(1.0·30/1.5) = **20 ticks** both tiers, drop 1, damage +2.
+**`minecraft:cobweb`** (hardness 4.0, rule-correct):
+ceil(4.0·30/15) = **8 ticks** both tiers, string drop, damage +2 (a
+digger rescale to speed 20 would read 6 — the fail-capable differential).
+Every dagger break leg burns the +5 destroy delay first on its target
+(0.25 s digs, asserted intact/unworn).
+
+In-game run at `11cd443` on the launcher-built 0.2.7 game
+(`e2e-default.log`, PASS + `EXIT:0`, first run; headless, no screenshot
+taken or claimed), parsed values:
+
+- AJ: `a silentgear:pickaxe_head is not a silentgear:dagger_blade.`,
+  `a silentgear:axe_head is not a silentgear:dagger_blade.`,
+  `a silentgear:shovel_head is not a silentgear:dagger_blade.`,
+  `a silentgear:hoe_head is not a silentgear:dagger_blade.` and
+  `a silentgear:sword_blade is not a silentgear:dagger_blade.` — all
+  five verbatim, dagger count unchanged (E/I/O/V/AC are the other halves,
+  green in the same run).
+- AK: `Assembled silentgear:dagger from iron and wood: durability=250/250
+  harvest_speed=6 enchantment_value=14 tier=iron`; held patch is
+  `minecraft:max_damage:250` + the gear component only (no incorrect-for
+  or mineable/sword rule — asserted).
+- AL: iron dagger vs pumpkin **`ticks:20`**, drop `{"minecraft:pumpkin":1}`,
+  damage 0→2.
+- AM: iron dagger vs cobweb **`ticks:8`**, drop `{"minecraft:string":1}`,
+  damage 2→4.
+- AN: diamond dagger 1561/8/10, held `max_damage:1561`, patch still
+  max_damage only.
+- AO: diamond dagger vs pumpkin **`ticks:20`** — the same as iron —
+  drop 1, damage 0→2.
+- AP: diamond dagger vs cobweb **`ticks:8`** — the same as iron, not the
+  hook-rescaled 6 — string drop, damage 2→4.
+- Pickaxe, axe, shovel, hoe and sword legs green in the same run: stone
+  8/6, obsidian 188/timeout-240, oak log 10/8, creaking heart
+  38/timeout-44, dirt 3/2, muddy mangrove roots 3/timeout-3, hay block
+  3/2, sculk catalyst 12/timeout-13, pumpkin 20/20, cobweb 8/8, stick
+  control, E/I/O/V/AC refusals.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through AO, then AP
+expects the digger-rescaled value 6 → `FAIL: the diamond dagger's cobweb
+ticks are 8, expected exactly 6 (template speed 15, hardness 4.0, ÷30; a
+digger hook rescale 15*8/6=20 would read 6)` + `EXIT:1`.
+(The selftest point moved from the sword cobweb AI to the dagger cobweb
+AP; AI now always expects 8.)
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the one combined in-port compile lease —
+fmt-apply/test/clippy/fmt-check/package×2/check/fits; the launcher legs
+lease themselves with `BUILD_LOCAL` unset): unit **45 passed** (was 42;
+red first: `test-red.log` 42 passed + the 3 dagger assertions failing —
+dagger refused, digger patch shape, speed rescaled), clippy `-D warnings`
+EXIT:0, `cargo fmt --check` EXIT:0, package ×2 byte-identical (`cmp`
+clean), `check` EXIT:0 (`silentgear 0.2.7`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher legs
+above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.7)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 75,385 | `47ab5d4f296feb6215f90d73c18a617f1b452b87fce3ad2fb808cc5393beb9de` |
+
+103 entries (was 90; +13 dagger files), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game run above; not published by this slice (the orchestrator
+appends it to the retained MR).
+
+### Changelog (0.2.7)
+
+Sixth gear: `silentgear:dagger` assembles from `dagger_blueprint` +
+`dagger_blade` + rod (iron 250/6/14 and diamond 1561/8/10 calculated
+folds) on the sword branch — `GearDaggerItem extends GearSwordItem`, so
+its mining is the `minecraft:iron_sword` template's fixed rules (cobweb
+15, instantly-mines MAX, efficient 1.5, wear 2), never the folded
+harvest speed/tier, and the dagger patch writes only the folded
+`minecraft:max_damage` with no break-speed rescale; `supported()`
+accepts the dagger, the tooltip attaches to it, `dagger_blade` joins
+every gear's cross-refusal list, and cross-gear refusals name
+`silentgear:dagger_blade`. Proven in game: both tiers break a pumpkin in
+exactly 20 ticks and a cobweb in exactly 8 ticks with drops and 2 damage
+per block (a digger-shaped dagger would read 4 and 6 for diamond). The
+`hurtEnemy` invulnerability-time cut is recorded
+`blocked(Item.hurtEnemy post-hit invulnerableTime write ...)` in the
+derivation — no attack assertion is made. Unit 42→45, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **a sixth gear (dagger) on the sword branch**: upstream
-`GearDaggerItem extends GearSwordItem`, so its tool properties are the
-same fixed template rules (measured in the sword derivation's source
-read); the dagger is the next jar melee gear in gap 2's remaining list
-(`silentgear:dagger`, `silentgear:dagger_blade` main part, same material
-folds). Assertion: assemble `silentgear:dagger` (iron/diamond parsed
-stats) on the sword's max_damage-only patch with no hook rescale; both
-tiers break a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks
-with drops + 2 damage (template equality, as the sword legs AC–AI);
-cross-gear refusals verbatim (`... is not a silentgear:dagger_blade.`);
-`SELFTEST=1` inverting the diamond cobweb leg to the digger value 6 →
-`EXIT:1`. Tier `deep`, as recorded. Re-derive before playing: the jar
-dagger fold and part item, `GearDaggerItem`'s one override beyond the
-sword's (`hurtEnemy` cuts the target's invulnerable time — that piece has
-no asserted behaviour in this campaign's harness yet, so record it
-`blocked(<symbol>)` or as a deviation rather than claiming it), and
-confirm the dagger item declaration/template choice from the pin data
-(the dagger has no vanilla template of its own; the sword branch decision
-— `iron_sword` template vs a stick declaration with explicit template
-rules — must be re-derived, not assumed).
+Gap 2 — **armour, first piece (the helmet)**: the next family in gap 2's
+remaining list after the dagger (`silentgear:helmet` under `armor`;
+`GearArmorItem` — a different shape from every gear so far: the fold's
+durability stat is `armor_durability`, the parts are `helmet_plates`
+plus a lining rather than head + rod, and the item equips into the
+helmet slot with template attribute modifiers). Assertion to re-derive
+before playing: assemble an iron helmet (parsed stats line) declared
+from `minecraft:iron_helmet`, read back its held attribute modifiers
+(iron template armor/toughness) and gear component, equip it and assert
+the armor slot readback through `ctl inventory` (slot 36) — or record
+`blocked(<symbol>)` for whichever surface (equip write, armour fold
+property, lining part) the pin/harness does not prove, as the sword and
+dagger slices did for their blocked legs. Tier `deep`, as recorded.
+Re-derive first: the jar helmet part items and recipe shape, the armour
+fold (which property drives max_damage, which drives the armour value),
+the template declaration choice, and whether `ctl` can equip and read
+back an armour slot headlessly — before playing.
 
 ## Skills
 
@@ -1311,12 +1450,14 @@ module would otherwise report dead code.
    `native_hooks.rs:2768`.)
 2. **Other gear.** Pickaxe tested; axe tested (0.2.3); shovel tested
    (0.2.4); hoe tested (0.2.5); sword tested (0.2.6, above — template
-   mining semantics, tier-window gate `blocked(...)` there). Remaining:
-   dagger, armour, hammer, excavator, sickle, shears, bow/crossbow,
-   shield, fishing rod, trident, arrows, curios. Attack damage/speed
-   folds (every gear, incl. the sword's blade ADDs) are not driven — the
-   items keep their iron templates' attack components (see the sword
-   section).
+   mining semantics, tier-window gate `blocked(...)` there); dagger
+   tested (0.2.7, above — sword branch; `hurtEnemy` invulnerability-time
+   cut `blocked(Item.hurtEnemy post-hit invulnerableTime write ...)`
+   there). Remaining: armour, hammer, excavator, sickle, shears,
+   bow/crossbow, shield, fishing rod, trident, arrows, curios. Attack
+   damage/speed folds (every gear, incl. the sword's and dagger's blade
+   ADDs) are not driven — the items keep their iron templates' attack
+   components (see the sword and dagger sections).
 3. **Traits, grades and synergy.** The material files' trait lists and condition
    gates are carried in the data only; no trait effects, no grading/synergy.
 4. **Compound parts and the custom recipe types.** `silentgear:gear_crafting`,
