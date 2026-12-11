@@ -103,12 +103,33 @@
 #     Derivation: evidence/silentgear/hoe/derivation.md (every
 #     incorrect_for_*_tool ∩ mineable/hoe is empty; the gate is the
 #     hardest hoe block by the speed window).
+#  AC. cross-gear refusals, sword half: pickaxe, axe, shovel and hoe heads
+#     on the sword blueprint are each refused by name (`... is not a
+#     silentgear:sword_blade.`) and add no sword. The jar's sword main part
+#     is `sword_blade`, not a `sword_head`.
+#  AD. iron sword: sword blueprint + sword blade + rod assembles
+#     `silentgear:sword` (250/6/14/iron readout); its patch is max_damage
+#     only (no digger tool rules).
+#  AE. iron sword mines a pumpkin in exactly 20 ticks (hardness 1.0, the
+#     template's #sword_efficient speed 1.5, ÷30), drops the pumpkin,
+#     takes 2 damage (damage_per_block 2).
+#  AF. iron sword mines a cobweb in exactly 8 ticks (hardness 4.0, the
+#     template's high-efficient speed 15, ÷30), drops string, +2 damage.
+#  AG. diamond sword: assembles 1561/8/10/diamond, held max_damage 1561,
+#     patch still max_damage only.
+#  AH. diamond sword mines a pumpkin in the SAME exactly 20 ticks (the
+#     template speed does not follow the folded harvest speed — upstream
+#     `GearSwordItem` never reads it), drop + 2 damage.
+#  AI. diamond sword mines a cobweb in the SAME exactly 8 ticks (a digger
+#     hook rescale 15*8/6=20 would read 6), string drop, +2 damage.
+#     Derivation: evidence/silentgear/sword/derivation.md (the tier-window
+#     gate leg is blocked there: `GearSwordItem.createToolProperties`).
 #
-# SELFTEST=1 inverts the diamond hoe gate tick expectation (phase AB
-# expects 15, the iron value), so the run must exit 1 at phase AB, after
-# every pickaxe, axe, shovel and hoe leg has passed; that proves the hoe
-# gate assertion can fail. (Phase U's expectation is no longer inverted;
-# it was the shovel slice's selftest point.)
+# SELFTEST=1 inverts the diamond sword cobweb tick expectation (phase AI
+# expects 6, the digger-rescaled value), so the run must exit 1 at phase
+# AI, after every pickaxe, axe, shovel, hoe and sword leg has passed; that
+# proves the sword template assertion can fail. (Phase AB's expectation is
+# no longer inverted; it was the hoe slice's selftest point.)
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
 # flat SDK package, because a native mod is compiled into `horizon-client`:
@@ -241,6 +262,14 @@ hay_block() { # hay_block X Y Z -> set one hay block
 }
 sculk_catalyst() { # sculk_catalyst X Y Z -> set one sculk catalyst block
     ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:sculk_catalyst" >/dev/null
+    ctl wait 4
+}
+pumpkin() { # pumpkin X Y Z -> set one pumpkin block
+    ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:pumpkin" >/dev/null
+    ctl wait 4
+}
+cobweb() { # cobweb X Y Z -> set one cobweb block
+    ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:cobweb" >/dev/null
     ctl wait 4
 }
 # burn X Y Z — a 0.25s timeout dig that consumes the 5-tick destroy delay a
@@ -1063,11 +1092,9 @@ sync_tick || fail "could not sync to a tick boundary before the diamond gate dig
 ctl break 4 101 3 --timeout 0.65 >/tmp/opencode/silentgear-hoe-gate-diamond.json || true
 habrkg=$(cat /tmp/opencode/silentgear-hoe-gate-diamond.json)
 echo "  diamond hoe gate break: $habrkg"
-expected_hoe_gate_ticks=12
-if [ "$SELFTEST" = 1 ]; then expected_hoe_gate_ticks=15; fi
 jq -e '.block == "minecraft:air"' <<<"$habrkg" >/dev/null || fail "the diamond hoe did not break the sculk catalyst in the shared budget: $habrkg"
-jq -e ".ticks == $expected_hoe_gate_ticks" <<<"$habrkg" >/dev/null \
-    || fail "the diamond hoe's gate ticks are $(jq -r '.ticks // -1' <<<"$habrkg"), expected exactly $expected_hoe_gate_ticks (hardness 3.0, speed 8, ÷30; iron needs 15)"
+jq -e '.ticks == 12' <<<"$habrkg" >/dev/null \
+    || fail "the diamond hoe's gate ticks are $(jq -r '.ticks // -1' <<<"$habrkg"), expected exactly 12 (hardness 3.0, speed 8, ÷30; iron needs 15)"
 # The catalyst's loot is silk-touch only (derivation), so a correct break
 # drops nothing; the block, ticks and wear carry the proof.
 jq -e '(.drops // {}) == {}' <<<"$habrkg" >/dev/null \
@@ -1077,4 +1104,211 @@ habdmg=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond gate break: $habdmg"
 [ "$habdmg" = 2 ] || fail "the diamond hoe's damage is $habdmg after the gate break, expected 2 (1 from the hay leg)"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot)"
+echo "== AC. controls: pickaxe, axe, shovel and hoe heads are refused for the sword =="
+# Earlier refusals left parts carried; clear them so each count below is exact.
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl command "clear @s silentgear:axe_head" >/dev/null
+ctl command "clear @s silentgear:shovel_head" >/dev/null
+ctl command "clear @s silentgear:hoe_head" >/dev/null
+ctl command "clear @s silentgear:sword_blade" >/dev/null
+ctl command "clear @s silentgear:sword_blueprint" >/dev/null
+ctl command "clear @s silentgear:rod" >/dev/null
+ctl wait 4
+ctl give silentgear:sword_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble sword iron wood"
+wrong_pick_sword=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:sword_blade" | head -1 || true)
+echo "  refusal: $wrong_pick_sword"
+case "$wrong_pick_sword" in
+    *"a silentgear:pickaxe_head is not a silentgear:sword_blade."*) ;;
+    *) fail "a pickaxe head was not refused as a sword blade: $wrong_pick_sword" ;;
+esac
+[ "$(count silentgear:sword)" = 0 ] || fail "the wrong-head assembly added a sword"
+
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl give silentgear:axe_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the AC refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble sword iron wood"
+wrong_axe_sword=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:sword_blade" | head -1 || true)
+echo "  refusal: $wrong_axe_sword"
+case "$wrong_axe_sword" in
+    *"a silentgear:axe_head is not a silentgear:sword_blade."*) ;;
+    *) fail "an axe head was not refused as a sword blade: $wrong_axe_sword" ;;
+esac
+[ "$(count silentgear:sword)" = 0 ] || fail "the wrong-head assembly added a sword"
+
+ctl command "clear @s silentgear:axe_head" >/dev/null
+ctl give silentgear:shovel_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the AC refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble sword iron wood"
+wrong_shovel_sword=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:sword_blade" | head -1 || true)
+echo "  refusal: $wrong_shovel_sword"
+case "$wrong_shovel_sword" in
+    *"a silentgear:shovel_head is not a silentgear:sword_blade."*) ;;
+    *) fail "a shovel head was not refused as a sword blade: $wrong_shovel_sword" ;;
+esac
+[ "$(count silentgear:sword)" = 0 ] || fail "the wrong-head assembly added a sword"
+
+ctl command "clear @s silentgear:shovel_head" >/dev/null
+ctl give silentgear:hoe_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the AC refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble sword iron wood"
+wrong_hoe_sword=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:sword_blade" | head -1 || true)
+echo "  refusal: $wrong_hoe_sword"
+case "$wrong_hoe_sword" in
+    *"a silentgear:hoe_head is not a silentgear:sword_blade."*) ;;
+    *) fail "a hoe head was not refused as a sword blade: $wrong_hoe_sword" ;;
+esac
+[ "$(count silentgear:sword)" = 0 ] || fail "the wrong-head assembly added a sword"
+
+echo "== AD. a sword blade + rod assemble on the sword blueprint =="
+# The AC refusals consumed nothing: blueprint and rod are still carried.
+ctl command "clear @s silentgear:hoe_head" >/dev/null
+ctl wait 4
+ctl give silentgear:sword_blade 1 >/dev/null
+ctl wait 4
+echo "  counts before assembly: sword_blueprint=$(count silentgear:sword_blueprint) sword_blade=$(count silentgear:sword_blade) rod=$(count silentgear:rod)"
+[ "$(count silentgear:sword_blueprint)" = 1 ] || fail "the sword blueprint count before assembly is not 1"
+[ "$(count silentgear:sword_blade)" = 1 ] || fail "the sword blade give did not land exactly one"
+[ "$(count silentgear:rod)" = 1 ] || fail "the rod count before assembly is not 1"
+say "silentgear assemble sword iron wood"
+built_sword=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:sword from iron and wood: durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_sword"
+[ -n "$built_sword" ] || fail "the iron sword assembly gave no line (refused?)"
+[ "$(count silentgear:sword)" = 1 ] || fail "the iron sword assembly did not give exactly one sword"
+[ "$(count silentgear:sword_blade)" = 0 ] || fail "the sword blade was not consumed"
+[ "$(count silentgear:sword_blueprint)" = 0 ] || fail "the sword blueprint was not consumed"
+[ "$(count silentgear:rod)" = 0 ] || fail "the rod was not consumed"
+
+ctl select silentgear:sword >/dev/null
+ctl wait 4
+say "silentgear stats"
+swline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  stats (iron sword): $swline"
+[ -n "$swline" ] || fail "the iron sword stat block read back wrong"
+held_sword=$(held)
+echo "  held (iron sword): $held_sword"
+jq -e '.item == "silentgear:sword" and ((.components // "") | contains("silentgear:sword"))' <<<"$held_sword" >/dev/null \
+    || fail "the iron sword's gear component is wrong: $held_sword"
+jq -e '((.components // "") | contains("incorrect_for") | not) and ((.components // "") | contains("mineable/sword") | not)' <<<"$held_sword" >/dev/null \
+    || fail "the iron sword carries a digger tool patch it must not have: $held_sword"
+
+echo "== AE. the iron sword mines a pumpkin in exactly 20 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select silentgear:sword >/dev/null
+pumpkin 3 101 1
+burn 3 101 1
+[ "$(block_name 3 101 1)" = "minecraft:pumpkin" ] || fail "the destroy-delay burn dig broke the pumpkin early"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the iron sword"
+clear_drops
+ctl break 3 101 1 --timeout 2 >/tmp/opencode/silentgear-sword-pumpkin-iron.json || true
+swaebrk=$(cat /tmp/opencode/silentgear-sword-pumpkin-iron.json)
+echo "  iron sword pumpkin break: $swaebrk"
+jq -e '.block == "minecraft:air"' <<<"$swaebrk" >/dev/null || fail "the iron sword did not break the pumpkin: $swaebrk"
+jq -e '.drops["minecraft:pumpkin"] == 1' <<<"$swaebrk" >/dev/null || fail "the iron sword broke the pumpkin without its pumpkin drop: $swaebrk"
+jq -e '.ticks == 20' <<<"$swaebrk" >/dev/null || fail "the iron sword's pumpkin ticks are $(jq -r '.ticks // -1' <<<"$swaebrk"), expected exactly 20 (hardness 1.0, template sword_efficient speed 1.5, ÷30)"
+swadamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the pumpkin (iron sword): $swadamage"
+[ "$swadamage" = 2 ] || fail "the iron sword's damage is $swadamage, expected 2 (damage_per_block 2)"
+
+echo "== AF. the iron sword mines a cobweb in exactly 8 ticks =="
+ctl select silentgear:sword >/dev/null
+cobweb 3 101 3
+burn 3 101 3
+[ "$(block_name 3 101 3)" = "minecraft:cobweb" ] || fail "the destroy-delay burn dig broke the cobweb early"
+[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the iron sword"
+clear_drops
+ctl break 3 101 3 --timeout 2 >/tmp/opencode/silentgear-sword-cobweb-iron.json || true
+swafbrk=$(cat /tmp/opencode/silentgear-sword-cobweb-iron.json)
+echo "  iron sword cobweb break: $swafbrk"
+jq -e '.block == "minecraft:air"' <<<"$swafbrk" >/dev/null || fail "the iron sword did not break the cobweb: $swafbrk"
+jq -e '.drops["minecraft:string"] == 1' <<<"$swafbrk" >/dev/null || fail "the iron sword broke the cobweb without its string drop: $swafbrk"
+jq -e '.ticks == 8' <<<"$swafbrk" >/dev/null || fail "the iron sword's cobweb ticks are $(jq -r '.ticks // -1' <<<"$swafbrk"), expected exactly 8 (hardness 4.0, template high-efficient speed 15, ÷30)"
+swafdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the cobweb (iron sword): $swafdamage"
+[ "$swafdamage" = 4 ] || fail "the iron sword's damage is $swafdamage, expected 4 (2 per block)"
+
+echo "== AG. a diamond sword blade assembles the sword (1561/8/10) =="
+# Clearing the hoes frees the hotbar slots the diamond sword needs.
+ctl command "clear @s silentgear:hoe" >/dev/null
+ctl command "clear @s silentgear:sword_blueprint" >/dev/null
+ctl command "clear @s silentgear:hoe_blueprint" >/dev/null
+ctl wait 4
+ctl give silentgear:sword_blueprint 1 >/dev/null
+ctl give silentgear:sword_blade 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble sword diamond wood"
+built_dsword=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:sword from diamond and wood: durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_dsword"
+[ -n "$built_dsword" ] || fail "the diamond sword assembly gave no line (refused?)"
+[ "$(count silentgear:sword)" = 2 ] || fail "the diamond sword assembly did not give a second sword"
+
+inv=$(ctl inventory)
+wslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:sword") | select((.components // "") | contains("durability:1561")) | .slot][0] // empty' <<<"$inv")
+echo "  diamond sword hotbar slot: ${wslot:-none}"
+[ -n "$wslot" ] || fail "the diamond sword is not in the hotbar: $inv"
+ctl select $((wslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+swdline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  stats (diamond sword): $swdline"
+[ -n "$swdline" ] || fail "the diamond sword stat block read back wrong"
+held_dsword=$(held)
+echo "  held (diamond sword): $held_dsword"
+jq -e '.item == "silentgear:sword" and ((.components // "") | contains("durability:1561") and contains("harvest_speed:8.0d") and contains("silentgear:sword"))' <<<"$held_dsword" >/dev/null \
+    || fail "the diamond sword's gear component is wrong: $held_dsword"
+jq -e '((.components // "") | contains("incorrect_for") | not) and ((.components // "") | contains("mineable/sword") | not)' <<<"$held_dsword" >/dev/null \
+    || fail "the diamond sword carries a digger tool patch it must not have: $held_dsword"
+swdmax=$(jq -r '.max_damage // 0' <<<"$held_dsword")
+echo "  held max_damage (diamond sword): $swdmax"
+[ "$swdmax" = 1561 ] || fail "the diamond sword's max_damage is $swdmax, expected the folded 1561"
+[ "$(jq -r '.damage // 0' <<<"$held_dsword")" = 0 ] || fail "the selected diamond sword is not fresh: $held_dsword"
+
+echo "== AH. the diamond sword mines a pumpkin in the same exactly 20 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((wslot + 1)) >/dev/null
+pumpkin 4 101 1
+burn 4 101 1
+[ "$(block_name 4 101 1)" = "minecraft:pumpkin" ] || fail "the destroy-delay burn dig broke the pumpkin early (diamond sword)"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the diamond sword"
+clear_drops
+ctl break 4 101 1 --timeout 2 >/tmp/opencode/silentgear-sword-pumpkin-diamond.json || true
+swahbrk=$(cat /tmp/opencode/silentgear-sword-pumpkin-diamond.json)
+echo "  diamond sword pumpkin break: $swahbrk"
+jq -e '.block == "minecraft:air"' <<<"$swahbrk" >/dev/null || fail "the diamond sword did not break the pumpkin: $swahbrk"
+jq -e '.drops["minecraft:pumpkin"] == 1' <<<"$swahbrk" >/dev/null || fail "the diamond sword broke the pumpkin without its pumpkin drop: $swahbrk"
+jq -e '.ticks == 20' <<<"$swahbrk" >/dev/null || fail "the diamond sword's pumpkin ticks are $(jq -r '.ticks // -1' <<<"$swahbrk"), expected exactly 20 (template speed 1.5 at both tiers; a digger speed-8 read would be 4)"
+swahdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the pumpkin (diamond sword): $swahdamage"
+[ "$swahdamage" = 2 ] || fail "the diamond sword's damage is $swahdamage, expected 2 (damage_per_block 2)"
+
+echo "== AI. the diamond sword mines a cobweb in the same exactly 8 ticks =="
+ctl select $((wslot + 1)) >/dev/null
+cobweb 4 101 3
+burn 4 101 3
+[ "$(block_name 4 101 3)" = "minecraft:cobweb" ] || fail "the destroy-delay burn dig broke the cobweb early (diamond sword)"
+[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the diamond sword"
+clear_drops
+ctl break 4 101 3 --timeout 2 >/tmp/opencode/silentgear-sword-cobweb-diamond.json || true
+swaibrk=$(cat /tmp/opencode/silentgear-sword-cobweb-diamond.json)
+echo "  diamond sword cobweb break: $swaibrk"
+expected_sword_cobweb_ticks=8
+if [ "$SELFTEST" = 1 ]; then expected_sword_cobweb_ticks=6; fi
+jq -e '.block == "minecraft:air"' <<<"$swaibrk" >/dev/null || fail "the diamond sword did not break the cobweb: $swaibrk"
+jq -e ".ticks == $expected_sword_cobweb_ticks" <<<"$swaibrk" >/dev/null \
+    || fail "the diamond sword's cobweb ticks are $(jq -r '.ticks // -1' <<<"$swaibrk"), expected exactly $expected_sword_cobweb_ticks (template speed 15, hardness 4.0, ÷30; a digger hook rescale 15*8/6=20 would read 6)"
+jq -e '.drops["minecraft:string"] == 1' <<<"$swaibrk" >/dev/null || fail "the diamond sword broke the cobweb without its string drop: $swaibrk"
+ctl wait 4 >/dev/null
+swaidamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the cobweb (diamond sword): $swaidamage"
+[ "$swaidamage" = 4 ] || fail "the diamond sword's damage is $swaidamage, expected 4 (2 per block)"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds)"

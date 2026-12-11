@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,16 +11,19 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel and hoe (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe and sword (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
 //! Per-stack tool stats at pin `11cd443` (gap 1, closed for the four stats below): the items are
-//! still declared from vanilla's iron templates (`iron_pickaxe`/`iron_axe`/`iron_shovel`/`iron_hoe`), but assembly writes the folded
+//! still declared from vanilla's iron templates (`iron_pickaxe`/`iron_axe`/`iron_shovel`/`iron_hoe`/`iron_sword`), but assembly writes the folded
 //! `minecraft:tool`/`minecraft:max_damage` patch onto the stack — the reads the engine makes
 //! for correct-for-drops, wear and max damage consult the stack's patch before the item
 //! (`Items::correct_for_drops`/`mining_damage`, `stack_max_damage`) — and the stamped
 //! `player_break_speed` hook rescales destroy speed by the gear component's folded harvest
-//! speed over the item's. Enchantment value stays the item's (gap 7). See `notes.md`.
+//! speed over the item's. A sword is the exception upstream forces: its mining speeds are
+//! the template's fixed rules (never the folded harvest speed), so its patch is
+//! `minecraft:max_damage` only and the hook does not rescale it. Enchantment value stays
+//! the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, ClientHost, Command, CommandArgument, CommandArgumentValue, CommandSource, Component,
     ComponentTypesEvent, Compound, Flow, Hand, Hooks, Host, HostSide, Identifier, ItemPart,
@@ -32,8 +35,9 @@ pub mod runtime;
 
 use runtime::{
     AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BLUEPRINT, COMPONENT, GearRecord, HEAD, HOE,
-    HOE_BLUEPRINT, HOE_HEAD, PICKAXE, PartType, ROD, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, Value,
-    assemble, help_lines, material, rescaled_speed, stats_line_with_damage, supported, tool_patch,
+    HOE_BLUEPRINT, HOE_HEAD, PICKAXE, PartType, ROD, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SWORD,
+    SWORD_BLADE, SWORD_BLUEPRINT, Value, assemble, help_lines, material, rescaled_speed,
+    stats_line_with_damage, supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -66,6 +70,8 @@ impl Hooks for Mod {
         r.item_part(shovel, GearTooltip);
         let hoe = r.item_key(HOE);
         r.item_part(hoe, GearTooltip);
+        let sword = r.item_key(SWORD);
+        r.item_part(sword, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -366,26 +372,32 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
         "pickaxe" => Some(GearSpec {
             output: PICKAXE,
             head: HEAD,
-            other_heads: &[AXE_HEAD, SHOVEL_HEAD, HOE_HEAD],
+            other_heads: &[AXE_HEAD, SHOVEL_HEAD, HOE_HEAD, SWORD_BLADE],
             blueprint: BLUEPRINT,
         }),
         "axe" => Some(GearSpec {
             output: AXE,
             head: AXE_HEAD,
-            other_heads: &[HEAD, SHOVEL_HEAD, HOE_HEAD],
+            other_heads: &[HEAD, SHOVEL_HEAD, HOE_HEAD, SWORD_BLADE],
             blueprint: AXE_BLUEPRINT,
         }),
         "shovel" => Some(GearSpec {
             output: SHOVEL,
             head: SHOVEL_HEAD,
-            other_heads: &[HEAD, AXE_HEAD, HOE_HEAD],
+            other_heads: &[HEAD, AXE_HEAD, HOE_HEAD, SWORD_BLADE],
             blueprint: SHOVEL_BLUEPRINT,
         }),
         "hoe" => Some(GearSpec {
             output: HOE,
             head: HOE_HEAD,
-            other_heads: &[HEAD, AXE_HEAD, SHOVEL_HEAD],
+            other_heads: &[HEAD, AXE_HEAD, SHOVEL_HEAD, SWORD_BLADE],
             blueprint: HOE_BLUEPRINT,
+        }),
+        "sword" => Some(GearSpec {
+            output: SWORD,
+            head: SWORD_BLADE,
+            other_heads: &[HEAD, AXE_HEAD, SHOVEL_HEAD, HOE_HEAD],
+            blueprint: SWORD_BLUEPRINT,
         }),
         _ => None,
     }
@@ -406,7 +418,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel and hoe, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe and sword, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {

@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.5**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.6**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -30,10 +30,15 @@ folds) on the same hook+patch drivers and is break-proven in game.
 assembles (iron/diamond folds) on the same drivers and is break-proven in
 game. **0.2.5 (the hoe, below)**: gap 2's fourth gear — `silentgear:hoe`
 assembles (iron/diamond folds) on the same drivers and is break-proven in
-game; the other tools/armour, traits, grading, salvage, compound
-parts/recipe types, the blueprint book and the gear-slot system are the
-gap list below (gaps 2–8 stay open; the item-level enchantment value
-remains, see the gap list).
+game. **0.2.6 (the sword, below)**: gap 2's fifth gear —
+`silentgear:sword` assembles from a `sword_blade` + rod, but on the
+template's fixed mining rules, not the diggers' tier-speed drivers:
+upstream `GearSwordItem` never reads the folded harvest speed/tier (see
+*Fifth gear: the sword* below; the tier-window gate leg is
+`blocked(...)` there); the other tools/armour, traits, grading, salvage,
+compound parts/recipe types, the blueprint book and the gear-slot system
+are the gap list below (gaps 2–8 stay open; the item-level enchantment
+value remains, see the gap list).
 
 **Why this mod now:** the rank-0 deep mechanics slice the campaign queue
 dispatched as wave 6 (`ports/_shared/queue/repin-wave-resume.md`, `sg-1d63e0a`),
@@ -1119,31 +1124,164 @@ block) in exactly 12 ticks inside the shared 13-tick budget where the
 iron hoe times out intact (needs 15), with no drop (silk-touch-only
 loot). Unit 37→39, red-first TDD.
 
+## Fifth gear: the sword (0.2.6, 2026-12-11)
+
+Gap 2's fifth gear. Evidence: `../_shared/evidence/silentgear/sword/`
+(`derivation.md`, stated before playing; `test-red.log`, `test-green.log`,
+ladder logs, `e2e-default.log`, `e2e-selftest.log`). The derivation
+overturned the brief's assumed shape: a sword is **not** a digger, so this
+slice ships the sword on its own upstream semantics and records the
+tier-window gate leg as blocked, rather than forcing the digger patch
+shape onto it.
+
+Derivation (jar + upstream source + pin data, in `derivation.md`): gear
+type `silentgear:sword` (under `melee_weapon`, not `harvest_tool`), main
+part item **`silentgear:sword_blade`** (`silentgear_parts/sword_blade.json`
+— there is no `sword_head` item; that name is only the compound-part
+recipe that makes the blade), blueprint `silentgear:sword_blueprint`
+(recipe `#`/`#`/`/`); folds calculated identically to the other gears
+(iron 250/6/14/iron, diamond 1561/8/10/diamond). But dig-speed semantics
+are **template, not material-derived**: upstream
+`GearSwordItem.createToolProperties` ignores harvest speed/tier and fixes
+the rules (cobweb-via-`#silentgear:sword_high_efficient` at 15.0 correct,
+`#minecraft:sword_instantly_mines` at MAX, `#minecraft:sword_efficient` at
+1.5, `damage_per_block` 2), and vanilla 26.3 iron/diamond swords carry the
+identical fixed speeds (measured `items.json`). There is no
+`#minecraft:mineable/sword` tag in 26.3. Tag census (measured over the
+prepared 26.3 tag files): every
+`#minecraft:incorrect_for_<tier>_tool` (wooden 108, stone 17, iron 5,
+diamond 0, gold 108, netherite 0) ∩ `<sword rule tags>` is **empty**, and no
+sword rule references an incorrect tag — so no tier gate exists on the
+sword axis in either direction. **Blocked for the brief's tier-window gate
+leg:** `blocked(GearSwordItem.createToolProperties: fixed template rules
+15/MAX/1.5, damage_per_block 2, no harvest_speed/harvest_tier read)`.
+
+Surface verdicts: `silentgear:sword` is declared from `minecraft:iron_sword`
+(the template carries the fixed tool rules; upstream names cobweb through
+its one-block tag, vanilla names the block directly — same set, recorded
+deviation). The sword branch of `tool_patch` writes **only**
+`minecraft:max_damage` (the folded durability `BasicGearItem.getMaxDamage`
+drives per stack for every gear) — no tier/mineable rules, no
+`damage_per_block` 1 — and `speed_factor` returns 1.0 for a sword so the
+break-speed hook never rescales its template speeds (a diamond rescale
+would turn cobweb 15 into 20). `supported()` accepts the fifth gear, the
+tooltip Part attaches to the sword, and `gear_spec`'s cross-gear refusal
+names the first carried wrong head against `silentgear:sword_blade`. No
+new hook. Attack damage/speed remain the iron template's (the runtime's
+fold carries no attack for any gear; gap, not claimed) and enchantment
+value stays the item's 14 (gap 7).
+
+Tick derivation (engine
+`destroy_progress = speed / hardness / (harvest ? 30 : 100)`, speeds fixed
+for both tiers): **`minecraft:pumpkin`** (hardness 1.0, joint-hardest
+`#sword_efficient`, `requires_tool` false): ceil(1.0·30/1.5) = **20 ticks**
+both tiers, drop 1, damage +2. **`minecraft:cobweb`** (hardness 4.0,
+`requires_tool` true but rule 0 correct-for-drops): ceil(4.0·30/15) =
+**8 ticks** both tiers, string drop, damage +2 (a digger rescale to speed
+20 would read 6 — the fail-capable differential). Every sword break leg
+burns the +5 destroy delay first on its target (0.25 s digs, asserted
+intact/unworn: 0.25 progress on pumpkin, 0.625 on cobweb).
+
+In-game run at `11cd443` on the launcher-built 0.2.6 game
+(`e2e-default.log`, PASS + `EXIT:0`; headless, no screenshot taken or
+claimed), parsed values:
+
+- AC: `a silentgear:pickaxe_head is not a silentgear:sword_blade.`,
+  `a silentgear:axe_head is not a silentgear:sword_blade.`,
+  `a silentgear:shovel_head is not a silentgear:sword_blade.` and
+  `a silentgear:hoe_head is not a silentgear:sword_blade.` — all four
+  verbatim, sword count unchanged (E/I/O/V are the other halves, green in
+  the same run).
+- AD: `Assembled silentgear:sword from iron and wood: durability=250/250
+  harvest_speed=6 enchantment_value=14 tier=iron`; held patch is
+  `minecraft:max_damage:250` + the gear component only (no incorrect-for
+  or mineable/sword rule — asserted).
+- AE: iron sword vs pumpkin **`ticks:20`**, drop `{"minecraft:pumpkin":1}`,
+  damage 0→2.
+- AF: iron sword vs cobweb **`ticks:8`**, drop `{"minecraft:string":1}`,
+  damage 2→4.
+- AG: diamond sword 1561/8/10, held `max_damage:1561`, patch still
+  max_damage only.
+- AH: diamond sword vs pumpkin **`ticks:20`** — the same as iron, not the
+  digger speed-8 value (4) — drop 1, damage 0→2.
+- AI: diamond sword vs cobweb **`ticks:8`** — the same as iron, not the
+  hook-rescaled 6 — string drop, damage 2→4.
+- Pickaxe, axe, shovel and hoe legs green in the same run: stone 8/6,
+  obsidian 188/timeout-240, oak log 10/8, creaking heart 38/timeout-44,
+  dirt 3/2, muddy mangrove roots 3/timeout-3, hay block 3/2, sculk
+  catalyst 12/timeout-13, stick control, E/I/O/V refusals.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through AH, then AI
+expects the digger-rescaled value 6 → `FAIL: the diamond sword's cobweb
+ticks are 8, expected exactly 6 (template speed 15, hardness 4.0, ÷30; a
+digger hook rescale 15*8/6=20 would read 6)` + `EXIT:1`.
+(The selftest point moved from the hoe gate AB to the sword cobweb AI;
+AB now always expects 12.)
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the one combined in-port compile lease —
+fmt-apply/test/clippy/fmt-check/package×2/check/fits; the launcher legs
+lease themselves with `BUILD_LOCAL` unset): unit **42 passed** (was 39;
+red first: `test-red.log` 39 passed + the 3 sword assertions failing —
+sword refused, digger patch shape, speed rescaled), clippy `-D warnings`
+EXIT:0, `cargo fmt --check` EXIT:0, package ×2 byte-identical (`cmp`
+clean), `check` EXIT:0 (`silentgear 0.2.6`), `fits` EXIT:0 (`11cd443  made
+for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher legs above EXIT:0 /
+SELFTEST EXIT:1.
+
+### Package (0.2.6)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 70,865 | `f378148836f15b4b26b2fde1b9152d6668149e4a35144db5a42a0754fcab0cd0` |
+
+90 entries (was 77; +13 sword files), no packed `Cargo.lock`. Publishable:
+**yes** by licence (MIT, rank 0) and by the green ladder + in-game run
+above; not published by this slice (the orchestrator appends it to the
+retained MR).
+
+### Changelog (0.2.6)
+
+Fifth gear: `silentgear:sword` assembles from `sword_blueprint` +
+`sword_blade` + rod (iron 250/6/14 and diamond 1561/8/10 calculated folds)
+on its own upstream semantics — `GearSwordItem` mining is the item
+template's fixed rules (cobweb 15, instantly-mines MAX, efficient 1.5,
+wear 2), never the folded harvest speed/tier, so the sword patch writes
+only the folded `minecraft:max_damage` and the break-speed hook does not
+rescale it; `supported()` accepts the sword, the tooltip attaches to it,
+and cross-gear head refusals name `silentgear:sword_blade`. Proven in
+game: both tiers break a pumpkin in exactly 20 ticks and a cobweb in
+exactly 8 ticks with drops and 2 damage per block (a digger-shaped sword
+would read 4 and 6 for diamond). The brief's tier-window gate leg is
+recorded `blocked(GearSwordItem.createToolProperties ...)` in the
+derivation. Unit 39→42, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **a fifth gear (sword) reusing the same hook+patch drivers**:
-the drivers are gear-generic over pickaxe/axe/shovel/hoe; the sword is
-the next jar gear type in gap 2's remaining list (`silentgear:sword`,
-`sword_head` main part, same material folds). Assertion: assemble
-`silentgear:sword` (iron/diamond folds, parsed stats); diamond sword
-breaks its derived dirt-class-equivalent sword block in exact ticks
-with drop + 1 damage, iron sword in its derived ticks, and the harder
-tier times out intact on the hardest sword-axis gate block in the
-identical (tick-synchronised) budget, with cross-gear refusals
-(pickaxe/axe/shovel/hoe heads are not `sword_head`, verbatim) and
-`SELFTEST=1` inverting the gate leg → `EXIT:1`. Tier `deep`, as
-recorded; reuses the hook+patch drivers, adding only the sword's
-item/head/blueprint content and its mineable tag — but re-derive the
-sword's jar fold, vanilla 26.3 sword components (its tool rules may not
-have the diggers' `#minecraft:mineable/sword` shape), the full
-`incorrect_for_*_tool ∩ <sword rule tags>` census and the hardest
-sword block's derived ticks from the pin data before playing; if the
-sword's rule shape differs from the diggers', record
-`blocked(<symbol>)` rather than forcing the patch shape.
+Gap 2 — **a sixth gear (dagger) on the sword branch**: upstream
+`GearDaggerItem extends GearSwordItem`, so its tool properties are the
+same fixed template rules (measured in the sword derivation's source
+read); the dagger is the next jar melee gear in gap 2's remaining list
+(`silentgear:dagger`, `silentgear:dagger_blade` main part, same material
+folds). Assertion: assemble `silentgear:dagger` (iron/diamond parsed
+stats) on the sword's max_damage-only patch with no hook rescale; both
+tiers break a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks
+with drops + 2 damage (template equality, as the sword legs AC–AI);
+cross-gear refusals verbatim (`... is not a silentgear:dagger_blade.`);
+`SELFTEST=1` inverting the diamond cobweb leg to the digger value 6 →
+`EXIT:1`. Tier `deep`, as recorded. Re-derive before playing: the jar
+dagger fold and part item, `GearDaggerItem`'s one override beyond the
+sword's (`hurtEnemy` cuts the target's invulnerable time — that piece has
+no asserted behaviour in this campaign's harness yet, so record it
+`blocked(<symbol>)` or as a deviation rather than claiming it), and
+confirm the dagger item declaration/template choice from the pin data
+(the dagger has no vanilla template of its own; the sword branch decision
+— `iron_sword` template vs a stick declaration with explicit template
+rules — must be re-derived, not assumed).
 
 ## Skills
 
-Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-port
 
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` were run before
 hand-back (see the ladder above); `#[expect(…, reason = "…")]` is used only where the injected
@@ -1172,9 +1310,13 @@ module would otherwise report dead code.
    `game.rs:6531/14312`, `game.rs:9118` — and `break_speed` was pending,
    `native_hooks.rs:2768`.)
 2. **Other gear.** Pickaxe tested; axe tested (0.2.3); shovel tested
-   (0.2.4); hoe tested (0.2.5, above). Remaining: sword, dagger, armour,
-   hammer, excavator, sickle, shears, bow/crossbow, shield, fishing rod,
-   trident, arrows, curios.
+   (0.2.4); hoe tested (0.2.5); sword tested (0.2.6, above — template
+   mining semantics, tier-window gate `blocked(...)` there). Remaining:
+   dagger, armour, hammer, excavator, sickle, shears, bow/crossbow,
+   shield, fishing rod, trident, arrows, curios. Attack damage/speed
+   folds (every gear, incl. the sword's blade ADDs) are not driven — the
+   items keep their iron templates' attack components (see the sword
+   section).
 3. **Traits, grades and synergy.** The material files' trait lists and condition
    gates are carried in the data only; no trait effects, no grading/synergy.
 4. **Compound parts and the custom recipe types.** `silentgear:gear_crafting`,

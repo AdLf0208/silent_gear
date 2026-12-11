@@ -8,8 +8,11 @@
 // (main part) and a `silentgear:rod` (rod part); the axe slice adds
 // `silentgear:axe` from the matching `silentgear:axe_head` + rod, the
 // shovel slice `silentgear:shovel` from `silentgear:shovel_head` + rod,
-// and the hoe slice `silentgear:hoe` from `silentgear:hoe_head` + rod, on
-// the same drivers. The material property fold follows Silent Gear's
+// the hoe slice `silentgear:hoe` from `silentgear:hoe_head` + rod, and the
+// sword slice `silentgear:sword` from `silentgear:sword_blade` + rod. The
+// first four are diggers on the same drivers; the sword is not (its mining
+// speeds are the item template's fixed rules — see [`tool_patch`]). The
+// material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
 
@@ -25,6 +28,8 @@ pub const AXE: &str = "silentgear:axe";
 pub const SHOVEL: &str = "silentgear:shovel";
 /// The fourth assembled tool (jar gear type `silentgear:hoe`).
 pub const HOE: &str = "silentgear:hoe";
+/// The fifth assembled gear (jar gear type `silentgear:sword`).
+pub const SWORD: &str = "silentgear:sword";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -33,6 +38,8 @@ pub const AXE_BLUEPRINT: &str = "silentgear:axe_blueprint";
 pub const SHOVEL_BLUEPRINT: &str = "silentgear:shovel_blueprint";
 /// The hoe's reusable template (`silentgear:hoe_blueprint`).
 pub const HOE_BLUEPRINT: &str = "silentgear:hoe_blueprint";
+/// The sword's reusable template (`silentgear:sword_blueprint`).
+pub const SWORD_BLUEPRINT: &str = "silentgear:sword_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -43,6 +50,9 @@ pub const AXE_HEAD: &str = "silentgear:axe_head";
 pub const SHOVEL_HEAD: &str = "silentgear:shovel_head";
 /// A hoe head: the `main` part a hoe needs.
 pub const HOE_HEAD: &str = "silentgear:hoe_head";
+/// A sword blade: the `main` part a sword needs (the jar's part item is
+/// `sword_blade`; `sword_head` is only the compound-part recipe's name).
+pub const SWORD_BLADE: &str = "silentgear:sword_blade";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -347,7 +357,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel and hoe (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe and sword (got {})",
                     stat.join(", ")
                 )
             }
@@ -732,6 +742,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble axe <head> <rod>       build the axe",
         "/silentgear assemble shovel <head> <rod>    build the shovel",
         "/silentgear assemble hoe <head> <rod>       build the hoe",
+        "/silentgear assemble sword <head> <rod>     build the sword",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -762,13 +773,17 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel or hoe fold is supported; another gear type
-/// is refused.
+/// valid pickaxe, axe, shovel, hoe or sword fold is supported; another gear
+/// type is refused. (A sword's folded durability is driven per stack and its
+/// mining speeds are the item template's fixed rules — [`tool_patch`] and
+/// [`speed_factor`] carry the sword branches; its folded harvest speed/tier
+/// are calculated properties upstream stores but never mines with.)
 pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
     if record.gear_type == PICKAXE
         || record.gear_type == AXE
         || record.gear_type == SHOVEL
         || record.gear_type == HOE
+        || record.gear_type == SWORD
     {
         return Ok(());
     }
@@ -782,8 +797,14 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// (`ITEM_STATS`, the iron template's 6.0): the `player_break_speed` hook
 /// multiplies the engine's destroy speed by this factor, which is exact when
 /// no efficiency enchantment is in play and proportional with one (the hook
-/// sees the post-modifier speed, not the tool speed alone).
+/// sees the post-modifier speed, not the tool speed alone). A sword is the
+/// exception: upstream `GearSwordItem` mining speeds are the template's fixed
+/// rule speeds (15 / max / 1.5), never the folded harvest speed, so its
+/// factor is 1.0 and the hook leaves a diamond sword's speeds untouched.
 pub fn speed_factor(record: &GearRecord) -> f32 {
+    if record.gear_type == SWORD {
+        return 1.0;
+    }
     let factor = record.stats.harvest_speed / ITEM_STATS.harvest_speed;
     if factor.is_finite() && factor >= 0.0 {
         factor
@@ -819,17 +840,35 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 }
 
 /// The vanilla component patch assembly writes on the stack: the folded
-/// durability as `minecraft:max_damage`, and a `minecraft:tool` whose rules
-/// put the tier's incorrect-blocks tag first (correct-for-drops per tier,
-/// `Items::correct_for_drops` stack read), then the gear's mineable rule,
-/// with `damage_per_block` 1 (wear; every vanilla pickaxe and Silent Gear
-/// digger alike). The patch rule speed is the item's own (`ITEM_STATS`), not
-/// the gear's: the break-speed hook owns the per-stack speed rescale, and
-/// writing the gear speed here too would double-apply it. All supported
-/// items are declared from vanilla's iron templates (speed 6.0), so the
-/// rescale base is the same for the pickaxe, axe, shovel and hoe; the only
-/// gear-specific choice here is the mineable tag.
+/// durability as `minecraft:max_damage`, and — for the four diggers — a
+/// `minecraft:tool` whose rules put the tier's incorrect-blocks tag first
+/// (correct-for-drops per tier, `Items::correct_for_drops` stack read), then
+/// the gear's mineable rule, with `damage_per_block` 1 (wear; every vanilla
+/// pickaxe and Silent Gear digger alike). The patch rule speed is the item's
+/// own (`ITEM_STATS`), not the gear's: the break-speed hook owns the
+/// per-stack speed rescale, and writing the gear speed here too would
+/// double-apply it. The digger items are declared from vanilla's iron
+/// templates (speed 6.0), so the rescale base is the same for the pickaxe,
+/// axe, shovel and hoe; the only gear-specific choice there is the mineable
+/// tag.
+///
+/// A **sword** takes a different branch: upstream `GearSwordItem` is not a
+/// `GearDiggerTool` — its tool rules are fixed template rules (cobweb 15
+/// correct, `#sword_instantly_mines` at max speed, `#sword_efficient` at
+/// 1.5, `damage_per_block` 2) and never read the folded harvest speed/tier,
+/// and 26.3 has no `#minecraft:mineable/sword` tag to name. Writing the
+/// digger shape for a sword would fabricate tier mining upstream does not
+/// have, so the sword patch is `minecraft:max_damage` only (the per-stack
+/// durability every gear drives) and the declared `minecraft:iron_sword`
+/// template's own tool rules drive its mining — the same rules with the
+/// same speeds at every tier, in vanilla and upstream alike.
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
+    if record.gear_type == SWORD {
+        return vec![(
+            "minecraft:max_damage".to_owned(),
+            Value::Int(i64::from(record.stats.durability)),
+        )];
+    }
     let mineable_tag = match record.gear_type.as_str() {
         AXE => "#minecraft:mineable/axe",
         SHOVEL => "#minecraft:mineable/shovel",
@@ -1152,10 +1191,69 @@ mod tests {
     }
 
     #[test]
+    fn a_sword_record_is_supported_with_the_same_folds() {
+        // The sword gear type folds the same material `main` stats as the
+        // pickaxe, axe, shovel and hoe (jar `silentgear_materials/*.json`):
+        // iron 250/6/14/iron, diamond 1561/8/10/diamond, with a wood rod.
+        // Upstream calculates those properties for a sword too (sword ->
+        // melee_weapon -> weapon -> tool carries the HARVEST group); what a
+        // sword does not do is *mine* with them (see the patch test below).
+        let mut iron_sword = record("iron", "wood");
+        iron_sword.gear_type = "silentgear:sword".to_owned();
+        assert_eq!(supported(&iron_sword), Ok(()));
+        assert_eq!(iron_sword.stats, ITEM_STATS);
+
+        let mut diamond_sword = record("diamond", "wood");
+        diamond_sword.gear_type = "silentgear:sword".to_owned();
+        assert_eq!(supported(&diamond_sword), Ok(()));
+        assert_eq!(diamond_sword.stats.durability, 1561);
+        assert!((diamond_sword.stats.harvest_speed - 8.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_sword_tool_patch_writes_only_the_folded_max_damage() {
+        // Upstream `GearSwordItem.createToolProperties` is NOT the diggers'
+        // `GearDiggerTool` shape: no incorrect-for-tier rule, no mineable
+        // tag (26.3 has no `#minecraft:mineable/sword`), fixed template
+        // speeds (15 / MAX / 1.5) and damage_per_block 2, whatever the
+        // folded harvest speed/tier. So the sword patch writes only the
+        // folded durability (`BasicGearItem.getMaxDamage` is per stack for
+        // every gear) and leaves the iron-sword template's tool rules —
+        // cobweb 15 correct, instantly-mines MAX, efficient 1.5, wear 2 —
+        // to drive mining, exactly as vanilla templates write them.
+        let mut diamond_sword = record("diamond", "wood");
+        diamond_sword.gear_type = "silentgear:sword".to_owned();
+        let patch = tool_patch(&diamond_sword);
+        assert_eq!(
+            patch.len(),
+            1,
+            "the sword patch is max_damage only: {patch:?}"
+        );
+        assert_eq!(
+            patch[0],
+            ("minecraft:max_damage".to_owned(), Value::Int(1561))
+        );
+    }
+
+    #[test]
+    fn a_sword_speed_is_not_rescaled_by_the_break_speed_hook() {
+        // The hook owns the diggers' per-stack speed (gear speed / 6.0). A
+        // sword's mining speeds are the template's fixed rule speeds, so
+        // rescaling a diamond sword would fabricate a tier speed upstream
+        // does not have (cobweb 15 -> 20, i.e. 6 ticks instead of 8).
+        let mut diamond_sword = record("diamond", "wood");
+        diamond_sword.gear_type = "silentgear:sword".to_owned();
+        assert!((speed_factor(&diamond_sword) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond_sword, 15.0) - 15.0).abs() < 1e-4);
+        assert!((rescaled_speed(&diamond_sword, 1.5) - 1.5).abs() < 1e-4);
+    }
+
+    #[test]
     fn the_supported_guard_refuses_another_gear_type() {
         let mut wrong = record("iron", "wood");
-        wrong.gear_type = "silentgear:sword".to_owned();
-        let refused = supported(&wrong).expect_err("only pickaxe, axe, shovel and hoe are built");
+        wrong.gear_type = "silentgear:dagger".to_owned();
+        let refused =
+            supported(&wrong).expect_err("only pickaxe, axe, shovel, hoe and sword are built");
         assert!(
             matches!(refused, AssembleError::Unsupported(_)),
             "{refused:?}"

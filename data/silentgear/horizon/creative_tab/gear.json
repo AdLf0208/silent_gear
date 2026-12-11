@@ -14,6 +14,9 @@
     "silentgear:shovel_blueprint",
     "silentgear:hoe_head",
     "silentgear:hoe",
-    "silentgear:hoe_blueprint"
+    "silentgear:hoe_blueprint",
+    "silentgear:sword_blade",
+    "silentgear:sword",
+    "silentgear:sword_blueprint"
   ]
 }
