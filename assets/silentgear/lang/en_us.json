@@ -1192,5 +1192,6 @@
   "trait.silentgear.wind_blast.desc": "Creates a blast of wind when attacking",
   "trait.silentgear.yummy": "Yummy",
   "trait.silentgear.yummy.desc": "Makes the item edible, but...",
-  "item.silentgear.shovel_blueprint": "Shovel Blueprint"
+  "item.silentgear.shovel_blueprint": "Shovel Blueprint",
+  "item.silentgear.hoe_blueprint": "Hoe Blueprint"
 }

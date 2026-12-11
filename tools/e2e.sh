@@ -82,12 +82,33 @@
 #  U. shovel-axis gate, diamond half: a fresh burn dig, then the same
 #     3-tick budget breaks the muddy mangrove roots in exactly 3 ticks
 #     (derived), its drop, +1 damage.
+#  V. cross-gear refusals, hoe half: a pickaxe head, then an axe head,
+#     then a shovel head on the hoe blueprint are each refused by name
+#     and add no hoe (E/I/O are the pickaxe/axe/shovel halves).
+#  W. iron hoe: hoe blueprint + hoe head + rod assembles `silentgear:hoe`
+#     (250/6/14/iron); its patch carries #minecraft:mineable/hoe.
+#  X. iron hoe mines a hay block in exactly 3 ticks (hardness 0.5, the
+#     dirt value, ÷30 at speed 6), drops the hay block, takes 1 damage.
+#  Y. hoe-axis gate, iron half: the same iron hoe on the hardest
+#     #minecraft:mineable/hoe block, a sculk catalyst (hardness 3.0;
+#     needs 15 ticks), times out intact in the shared 13-tick budget
+#     (0.65 s): no drop, no damage.
+#  Z. diamond hoe: assembles 1561/8/10/diamond, held max_damage 1561,
+#     patch carries #minecraft:mineable/hoe.
+#  AA. diamond hoe mines a hay block in exactly 2 ticks (÷30 at speed
+#     8), drop + 1 damage.
+#  AB. hoe-axis gate, diamond half: a fresh burn dig, then the same
+#     13-tick budget breaks the sculk catalyst in exactly 12 ticks
+#     (derived), +1 damage, and no drop (its loot is silk-touch only).
+#     Derivation: evidence/silentgear/hoe/derivation.md (every
+#     incorrect_for_*_tool ∩ mineable/hoe is empty; the gate is the
+#     hardest hoe block by the speed window).
 #
-# SELFTEST=1 inverts the diamond shovel gate tick expectation (phase U
-# expects 4, the iron value), so the run must exit 1 at phase U, after
-# every pickaxe, axe and shovel leg has passed; that proves the shovel
-# gate assertion can fail. (Phase N's expectation is no longer inverted;
-# it was the axe slice's selftest point.)
+# SELFTEST=1 inverts the diamond hoe gate tick expectation (phase AB
+# expects 15, the iron value), so the run must exit 1 at phase AB, after
+# every pickaxe, axe, shovel and hoe leg has passed; that proves the hoe
+# gate assertion can fail. (Phase U's expectation is no longer inverted;
+# it was the shovel slice's selftest point.)
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
 # flat SDK package, because a native mod is compiled into `horizon-client`:
@@ -212,6 +233,14 @@ dirt() { # dirt X Y Z -> set one dirt block
 }
 muddy_roots() { # muddy_roots X Y Z -> set one muddy mangrove roots block
     ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:muddy_mangrove_roots" >/dev/null
+    ctl wait 4
+}
+hay_block() { # hay_block X Y Z -> set one hay block
+    ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:hay_block" >/dev/null
+    ctl wait 4
+}
+sculk_catalyst() { # sculk_catalyst X Y Z -> set one sculk catalyst block
+    ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:sculk_catalyst" >/dev/null
     ctl wait 4
 }
 # burn X Y Z — a 0.25s timeout dig that consumes the 5-tick destroy delay a
@@ -813,11 +842,9 @@ sync_tick || fail "could not sync to a tick boundary before the diamond gate dig
 ctl break 4 101 1 --timeout 0.15 >/tmp/opencode/silentgear-shovel-gate-diamond.json || true
 subrk=$(cat /tmp/opencode/silentgear-shovel-gate-diamond.json)
 echo "  diamond shovel gate break: $subrk"
-expected_shovel_gate_ticks=3
-if [ "$SELFTEST" = 1 ]; then expected_shovel_gate_ticks=4; fi
 jq -e '.block == "minecraft:air"' <<<"$subrk" >/dev/null || fail "the diamond shovel did not break the muddy mangrove roots in the shared budget: $subrk"
-jq -e ".ticks == $expected_shovel_gate_ticks" <<<"$subrk" >/dev/null \
-    || fail "the diamond shovel's gate ticks are $(jq -r '.ticks // -1' <<<"$subrk"), expected exactly $expected_shovel_gate_ticks (hardness 0.7, speed 8, ÷30; iron needs 4)"
+jq -e ".ticks == 3" <<<"$subrk" >/dev/null \
+    || fail "the diamond shovel's gate ticks are $(jq -r '.ticks // -1' <<<"$subrk"), expected exactly 3 (hardness 0.7, speed 8, ÷30; iron needs 4)"
 # The gate break lands on the deadline tick, so the break reply races the
 # wall-clock timeout: when it fires first, the reply returns before the
 # collect phase and reports drops:{} with a stale held snapshot (measured
@@ -837,4 +864,217 @@ sugdmg=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond gate break: $sugdmg"
 [ "$sugdmg" = 2 ] || fail "the diamond shovel's damage is $sugdmg after the gate break, expected 2 (1 from the dirt leg)"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage"
+echo "== V. controls: pickaxe, axe and shovel heads are refused for the hoe =="
+# Earlier refusals left parts carried; clear them so each count below is exact.
+# The stick's differential (phase D) is long past; clearing it also frees the
+# hotbar slot the iron hoe needs at W (the hotbar is otherwise full).
+ctl command "clear @s minecraft:stick" >/dev/null
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl command "clear @s silentgear:axe_head" >/dev/null
+ctl command "clear @s silentgear:shovel_head" >/dev/null
+ctl command "clear @s silentgear:hoe_head" >/dev/null
+ctl command "clear @s silentgear:hoe_blueprint" >/dev/null
+ctl command "clear @s silentgear:rod" >/dev/null
+ctl wait 4
+ctl give silentgear:hoe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble hoe iron wood"
+wrong_pick_hoe=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:hoe_head" | head -1 || true)
+echo "  refusal: $wrong_pick_hoe"
+case "$wrong_pick_hoe" in
+    *"a silentgear:pickaxe_head is not a silentgear:hoe_head."*) ;;
+    *) fail "a pickaxe head was not refused as a hoe head: $wrong_pick_hoe" ;;
+esac
+[ "$(count silentgear:hoe)" = 0 ] || fail "the wrong-head assembly added a hoe"
+
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl give silentgear:axe_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the V refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble hoe iron wood"
+wrong_axe_hoe=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:hoe_head" | head -1 || true)
+echo "  refusal: $wrong_axe_hoe"
+case "$wrong_axe_hoe" in
+    *"a silentgear:axe_head is not a silentgear:hoe_head."*) ;;
+    *) fail "an axe head was not refused as a hoe head: $wrong_axe_hoe" ;;
+esac
+[ "$(count silentgear:hoe)" = 0 ] || fail "the wrong-head assembly added a hoe"
+
+ctl command "clear @s silentgear:axe_head" >/dev/null
+ctl give silentgear:shovel_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the V refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble hoe iron wood"
+wrong_shovel_hoe=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:hoe_head" | head -1 || true)
+echo "  refusal: $wrong_shovel_hoe"
+case "$wrong_shovel_hoe" in
+    *"a silentgear:shovel_head is not a silentgear:hoe_head."*) ;;
+    *) fail "a shovel head was not refused as a hoe head: $wrong_shovel_hoe" ;;
+esac
+[ "$(count silentgear:hoe)" = 0 ] || fail "the wrong-head assembly added a hoe"
+
+echo "== W. a hoe head + rod assemble on the hoe blueprint =="
+# The V refusals consumed nothing: blueprint and rod are still carried.
+ctl command "clear @s silentgear:shovel_head" >/dev/null
+ctl wait 4
+ctl give silentgear:hoe_head 1 >/dev/null
+ctl wait 4
+echo "  counts before assembly: hoe_blueprint=$(count silentgear:hoe_blueprint) hoe_head=$(count silentgear:hoe_head) rod=$(count silentgear:rod)"
+[ "$(count silentgear:hoe_blueprint)" = 1 ] || fail "the hoe blueprint count before assembly is not 1"
+[ "$(count silentgear:hoe_head)" = 1 ] || fail "the hoe head give did not land exactly one"
+[ "$(count silentgear:rod)" = 1 ] || fail "the rod count before assembly is not 1"
+say "silentgear assemble hoe iron wood"
+built_hoe=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:hoe from iron and wood: durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_hoe"
+[ -n "$built_hoe" ] || fail "the iron hoe assembly gave no line (refused?)"
+[ "$(count silentgear:hoe)" = 1 ] || fail "the iron hoe assembly did not give exactly one hoe"
+[ "$(count silentgear:hoe_head)" = 0 ] || fail "the hoe head was not consumed"
+[ "$(count silentgear:hoe_blueprint)" = 0 ] || fail "the hoe blueprint was not consumed"
+[ "$(count silentgear:rod)" = 0 ] || fail "the rod was not consumed"
+
+ctl select silentgear:hoe >/dev/null
+ctl wait 4
+say "silentgear stats"
+hline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  stats (iron hoe): $hline"
+[ -n "$hline" ] || fail "the iron hoe stat block read back wrong"
+held_hoe=$(held)
+echo "  held (iron hoe): $held_hoe"
+jq -e '.item == "silentgear:hoe" and ((.components // "") | contains("silentgear:hoe") and contains("#minecraft:mineable/hoe") and contains("#minecraft:incorrect_for_iron_tool"))' <<<"$held_hoe" >/dev/null \
+    || fail "the iron hoe's gear component or tool patch is wrong: $held_hoe"
+
+echo "== X. the iron hoe mines a hay block in exactly 3 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select silentgear:hoe >/dev/null
+# Hoe digs reuse the proven shovel-leg coordinates (3-4 blocks out): run 1's
+# (5,101,0) sat behind the G leg's obsidian, and run 2's had no visible face
+# at all — survival reach ends well inside x=5 from the arena eye.
+hay_block 3 101 1
+burn 3 101 1
+[ "$(block_name 3 101 1)" = "minecraft:hay_block" ] || fail "the destroy-delay burn dig broke the hay block early"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the iron hoe"
+ctl break 3 101 1 --timeout 2 >/tmp/opencode/silentgear-hoe-hay-iron.json || true
+hxbrk=$(cat /tmp/opencode/silentgear-hoe-hay-iron.json)
+echo "  iron hoe hay break: $hxbrk"
+jq -e '.block == "minecraft:air"' <<<"$hxbrk" >/dev/null || fail "the iron hoe did not break the hay block: $hxbrk"
+jq -e '.drops["minecraft:hay_block"] == 1' <<<"$hxbrk" >/dev/null || fail "the iron hoe broke hay without its hay_block drop: $hxbrk"
+jq -e '.ticks == 3' <<<"$hxbrk" >/dev/null || fail "the iron hoe's hay ticks are $(jq -r '.ticks // -1' <<<"$hxbrk"), expected exactly 3 (hardness 0.5, speed 6, ÷30)"
+hdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the hay (iron hoe): $hdamage"
+[ "$hdamage" = 1 ] || fail "the iron hoe's damage is $hdamage, expected 1"
+
+echo "== Y. hoe-axis gate, iron half: the sculk catalyst times out intact in the shared 13-tick budget =="
+ctl select silentgear:hoe >/dev/null
+sculk_catalyst 4 101 1
+burn 4 101 1
+[ "$(block_name 4 101 1)" = "minecraft:sculk_catalyst" ] || fail "the destroy-delay burn dig broke the sculk catalyst early"
+[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron hoe"
+hychk=$(held)
+jq -e '((.components // "") | contains("#minecraft:mineable/hoe") and contains("#minecraft:incorrect_for_iron_tool"))' <<<"$hychk" >/dev/null \
+    || fail "the iron hoe's held tool patch lacks its tier rules before the gate dig: $hychk"
+sync_tick || fail "could not sync to a tick boundary before the iron gate dig"
+ctl break 4 101 1 --timeout 0.65 >/tmp/opencode/silentgear-hoe-gate-iron.json || true
+hybrk=$(cat /tmp/opencode/silentgear-hoe-gate-iron.json)
+echo "  iron hoe gate break: $hybrk"
+# The 0.65s budget is 13 nominal ticks, the midpoint of diamond's 12 and
+# iron's 15 derived ticks; the elapsed render is 12-14 ticks. The proof
+# is the timeout with the block intact, no drop, no damage.
+jq -e '.error == "timed out before the block broke" and .ticks >= 12 and .ticks <= 14' <<<"$hybrk" >/dev/null \
+    || fail "the iron hoe did not time out at the shared 13-tick budget on the sculk catalyst (it needs 15 ticks): $hybrk"
+[ "$(block_name 4 101 1)" = "minecraft:sculk_catalyst" ] \
+    || fail "the iron gate dig left the block as $(block_name 4 101 1), expected minecraft:sculk_catalyst intact"
+jq -e '(.drops // {}) == {}' <<<"$hybrk" >/dev/null \
+    || fail "the iron gate dig produced a drop: $hybrk"
+hydamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the iron gate timeout: $hydamage"
+[ "$hydamage" = 1 ] || fail "the iron hoe's damage is $hydamage after the gate timeout, expected 1 (unchanged)"
+
+echo "== Z. a diamond hoe head assembles the hoe (1561/8/10) =="
+# Every shovel leg has passed by now; clearing the shovels frees the hotbar
+# slots the diamond hoe needs (the L finding: a full hotbar sends the
+# assembled stack to the main inventory, where `ctl select` cannot reach it).
+ctl command "clear @s silentgear:shovel" >/dev/null
+ctl command "clear @s silentgear:hoe_blueprint" >/dev/null
+ctl command "clear @s silentgear:pickaxe_blueprint" >/dev/null
+ctl command "clear @s silentgear:axe_blueprint" >/dev/null
+ctl command "clear @s silentgear:shovel_blueprint" >/dev/null
+ctl wait 4
+ctl give silentgear:hoe_blueprint 1 >/dev/null
+ctl give silentgear:hoe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble hoe diamond wood"
+built_dhoe=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:hoe from diamond and wood: durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_dhoe"
+[ -n "$built_dhoe" ] || fail "the diamond hoe assembly gave no line (refused?)"
+[ "$(count silentgear:hoe)" = 2 ] || fail "the diamond hoe assembly did not give a second hoe"
+
+inv=$(ctl inventory)
+hslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:hoe") | select((.components // "") | contains("durability:1561")) | .slot][0] // empty' <<<"$inv")
+echo "  diamond hoe hotbar slot: ${hslot:-none}"
+[ -n "$hslot" ] || fail "the diamond hoe is not in the hotbar: $inv"
+ctl select $((hslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+hdline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  stats (diamond hoe): $hdline"
+[ -n "$hdline" ] || fail "the diamond hoe stat block read back wrong"
+held_dhoe=$(held)
+echo "  held (diamond hoe): $held_dhoe"
+jq -e '.item == "silentgear:hoe" and ((.components // "") | contains("durability:1561") and contains("harvest_speed:8.0d") and contains("silentgear:hoe") and contains("#minecraft:incorrect_for_diamond_tool") and contains("#minecraft:mineable/hoe"))' <<<"$held_dhoe" >/dev/null \
+    || fail "the diamond hoe's gear component or tool patch is wrong: $held_dhoe"
+hdmax=$(jq -r '.max_damage // 0' <<<"$held_dhoe")
+echo "  held max_damage (diamond hoe): $hdmax"
+[ "$hdmax" = 1561 ] || fail "the diamond hoe's max_damage is $hdmax, expected the folded 1561"
+[ "$(jq -r '.damage // 0' <<<"$held_dhoe")" = 0 ] || fail "the selected diamond hoe is not fresh: $held_dhoe"
+
+echo "== AA. the diamond hoe mines a hay block in exactly 2 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((hslot + 1)) >/dev/null
+# The Y gate dig timed out, so no destroy delay is pending (see the header
+# discipline); a burn dig here would mine this 2-tick hay block itself.
+ctl command "execute in minecraft:overworld run setblock 4 101 1 minecraft:air" >/dev/null
+ctl wait 4
+hay_block 3 101 3
+[ "$(block_name 3 101 3)" = "minecraft:hay_block" ] || fail "the hay leg's block is not hay before the measured dig"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the diamond hoe is not fresh before the hay leg"
+clear_drops
+ctl break 3 101 3 --timeout 2 >/tmp/opencode/silentgear-hoe-hay-diamond.json || true
+habrk=$(cat /tmp/opencode/silentgear-hoe-hay-diamond.json)
+echo "  diamond hoe hay break: $habrk"
+jq -e '.block == "minecraft:air"' <<<"$habrk" >/dev/null || fail "the diamond hoe did not break the hay block: $habrk"
+jq -e '.drops["minecraft:hay_block"] == 1' <<<"$habrk" >/dev/null || fail "the diamond hoe broke hay without its hay_block drop: $habrk"
+jq -e '.ticks == 2' <<<"$habrk" >/dev/null || fail "the diamond hoe's hay ticks are $(jq -r '.ticks // -1' <<<"$habrk"), expected exactly 2 (hardness 0.5, speed 8, ÷30; iron: 3)"
+hadamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the hay (diamond hoe): $hadamage"
+[ "$hadamage" = 1 ] || fail "the diamond hoe's damage is $hadamage, expected 1"
+
+echo "== AB. hoe-axis gate, diamond half: the sculk catalyst breaks in exactly 12 ticks in the same 13-tick budget =="
+ctl select $((hslot + 1)) >/dev/null
+sculk_catalyst 4 101 3
+burn 4 101 3
+[ "$(block_name 4 101 3)" = "minecraft:sculk_catalyst" ] || fail "the destroy-delay burn dig broke the sculk catalyst early (diamond gate)"
+[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond hoe (gate)"
+sync_tick || fail "could not sync to a tick boundary before the diamond gate dig"
+ctl break 4 101 3 --timeout 0.65 >/tmp/opencode/silentgear-hoe-gate-diamond.json || true
+habrkg=$(cat /tmp/opencode/silentgear-hoe-gate-diamond.json)
+echo "  diamond hoe gate break: $habrkg"
+expected_hoe_gate_ticks=12
+if [ "$SELFTEST" = 1 ]; then expected_hoe_gate_ticks=15; fi
+jq -e '.block == "minecraft:air"' <<<"$habrkg" >/dev/null || fail "the diamond hoe did not break the sculk catalyst in the shared budget: $habrkg"
+jq -e ".ticks == $expected_hoe_gate_ticks" <<<"$habrkg" >/dev/null \
+    || fail "the diamond hoe's gate ticks are $(jq -r '.ticks // -1' <<<"$habrkg"), expected exactly $expected_hoe_gate_ticks (hardness 3.0, speed 8, ÷30; iron needs 15)"
+# The catalyst's loot is silk-touch only (derivation), so a correct break
+# drops nothing; the block, ticks and wear carry the proof.
+jq -e '(.drops // {}) == {}' <<<"$habrkg" >/dev/null \
+    || fail "the diamond hoe's gate break produced a drop the silk-touch loot table denies: $habrkg"
+ctl wait 4 >/dev/null
+habdmg=$(held | jq -r '.damage // 0')
+echo "  held damage after the diamond gate break: $habdmg"
+[ "$habdmg" = 2 ] || fail "the diamond hoe's damage is $habdmg after the gate break, expected 2 (1 from the hay leg)"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot)"

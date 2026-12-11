@@ -11,6 +11,9 @@
     "silentgear:axe_blueprint",
     "silentgear:shovel_head",
     "silentgear:shovel",
-    "silentgear:shovel_blueprint"
+    "silentgear:shovel_blueprint",
+    "silentgear:hoe_head",
+    "silentgear:hoe",
+    "silentgear:hoe_blueprint"
   ]
 }

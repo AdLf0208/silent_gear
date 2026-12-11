@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:iron_hoe",
+  "components": {
+    "minecraft:item_model": "silentgear:hoe",
+    "minecraft:item_name": { "translate": "item.silentgear.hoe" },
+    "minecraft:repairable": { "items": "#minecraft:iron_tool_materials" }
+  }
+}
