@@ -6,6 +6,8 @@
     "silentgear:pickaxe_head",
     "silentgear:rod",
     "silentgear:pickaxe_blueprint",
-    "silentgear:axe_head"
+    "silentgear:axe_head",
+    "silentgear:axe",
+    "silentgear:axe_blueprint"
   ]
 }

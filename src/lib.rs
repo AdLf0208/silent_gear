@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — slice 1: one gear, assembled from parts with material stats.
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,11 +11,11 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe and axe (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
-//! Per-stack tool stats at pin `11cd443` (gap 1, closed for the four stats below): the item is
-//! still declared from the `minecraft:iron_pickaxe` template, but assembly writes the folded
+//! Per-stack tool stats at pin `11cd443` (gap 1, closed for the four stats below): the items are
+//! still declared from vanilla's iron templates (`iron_pickaxe`/`iron_axe`), but assembly writes the folded
 //! `minecraft:tool`/`minecraft:max_damage` patch onto the stack — the reads the engine makes
 //! for correct-for-drops, wear and max damage consult the stack's patch before the item
 //! (`Items::correct_for_drops`/`mining_damage`, `stack_max_damage`) — and the stamped
@@ -31,8 +31,9 @@ use mod_api::{
 pub mod runtime;
 
 use runtime::{
-    AXE_HEAD, Action, BLUEPRINT, COMPONENT, GearRecord, HEAD, PICKAXE, PartType, ROD, Value,
-    assemble, help_lines, material, rescaled_speed, stats_line_with_damage, supported, tool_patch,
+    AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BLUEPRINT, COMPONENT, GearRecord, HEAD, PICKAXE,
+    PartType, ROD, Value, assemble, help_lines, material, rescaled_speed, stats_line_with_damage,
+    supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -59,6 +60,8 @@ impl Hooks for Mod {
         // Bound first: `registrar.item_part(registrar.item_key(id), part)` is a double `&mut`.
         let pickaxe = r.item_key(PICKAXE);
         r.item_part(pickaxe, GearTooltip);
+        let axe = r.item_key(AXE);
+        r.item_part(axe, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -343,12 +346,40 @@ fn held_gear_record(host: &HostSide<'_>, player_id: u32) -> Option<GearRecord> {
     }
 }
 
-/// Builds the pickaxe from the blueprint and the parts in the player's inventory: one of each is
-/// consumed (main slots first, then the off hand), and the assembled stack goes back with its
-/// `silentgear:gear` component plus the vanilla `minecraft:tool`/`minecraft:max_damage` patch
-/// that makes the engine honour the folded tier, wear and durability per stack (speed is the
-/// break-speed hook's, at mining time). A structurally invalid fold is refused before anything
-/// is consumed.
+/// One buildable gear: its output item, the head part it needs, the other
+/// harvest head (named in the cross-gear refusal), and its blueprint.
+struct GearSpec {
+    output: &'static str,
+    head: &'static str,
+    other_head: &'static str,
+    blueprint: &'static str,
+}
+
+/// The gear the command word `gear` builds, if this slice builds it.
+fn gear_spec(gear: &str) -> Option<GearSpec> {
+    match gear {
+        "pickaxe" => Some(GearSpec {
+            output: PICKAXE,
+            head: HEAD,
+            other_head: AXE_HEAD,
+            blueprint: BLUEPRINT,
+        }),
+        "axe" => Some(GearSpec {
+            output: AXE,
+            head: AXE_HEAD,
+            other_head: HEAD,
+            blueprint: AXE_BLUEPRINT,
+        }),
+        _ => None,
+    }
+}
+
+/// Builds the requested gear from the blueprint and the parts in the player's inventory: one of
+/// each is consumed (main slots first, then the off hand), and the assembled stack goes back
+/// with its `silentgear:gear` component plus the vanilla
+/// `minecraft:tool`/`minecraft:max_damage` patch that makes the engine honour the folded tier,
+/// wear and durability per stack (speed is the break-speed hook's, at mining time). A
+/// structurally invalid fold is refused before anything is consumed.
 fn assemble_command(
     host: &mut dyn ServerHost,
     player: PlayerRef,
@@ -356,9 +387,11 @@ fn assemble_command(
     head: &str,
     rod: &str,
 ) -> Result<String, String> {
-    if gear != "pickaxe" {
-        return Err(format!("this slice builds only the pickaxe, not {gear}."));
-    }
+    let Some(spec) = gear_spec(gear) else {
+        return Err(format!(
+            "this slice builds only the pickaxe and axe, not {gear}."
+        ));
+    };
     let Some(head_material) = material(head) else {
         return Err(format!("unknown material {head}."));
     };
@@ -369,14 +402,14 @@ fn assemble_command(
     // The parts and the blueprint must be carried; the wrong part is named so the e2e's control
     // reads as a refusal, not a silent no-op.
     let carried = carried_items(&*host, player);
-    if slot_holding(&carried, BLUEPRINT).is_none() {
-        return Err(format!("carry a {BLUEPRINT} first."));
+    if slot_holding(&carried, spec.blueprint).is_none() {
+        return Err(format!("carry a {} first.", spec.blueprint));
     }
-    if slot_holding(&carried, HEAD).is_none() {
-        if slot_holding(&carried, AXE_HEAD).is_some() {
-            return Err(format!("a {AXE_HEAD} is not a {HEAD}."));
+    if slot_holding(&carried, spec.head).is_none() {
+        if slot_holding(&carried, spec.other_head).is_some() {
+            return Err(format!("a {} is not a {}.", spec.other_head, spec.head));
         }
-        return Err(format!("carry a {HEAD} first."));
+        return Err(format!("carry a {} first.", spec.head));
     }
     if slot_holding(&carried, ROD).is_none() {
         return Err(format!("carry a {ROD} first."));
@@ -388,7 +421,7 @@ fn assemble_command(
     ];
     let stats = assemble(&parts).map_err(|error| error.to_string())?;
     let record = GearRecord {
-        gear_type: PICKAXE.to_owned(),
+        gear_type: spec.output.to_owned(),
         parts: vec![
             (PartType::Main, material_id(head_material.id)),
             (PartType::Rod, material_id(rod_material.id)),
@@ -397,10 +430,10 @@ fn assemble_command(
     };
     supported(&record).map_err(|error| error.to_string())?;
 
-    let key = Identifier::parse(PICKAXE)
+    let key = Identifier::parse(spec.output)
         .ok()
         .and_then(|id| host.item_key(&id))
-        .ok_or_else(|| format!("this world has no {PICKAXE}."))?;
+        .ok_or_else(|| format!("this world has no {}.", spec.output))?;
     let mut stack = ItemStack::of(key);
     if !write_gear(&mut stack, &record) {
         return Err("the gear component could not be written.".to_owned());
@@ -417,7 +450,7 @@ fn assemble_command(
     }
 
     let mut taken: Vec<ItemStack> = Vec::with_capacity(3);
-    for item in [BLUEPRINT, HEAD, ROD] {
+    for item in [spec.blueprint, spec.head, ROD] {
         let Some(one) = take_one(host, player, item) else {
             refund(host, player, taken);
             return Err(format!("carry a {item} first."));
@@ -426,10 +459,11 @@ fn assemble_command(
     }
     if let Err(error) = player.give_stack(host, stack) {
         refund(host, player, taken);
-        return Err(format!("the pickaxe could not be given ({error:?})."));
+        return Err(format!("the {gear} could not be given ({error:?})."));
     }
     Ok(format!(
-        "Assembled {PICKAXE} from {head} and {rod}: {}",
+        "Assembled {} from {head} and {rod}: {}",
+        spec.output,
         stats_line_with_damage(&record, 0)
     ))
 }

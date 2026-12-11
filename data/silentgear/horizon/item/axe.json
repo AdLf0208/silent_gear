@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:iron_axe",
+  "components": {
+    "minecraft:item_model": "silentgear:axe",
+    "minecraft:item_name": { "translate": "item.silentgear.axe" },
+    "minecraft:repairable": { "items": "#minecraft:iron_tool_materials" }
+  }
+}

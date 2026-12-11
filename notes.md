@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.2**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.3**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -19,11 +19,16 @@ launcher-built in-game run (default PASS, SELFTEST counterfactual, control game
 refusing the ids) are recorded in the recut section below; gap 0 is closed.
 **0.2.2 (per-stack stats, below)**: gap 1's four stats re-measured at `11cd443` and
 driven per stack — diamond head + wood rod assembles and breaks stone in 6 ticks
-(iron: 8), held `max_damage` 1561. The
-other tools/armour, traits, grading,
-salvage, compound parts/recipe types, the blueprint book and the gear-slot system
-are the gap list below (gaps 2–8 stay open; gap 1's tier-gated drop proof and the
-item-level enchantment value remain, see the gap list).
+(iron: 8), held `max_damage` 1561. **Gap 1 remainder closed as evidence-only**
+(no version bump; the delivered 0.2.2 package is byte-unchanged): the tier
+gate itself is now break-proven in game — diamond drops obsidian in exactly
+188 ticks in a shared 12 s budget while iron times out intact in the same
+budget (see *Tier-gated correct-for-drops proof* below). **0.2.3 (the axe,
+below)**: gap 2's second gear — `silentgear:axe` assembles (iron/diamond
+folds) on the same hook+patch drivers and is break-proven in game; the other
+tools/armour, traits, grading, salvage, compound parts/recipe types, the
+blueprint book and the gear-slot system are the gap list below (gaps 2–8
+stay open; the item-level enchantment value remains, see the gap list).
 
 **Why this mod now:** the rank-0 deep mechanics slice the campaign queue
 dispatched as wave 6 (`ports/_shared/queue/repin-wave-resume.md`, `sg-1d63e0a`),
@@ -689,17 +694,187 @@ tags), wear 1 and folded durability (1561) are honoured by the engine. The
 iron-only refusal is lifted for every structurally valid fold; enchantment
 value stays the item's 14 (gap 7). Unit 29→33, red-first TDD.
 
+## Tier-gated correct-for-drops proof (gap 1 remainder — evidence-only, 2026-12-11)
+
+The tier gate itself is now break-proven in game on the delivered **0.2.2**
+bytes. No product code changed and **no version was bumped**: the
+`minecraft:tool` patch the 0.2.2 assembly writes produces exactly the gated
+outcome, so per the evidence-only ruling this slice adds proof, not a
+publication. Evidence: `../_shared/evidence/silentgear/obsidian/`
+(`derivation.md`, `e2e-default.log`, `e2e-selftest.log`, ladder logs).
+
+Derivation (stated before playing, in `derivation.md`, re-verified this
+slice against the prepared 26.3 resources and the pin checkout): obsidian
+hardness 50.0, `requires_tool: true`; obsidian ∈ `#minecraft:needs_diamond_tool`
+⊂ `#minecraft:incorrect_for_iron_tool`, and ∉
+`#minecraft:incorrect_for_diamond_tool` (empty); obsidian ∈
+`#minecraft:mineable/pickaxe`. Engine: `destroy_progress = speed / hardness /
+(harvest ? 30 : 100)` (`crates/horizon-items/src/mining.rs:74-78`), harvest
+from the stack's `minecraft:tool` patch first (`items.rs:1401-1462`,
+`hand.rs:527-570`). Expected: diamond (speed 8 via the hook over the 6.0
+patch) ceil(50·30/8) = **188 ticks**, drop; iron (speed 6, incorrect →
+÷100) ceil(50·100/6) = **834 ticks**, no drop in budget. Budget fixed before
+playing and identical for both gears: `ctl break --timeout 12` (≈240 ticks).
+
+In-game run at `11cd443` on the launcher-built 0.2.2 game (`e2e-default.log`,
+PASS + `EXIT:0`; headless, no screenshot taken or claimed), parsed values:
+
+- G iron half: held patch carries `#minecraft:incorrect_for_iron_tool`
+  (correct:false) before `#minecraft:mineable/pickaxe`; survival dig times
+  out at `ticks:240`, block still `minecraft:obsidian`, no drops, held
+  damage **0** (834 needed — the pair can fail independently of H).
+- C iron stone re-proven in the same run: **`ticks:8`**, cobblestone drop,
+  damage 0→1. D stick: 16-tick timeout, stone intact. E axe head refused.
+- F diamond stone re-proven: held `max_damage:1561`, patch rule
+  `#minecraft:incorrect_for_diamond_tool`, break **`ticks:6`** (patch speed
+  6.0f, so the 6 is the hook's ×8/6), cobblestone drop, damage 0→1.
+- H diamond half (second, fresh diamond gear, damage 0 asserted before the
+  dig): obsidian breaks at **`ticks:188`** exactly as derived, drops
+  `{"minecraft:obsidian":1}` (on ground, parsed), damage 0→1.
+
+`SELFTEST=1` (`e2e-selftest.log`) inverts the iron-timeout expectation at G
+(expects the block broken) → `FAIL: SELFTEST inverted the iron-obsidian
+timeout expectation: the block should be broken but is minecraft:obsidian
+(iron needs 834 ticks for obsidian)` + `EXIT:1`. The assertion can fail.
+
+Harness finding (not a product defect): the first two default runs read
+188 on one leg and +5 on the next completed-break leg (11 vs 6 ticks stone,
+193 vs 188 obsidian; `e2e-default-run1-aim11.txt`,
+`e2e-default-run2-193.txt`). Root cause in the pin, not the gear:
+`network/remote/mining.rs` sets a 5-tick destroy delay when a break
+completes (line 206) and burns it only on continue-attack ticks (lines
+51-54), so the *next* dig — however much wall time passes — starts 5 ticks
+late; a timeout dig consumes the delay without setting a new one. The
+harness now burns those 5 ticks with a sacrificial 0.75 s timeout dig on
+the same obsidian before H (block intact, gear damage 0, both asserted;
+15 ticks elapsed), after which H reads exactly 188. `tools/e2e.sh` is not
+packed, so the package is unchanged.
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`; `BUILD_LOCAL=1`
+only for the scoped in-port compile steps — test/clippy/fmt/package/check/
+fits — as prior slices required; the launcher legs lease themselves):
+unit **33 passed**, clippy `-D warnings` EXIT:0, `cargo fmt --check` EXIT:0,
+package ×2 byte-identical to each other **and to the delivered 0.2.2 file**
+(`cmp` clean), `check` EXIT:0, `fits` EXIT:0 (`11cd443  made for`),
+`verify-sdk-package.py` 1/1 EXIT:0, launcher e2e legs above EXIT:0 /
+SELFTEST EXIT:1. Package: `silentgear.hmod` **54,256 B**, sha256
+`46d765c9e3d79d6c53035be6eb50c11a7306e95bd2c549fea7a9768fdc3a3723` —
+unchanged from 0.2.2. Publishable: **yes** by licence (MIT, rank 0) and by
+the green ladder + in-game proof; nothing new to publish (evidence-only —
+the 0.2.2 record already stands; the orchestrator owns any append).
+
+## Second gear: the axe (0.2.3, 2026-12-11)
+
+Gap 2's second gear on the pickaxe drivers. Evidence:
+`../_shared/evidence/silentgear/axe/` (`derivation.md`, stated before
+playing; `test-red.log`, `test-green.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`).
+
+Derivation (jar + pin tag data, in `derivation.md`): gear type
+`silentgear:axe`, part `silentgear:axe_head` (`main`) + `silentgear:rod`,
+blueprint `silentgear:axe_blueprint`; folds identical to the pickaxe's
+(iron 250/6/14/iron, diamond 1561/8/10/diamond — same material `main`
+stats, wood rod traits only), and identical to vanilla's iron/diamond axe
+components in 26.3. The hard-coded `#minecraft:mineable/pickaxe` string in
+`tool_patch` was the only pickaxe-specific branching; it is now the gear's
+mineable tag (`mineable/pickaxe` | `mineable/axe`), and `supported()`
+accepts both gear types. Both items are declared from vanilla's iron
+templates (patch speed 6.0), so the hook rescale base is unchanged. No new
+hook was needed.
+
+Gate verdict: the pin's `#minecraft:mineable/axe` ∩
+`#minecraft:incorrect_for_iron_tool` (= `#minecraft:needs_diamond_tool`) is
+**empty** (measured over the prepared 26.3 tag files), so no obsidian-class
+incorrect-tag gate exists on the axe axis. The gate is the hardest axe
+block by the speed window instead: `minecraft:creaking_heart` (hardness
+10.0, ∈ `#minecraft:mineable/axe`): diamond ceil(10·30/8) = **38 ticks**,
+iron ceil(10·30/6) = **50 ticks**, identical budget **44 ticks** (2.2 s;
+renders 44–45 elapsed ticks). Oak log (hardness 2.0): diamond **8**, iron
+**10** ticks. Every axe break leg burns the +5 destroy delay first (the
+obsidian slice's pattern, here 0.25 s digs on the target), asserted
+intact/unworn, exact-tick assertions kept.
+
+In-game run at `11cd443` on the launcher-built 0.2.3 game (`e2e-default.log`,
+PASS + `EXIT:0`; headless, no screenshot taken or claimed), parsed values:
+
+- J: `Assembled silentgear:axe from iron and wood: durability=250/250
+  harvest_speed=6 enchantment_value=14 tier=iron`; held patch carries
+  `#minecraft:incorrect_for_iron_tool` + `#minecraft:mineable/axe`,
+  `gear_type:"silentgear:axe"`.
+- I: `refusal: a silentgear:pickaxe_head is not a silentgear:axe_head.` —
+  the cross-gear matrix (E is the other half), count unchanged.
+- J2 iron axe vs oak log: **`ticks:10`**, drop `{"minecraft:oak_log":1}`,
+  damage 0→1.
+- K iron axe vs creaking heart: timeout at the shared budget
+  (`ticks:44`, error timed out), block intact, no drops, damage unchanged
+  (1) — iron needs 50.
+- L diamond axe: 1561/8/10, held `max_damage:1561`, patch
+  `#minecraft:incorrect_for_diamond_tool` + `#minecraft:mineable/axe`.
+- M diamond axe vs oak log: **`ticks:8`**, drop 1, damage 0→1.
+- N diamond axe vs creaking heart (same gear): **`ticks:38`** exactly as
+  derived, drops `{"minecraft:resin_clump":2}` (1–3 by loot), damage 1→2.
+- Pickaxe legs green in the same run: iron stone 8, diamond stone 6,
+  obsidian 188/timeout, stick control, E refusal.
+
+`SELFTEST=1` (`e2e-selftest.log`): every pickaxe and axe leg passes through
+M, then N expects the iron value 50 → `FAIL: the diamond axe's gate ticks
+are 38, expected exactly 50 …` + `EXIT:1`.
+
+Harness findings (not product defects): the launcher game cache was stale
+(0.2.2) on the first two runs — `launcher-game.sh run` reused it until
+`--rebuild`; preserved as `e2e-default-stale-0.2.2.txt`. Phase E's leftover
+axe head and the full hotbar at L were cleared with the vanilla `clear`
+command so consumption/refusal counts stay exact
+(`e2e-default-run3-harness-count.txt`, `e2e-default-run4-hotbar.txt`).
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`; `BUILD_LOCAL=1`
+only for the scoped in-port compile steps — test/clippy/fmt/package ×2/
+check/fits — as prior slices required; the launcher legs lease themselves
+with `BUILD_LOCAL` unset): unit **35 passed** (was 33; red first:
+`test-red.log` 33 passed + the 2 axe assertions failing), clippy
+`-D warnings` EXIT:0, `cargo fmt --check` EXIT:0, package ×2 byte-identical
+(`cmp` clean), `check` EXIT:0 (`silentgear 0.2.3`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher legs
+above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.3)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 57,257 | `317710a90671d4d2cfee35b90fa0fec2b02bf615c6fb77db55936cd22ae329f5` |
+
+51 entries (was 43; +8 axe files), no packed `Cargo.lock`. Publishable:
+**yes** by licence (MIT, rank 0) and by the green ladder + in-game run
+above; not published by this slice (the orchestrator appends it to the
+retained MR).
+
+### Changelog (0.2.3)
+
+Second gear: `silentgear:axe` assembles from `axe_blueprint` + `axe_head`
++ rod (iron 250/6/14 and diamond 1561/8/10 folds) on the existing
+`player_break_speed` hook + per-tier patch drivers — the patch's mineable
+rule now names the gear's tag (`#minecraft:mineable/axe` at patch speed
+6.0f) and `supported()` accepts pickaxe and axe folds; cross-gear head
+refusals both ways. Proven in game: diamond axe breaks an oak log in
+exactly 8 ticks (iron 10) with drop + 1 damage, and breaks a creaking
+heart in exactly 38 ticks inside the shared 44-tick budget where the iron
+axe times out intact (needs 50). Unit 33→35, red-first TDD.
+
 ## Next slice
 
-Gap 1 remainder — **prove tier-gated correct-for-drops in game**: the patch's
-per-tier incorrect-block rule is present on the held stack (measured in
-components) and stone drops for both gears, but no break yet proves the tier
-gate itself. Assertion: in survival, the diamond gear breaks obsidian
-(hardness 50, ÷30 at speed 8 → 188 ticks, `ctl break --timeout 12`) and drops
-`minecraft:obsidian`, while the iron gear in the same budget times out with
-the block intact and no drop (÷100: 834 ticks needed) — the pair can fail
-independently (`SELFTEST=1` expects the iron drop). Tier `deep`, as recorded;
-then gap 2 (a second gear, axe) reuses the same hook+patch drivers.
+Gap 2 — **a third gear (shovel) reusing the same hook+patch drivers**:
+the drivers are now gear-generic over pickaxe/axe; the shovel is the next
+jar gear type (`silentgear:shovel`, `shovel_head` main part, same folds).
+Assertion: assemble `silentgear:shovel` (iron/diamond folds); diamond
+shovel breaks a dirt-class block in its derived exact ticks with drop +
+1 damage, iron shovel breaks it in its derived ticks, and the iron shovel
+times out intact on a `#minecraft:mineable/shovel` gate block (hardest
+mineable/shovel block by the speed window, same-budget differential as
+the axe's creaking heart) with cross-gear refusals and `SELFTEST=1`
+inverting one leg → `EXIT:1`. Tier `deep`, as recorded; reuses the
+hook+patch drivers, adding only the shovel's item/head/blueprint content
+and its mineable tag. Re-derive the shovel's tag intersection and gate
+hardness from the pin data before playing.
 
 ## Skills
 
@@ -723,14 +898,17 @@ module would otherwise report dead code.
    `player_break_speed` hook write-back, correct-for-drops/wear/max-damage via
    the stack's `minecraft:tool`/`minecraft:max_damage` patch the engine reads
    before the item. Diamond+wood proven in game (6 ticks vs iron's 8, held
-   `max_damage` 1561, damage 1, drops). Remaining evidence hole inside this
-   gap: the tier gate itself (obsidian-class blocks) is encoded in the held
-   patch but not yet break-proven — the next slice above. (Historical text:
+   `max_damage` 1561, damage 1, drops). The tier gate itself is break-proven
+   (`tested`, evidence-only on 0.2.2 — see *Tier-gated correct-for-drops
+   proof* above): diamond drops obsidian in exactly 188 ticks, iron times
+   out intact in the same 12 s budget, `SELFTEST=1` inverts the iron leg →
+   `EXIT:1`. (Historical text:
    at the old pins the stats were item-level — `items.rs:1135/1156`,
    `game.rs:6531/14312`, `game.rs:9118` — and `break_speed` was pending,
    `native_hooks.rs:2768`.)
-2. **Other gear.** Axe, shovel, hoe, sword, dagger, armour, hammer, excavator,
-   sickle, shears, bow/crossbow, shield, fishing rod, trident, arrows, curios.
+2. **Other gear.** Pickaxe tested; axe tested (0.2.3, above). Remaining:
+   shovel, hoe, sword, dagger, armour, hammer, excavator, sickle, shears,
+   bow/crossbow, shield, fishing rod, trident, arrows, curios.
 3. **Traits, grades and synergy.** The material files' trait lists and condition
    gates are carried in the data only; no trait effects, no grading/synergy.
 4. **Compound parts and the custom recipe types.** `silentgear:gear_crafting`,

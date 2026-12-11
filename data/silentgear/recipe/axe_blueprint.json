@@ -1,0 +1,18 @@
+{
+  "category": "misc",
+  "group": "silentgear:blueprints/axe",
+  "key": {
+    "#": "#silentgear:blueprint_paper",
+    "/": "#c:rods/wooden"
+  },
+  "pattern": [
+    "##",
+    "#/",
+    " /"
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:axe_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}

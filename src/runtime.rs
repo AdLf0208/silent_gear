@@ -4,11 +4,12 @@
 // planner injects into the game as `crate::game::silentgear`; it uses no game
 // types, so the rules are testable without staging Horizon.
 //
-// Slice 1 is one gear: `silentgear:pickaxe`, assembled from a
-// `silentgear:pickaxe_head` (main part) and a `silentgear:rod` (rod part).
-// The material property fold follows Silent Gear's `NumberProperty.compute`
-// (see `FINDINGS.md`), and the result is written into the stack's
-// `silentgear:gear` component.
+// Slice 1 builds `silentgear:pickaxe` from a `silentgear:pickaxe_head`
+// (main part) and a `silentgear:rod` (rod part); the axe slice adds
+// `silentgear:axe` from the matching `silentgear:axe_head` + rod, on the
+// same drivers. The material property fold follows Silent Gear's
+// `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
+// into the stack's `silentgear:gear` component.
 
 use std::fmt;
 
@@ -16,8 +17,12 @@ use std::fmt;
 pub const COMPONENT: &str = "silentgear:gear";
 /// The assembled tool this slice builds.
 pub const PICKAXE: &str = "silentgear:pickaxe";
+/// The second assembled tool (jar gear type `silentgear:axe`).
+pub const AXE: &str = "silentgear:axe";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
+/// The axe's reusable template (`silentgear:axe_blueprint`).
+pub const AXE_BLUEPRINT: &str = "silentgear:axe_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -328,7 +333,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe (got {})",
+                    "this slice builds only the pickaxe and axe (got {})",
                     stat.join(", ")
                 )
             }
@@ -710,6 +715,7 @@ pub fn parse(command: &str) -> Action {
 pub fn help_lines() -> Vec<&'static str> {
     vec![
         "/silentgear assemble pickaxe <head> <rod>   build the pickaxe",
+        "/silentgear assemble axe <head> <rod>       build the axe",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -740,9 +746,9 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe fold is supported; another gear type is refused.
+/// valid pickaxe or axe fold is supported; another gear type is refused.
 pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
-    if record.gear_type == PICKAXE {
+    if record.gear_type == PICKAXE || record.gear_type == AXE {
         return Ok(());
     }
     Err(AssembleError::Unsupported(vec![format!(
@@ -794,12 +800,20 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// The vanilla component patch assembly writes on the stack: the folded
 /// durability as `minecraft:max_damage`, and a `minecraft:tool` whose rules
 /// put the tier's incorrect-blocks tag first (correct-for-drops per tier,
-/// `Items::correct_for_drops` stack read), then the pickaxe-mineable rule,
+/// `Items::correct_for_drops` stack read), then the gear's mineable rule,
 /// with `damage_per_block` 1 (wear; every vanilla pickaxe and Silent Gear
 /// digger alike). The patch rule speed is the item's own (`ITEM_STATS`), not
 /// the gear's: the break-speed hook owns the per-stack speed rescale, and
-/// writing the gear speed here too would double-apply it.
+/// writing the gear speed here too would double-apply it. Both supported
+/// items are declared from vanilla's iron templates (speed 6.0), so the
+/// rescale base is the same for the pickaxe and the axe; the only
+/// gear-specific choice here is the mineable tag.
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
+    let mineable_tag = if record.gear_type == AXE {
+        "#minecraft:mineable/axe"
+    } else {
+        "#minecraft:mineable/pickaxe"
+    };
     let mut rules = Vec::with_capacity(2);
     if let Some(tag) = incorrect_tag(record.stats.harvest_tier) {
         rules.push(Value::Compound(vec![
@@ -808,10 +822,7 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
         ]));
     }
     rules.push(Value::Compound(vec![
-        (
-            "blocks".to_owned(),
-            Value::Str("#minecraft:mineable/pickaxe".to_owned()),
-        ),
+        ("blocks".to_owned(), Value::Str(mineable_tag.to_owned())),
         ("correct_for_drops".to_owned(), Value::Int(1)),
         (
             "speed".to_owned(),
@@ -974,14 +985,78 @@ mod tests {
     }
 
     #[test]
+    fn an_axe_record_is_supported_with_the_same_folds() {
+        // The axe gear type folds the same material `main` stats as the
+        // pickaxe (jar `silentgear_materials/*.json`): iron 250/6/14/iron,
+        // diamond 1561/8/10/diamond, with a wood rod.
+        let mut iron_axe = record("iron", "wood");
+        iron_axe.gear_type = "silentgear:axe".to_owned();
+        assert_eq!(supported(&iron_axe), Ok(()));
+        assert_eq!(iron_axe.stats, ITEM_STATS);
+
+        let mut diamond_axe = record("diamond", "wood");
+        diamond_axe.gear_type = "silentgear:axe".to_owned();
+        assert_eq!(supported(&diamond_axe), Ok(()));
+        assert_eq!(diamond_axe.stats.durability, 1561);
+        assert!((diamond_axe.stats.harvest_speed - 8.0).abs() < 1e-4);
+    }
+
+    #[test]
     fn the_supported_guard_refuses_another_gear_type() {
         let mut wrong = record("iron", "wood");
-        wrong.gear_type = "silentgear:axe".to_owned();
-        let refused = supported(&wrong).expect_err("only the pickaxe is built");
+        wrong.gear_type = "silentgear:shovel".to_owned();
+        let refused = supported(&wrong).expect_err("only the pickaxe and axe are built");
         assert!(
             matches!(refused, AssembleError::Unsupported(_)),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn an_axe_tool_patch_names_the_axe_mineable_tag() {
+        let mut diamond_axe = record("diamond", "wood");
+        diamond_axe.gear_type = "silentgear:axe".to_owned();
+        let patch = tool_patch(&diamond_axe);
+        let find = |key: &str| {
+            patch
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(find("minecraft:max_damage"), Some(&Value::Int(1561)));
+
+        let Some(Value::Compound(tool)) = find("minecraft:tool") else {
+            panic!("the patch carries a minecraft:tool compound");
+        };
+        let field = |key: &str| tool.iter().find(|(name, _)| name == key).map(|(_, v)| v);
+        assert_eq!(field("damage_per_block"), Some(&Value::Int(1)));
+
+        let Some(Value::List(rules)) = field("rules") else {
+            panic!("the tool compound carries rules");
+        };
+        assert_eq!(rules.len(), 2);
+        // Tier gating first, then the axe tag — vanilla's iron/diamond axe
+        // template shape in 26.3, at the item's patch speed 6.0 (the
+        // break-speed hook owns the rescale to the gear's 8.0).
+        assert_eq!(
+            rule_field(&rules[0], "blocks"),
+            Some(&Value::Str(
+                "#minecraft:incorrect_for_diamond_tool".to_owned()
+            ))
+        );
+        assert_eq!(
+            rule_field(&rules[0], "correct_for_drops"),
+            Some(&Value::Int(0))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "blocks"),
+            Some(&Value::Str("#minecraft:mineable/axe".to_owned()))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "correct_for_drops"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(rule_field(&rules[1], "speed"), Some(&Value::Double(6.0)));
     }
 
     #[test]
