@@ -39,10 +39,10 @@ export LC_ALL=C
 
 CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
 PORT=$CLONE/ports/silentgear
-# The campaign keeps one control binary per pin under ports/_shared/bin/; there is
-# no build at this SDK's pin yet, so point CTL at a `horizon-ctl` built from the
-# same build as GAME.
-CTL=${CTL:-${HORIZON_CTL:-$CLONE/ports/_shared/bin/horizon-0b14f8ac/horizon-ctl}}
+# The campaign keeps one control binary per pin under ports/_shared/bin/; this pin's
+# shared pair is `horizon-11cd443/` (`ports/tools/shared-bin.sh env`), so CTL defaults
+# to its `horizon-ctl`. Point CTL elsewhere only at one built from the same build as GAME.
+CTL=${CTL:-${HORIZON_CTL:-$CLONE/ports/_shared/bin/horizon-11cd443/horizon-ctl}}
 GAME=${GAME:-$PORT/target/horizon-cargo/fast/horizon-client}
 CONTROL_GAME=${CONTROL_GAME:-}
 RES=${RES:-${HORIZON_RES:-/home/adlf/Desktop/horizon/.local/horizon-client/26.3}}
@@ -71,7 +71,7 @@ rm -f "$SOCK"
 
 ctl() { "$CTL" --socket "$SOCK" "$@"; }
 say() { ctl chat "/$1" >/dev/null; ctl wait 6 >/dev/null; }
-fail() { echo "FAIL: $*" >&2; ctl logs --lines 80 >&2 || true; exit 1; }
+fail() { ctl logs --lines 80 >&2 || true; echo "FAIL: $*" >&2; exit 1; }
 
 cleanup() {
     local status=$?

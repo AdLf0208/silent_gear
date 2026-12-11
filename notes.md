@@ -1,8 +1,9 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.0**): Horizon **`0b14f8acfd97fa2c750e42795249dcc981178ca4`** (nightly 2026-11-18),
-horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**, launcher 0.2.78. The retired
+version **0.2.1**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.0 package (retired
+pin `0b14f8a…`) is recorded below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
 — see *Migration to the SDK format* below for the file map, the hook table and the changelog.
 
@@ -13,10 +14,12 @@ publishing is approved (ARCHITECTURE.md §8).
 
 Status: **ported-partial** — slice 1 (the pickaxe's material stat block, its
 assembly and the vanilla mining it drives) is implemented, and its pure model and glue are green
-on the SDK ladder. Its **in-game leg has not been re-run for 0.2.0**: `horizon-launcher` is not
-installed here, so no game built at this SDK's pin exists (gap 0 below). The other tools/armour,
-the other materials as functional gear, traits, grading, salvage, compound parts/recipe types,
-the blueprint book and the gear-slot system are the gap list below.
+on the SDK ladder. **0.2.1 re-cut at pin `11cd443`**: the full ladder and the
+launcher-built in-game run (default PASS, SELFTEST counterfactual, control game
+refusing the ids) are recorded in the recut section below; gap 0 is closed. The
+other tools/armour, the other materials as functional gear, traits, grading,
+salvage, compound parts/recipe types, the blueprint book and the gear-slot system
+are the gap list below (gaps 1–8 stay open).
 
 **Why this mod now:** the rank-0 deep mechanics slice the campaign queue
 dispatched as wave 6 (`ports/_shared/queue/repin-wave-resume.md`, `sg-1d63e0a`),
@@ -90,7 +93,9 @@ and NeoForge 1.21.1 reads them per stack. Horizon at `1d63e0a` reads the
 | HUD bar denominator | `crates/horizon-client/src/game.rs:9118` |
 | the faithful per-stack hook (`BreakSpeed`), **pending** | impl `crates/horizon-client/src/game/native_hooks.rs:2768`, called at `game/hand.rs:421`; fragment `tools/native-hook-fragments/break_speed.json` — **not in `native-hooks.json`**, so `E_HOOK_UNKNOWN` |
 
-So a per-stack stat block cannot drive vanilla mining at this pin, and
+So a per-stack stat block could not drive vanilla mining at this pin (at
+`11cd443` the surface stamps `hook:player_break_speed` — whether it closes this
+gap is the next slice, below), and
 `native_set_component` only accepts custom (`silentgear:`) component ids
 (`crates/horizon-client/src/game/native_components.rs:48`). Slice 1 therefore
 builds the one combination the item components can honour (iron head + wood
@@ -514,9 +519,104 @@ run_mod_command}`, `ItemPart::tooltip`, `Commands::feedback` and the three `Comp
 run before hand-back (see the table); `#[expect(..., reason)]` is used only
 where the injected module would otherwise report dead code.
 
+## Recut to pin `11cd443` (0.2.1, 2026-12-11)
+
+Re-cut of the frozen 0.2.0 package (pin `0b14f8a…`, assets 404) at Horizon
+**`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`** + mixins
+**`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`** via
+`ports/tools/repin-port.sh silentgear --bump patch --apply` (dry-run saved first;
+diff = manifest version `0.2.0` → `0.2.1` and `[native] horizon` only, plus the
+per-port `.horizon/sdk` staged at the new pin). `Cargo.toml`'s package version was
+raised to `0.2.1` to match the manifest (the repin script leaves that to the
+agent; peers keep the two equal). **`src/runtime.rs` is byte-identical**
+(sha256 `b65ff9249c14766df4f48d9c27e04642cba8b85aa88464bbe1e0c436d46d9f1c`, in the
+tree and inside the package) and **no glue fix was forced**: the additive delta
+compiled clean, including the launcher's native build. Evidence:
+`ports/_shared/evidence/silentgear/repin-11cd443/`.
+
+| Step | Result |
+|---|---|
+| unit | `cargo test --offline` — **29 passed, 0 failed**, EXIT:0 (`test2.log`) |
+| clippy | `cargo clippy --all-targets --offline -- -D warnings` — EXIT:0, 0 warnings (`clippy.log`) |
+| fmt | `cargo fmt --check` — EXIT:0 (`fmt.log`) |
+| package ×2 | `rm -f Cargo.lock && cargo horizon-mod build` twice — **byte-identical**, `cmp` clean, EXIT:0 (`build1b.log`, `build2b.log`) |
+| check | `cargo horizon-mod check` — `silentgear 0.2.1 (native-mod, format native-1/11cd4438…/e59da909…, for 26.3)`, EXIT:0 (`check2.log`) |
+| fits | `cargo horizon-mod fits --build 11cd4438…` with `HORIZON_SDK_BASE=…/sdk/11cd443/channel` — `11cd443  made for`, EXIT:0 (`fits2.log`) |
+| verify | `python3 ports/tools/verify-sdk-package.py silentgear` — **1/1 verified**, EXIT:0 (`verify-sdk-final.log`; note it must run from the campaign root) |
+| launcher build | `launcher-game.sh build silentgear` — `native-11cd443-c6a9559b9213 built`, silentgear 0.2.1, EXIT:0 (`native-build.log`) |
+
+All compile steps ran in `build-slot.sh` leases (`BUILD_LOCAL=1`,
+`CARGO_INCREMENTAL=0`); the in-game legs ran through
+`launcher-game.sh run silentgear`, which leases `build-slot.sh --step e2e`.
+
+### In-game run at `11cd443` (gap 0 closed)
+
+Default leg (`e2e-default.log`, PASS + `EXIT:0`), parsed values verbatim:
+
+- control game (same Nightly, no package): `give @s silentgear:pickaxe_blueprint 1`
+  answers `Unknown item 'silentgear:pickaxe_blueprint'` and the count stays 0 —
+  the ids come from the package;
+- A: `refusal: carry a silentgear:pickaxe_head first.`
+- B: `Assembled silentgear:pickaxe from iron and wood: durability=250/250
+  harvest_speed=6 enchantment_value=14 tier=iron`; `/silentgear stats` reads back
+  `durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron`; the held
+  stack carries `silentgear:gear` with `durability:250, enchantment_value:14,
+  harvest_speed:6.0d, harvest_tier:"iron"`, parts iron `main` + wood `rod`;
+- C: survival `ctl break` on stone → `ticks:8`, drops `{"minecraft:cobblestone":1}`,
+  held damage 0 → 1 (`durability_left:249`, `max_damage:250`);
+- D: a stick in the same 16-tick budget → timeout, block stays stone, no drop;
+- E: `refusal: a silentgear:axe_head is not a silentgear:pickaxe_head.`
+
+`SELFTEST=1` leg (`e2e-selftest.log`; the harness's `fail()` now dumps the game
+log before its `FAIL:` line so the verdict stays in the log tail — `tools/` is
+not packed, package unchanged): same assembly and break (`ticks:8`, damage
+1) then `FAIL: the pickaxe's damage is 1, expected 2` + `EXIT:1` — the assertion
+can fail. No screenshot was taken (headless `--offscreen` count/command
+assertions only); no visual claim is made. Gaps 1–8 are **not** closed by this
+run: only the iron combination is functional, and no trait, other-gear or
+per-stack-stat behaviour is claimed.
+
+### Package (0.2.1)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 50,982 | `02a6743dd2824f1975459368f92485882932cced2bbd3cd93019b30f3b8aafce` |
+
+43 entries, no packed `Cargo.lock`. Publishable: **yes** by licence (MIT,
+rank 0) and by the green ladder above; not published by this slice (the
+orchestrator appends it to the retained MR).
+
+### Stale logs
+
+Two 0-byte evidence logs (`fmt.log`, `fmt-helper.log`, 2026-11-10) were
+**rename-preserved** as `*.stale-0byte-2026-11-10` in the evidence dir,
+disclosed here; they were not hand-edited. Fresh fmt evidence for 0.2.1 is
+`repin-11cd443/fmt.log` (EXIT:0).
+
+### Changelog (0.2.1)
+
+Re-cut at pin `11cd443` (from retired `0b14f8a`): manifest and Cargo version
+`0.2.1`, no behaviour change — `src/runtime.rs` byte-identical, glue unchanged,
+iron pickaxe assembly/stats/mining re-proven in game on a launcher-built game
+(default PASS, SELFTEST `EXIT:1`, control game refuses the ids).
+
+## Next slice
+
+Gap 1 — **per-stack tool stats**: at `11cd443` the SDK surface now stamps
+`hook:player_break_speed`, so first re-verify from the pin's `surface.json` /
+api-source whether the held stack's `silentgear:gear` component can now drive
+destroy speed (and whether correct-for-drops / wear / max damage still read from
+the item). If the hook is usable: assemble a diamond head + wood rod (folded
+1561 / 8 / 10, currently refused) and prove in game with `ctl break` on stone in
+survival — parsed `ticks` strictly below the iron run's 8, cobblestone drop,
+held `max_damage` 1561 and damage 1 after one block — with `SELFTEST=1`
+inverting the tick/damage expectation to `EXIT:1`. If speed works but
+correct-for-drops/max-damage still cannot, record the split behaviour and keep
+the refusal for what the item cannot honour. Tier `deep`, as recorded.
+
 ## Skills
 
-Skills: superpowers/using-superpowers, brainstorming, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-port
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
 
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` were run before
 hand-back (see the ladder above); `#[expect(…, reason = "…")]` is used only where the injected
@@ -524,13 +624,13 @@ module would otherwise report dead code.
 
 ## Gaps (next slices)
 
-0. **No in-game run for 0.2.0 (the migration's own gap).** `horizon-launcher` is not installed on
-   this machine, so nothing can compile this package into a `horizon-client`, and there is no
-   shared binary at the SDK's pin (`ports/_shared/bin/horizon-0b14f8ac/` does not exist).
-   `tools/e2e.sh` is rewritten for a launcher-built game and keeps its fail-capable `SELFTEST=1`
-   leg, but **no PASS is claimed**: the 0.1.0 transcripts in `../_shared/evidence/silentgear/`
-   belong to the retired `.hnmod`. The next slice on a machine with a launcher is: build the game,
-   run `tools/e2e.sh`, then `SELFTEST=1`, then `CONTROL_GAME=` — and record all three.
+0. **Closed at `11cd443` (0.2.1).** The launcher-built in-game run prescribed
+   here was executed: default leg PASS + `EXIT:0` (control game refuses the
+   ids, iron stats parsed, stone breaks in 8 ticks with its drop and 1 damage,
+   stick control breaks nothing), `SELFTEST=1` leg `EXIT:1`. Evidence:
+   `../_shared/evidence/silentgear/repin-11cd443/e2e-default.log` and
+   `e2e-selftest.log`; see the recut section above. The 0.1.0 transcripts remain
+   historical.
 1. **Per-stack tool stats (the big one).** Mining speed, correct-for-drops,
 
    wear-per-block and max damage are item-level at the pin

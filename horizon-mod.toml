@@ -10,7 +10,7 @@ id = "silentgear"
 name = "Silent Gear"
 # The port's own version, not the original mod's 4.2.1.1: a resubmission is always a new
 # version (the retired .hnmod bundle was 0.1.0).
-version = "0.2.0"
+version = "0.2.1"
 description = """Assemble Silent Gear's pickaxe from its blueprint, a pickaxe head and a rod: the parts' material stats fold into one stat block (durability, harvest speed, enchantment value, harvest tier) that the assembled stack carries as a component, `/silentgear stats` reads back, and the item's tooltip shows. This slice has one gear and the iron stat block only: the pin reads tool stats from the item, not from the stack, so assembly refuses a combination whose folded stats the carried item cannot honour. The other tools and armour, traits, grading, salvage, compound parts and the blueprint book are not ported yet."""
 authors = ["SilentChaos512 (upstream)", "Horizon native mod contributors"]
 # A native mod: Rust in src/, compiled by the launcher against the game build [native] pins,
@@ -27,5 +27,5 @@ capabilities = ["registries"]
 
 [native]
 game = "26.3"
-horizon = "0b14f8acfd97fa2c750e42795249dcc981178ca4"
+horizon = "11cd4438f756aa5ed1fb90802dfde0cf7a9e38be"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
