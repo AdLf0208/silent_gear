@@ -6,8 +6,9 @@
 //
 // Slice 1 builds `silentgear:pickaxe` from a `silentgear:pickaxe_head`
 // (main part) and a `silentgear:rod` (rod part); the axe slice adds
-// `silentgear:axe` from the matching `silentgear:axe_head` + rod, on the
-// same drivers. The material property fold follows Silent Gear's
+// `silentgear:axe` from the matching `silentgear:axe_head` + rod, and the
+// shovel slice `silentgear:shovel` from `silentgear:shovel_head` + rod, on
+// the same drivers. The material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
 
@@ -19,16 +20,22 @@ pub const COMPONENT: &str = "silentgear:gear";
 pub const PICKAXE: &str = "silentgear:pickaxe";
 /// The second assembled tool (jar gear type `silentgear:axe`).
 pub const AXE: &str = "silentgear:axe";
+/// The third assembled tool (jar gear type `silentgear:shovel`).
+pub const SHOVEL: &str = "silentgear:shovel";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
 pub const AXE_BLUEPRINT: &str = "silentgear:axe_blueprint";
+/// The shovel's reusable template (`silentgear:shovel_blueprint`).
+pub const SHOVEL_BLUEPRINT: &str = "silentgear:shovel_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
 pub const ROD: &str = "silentgear:rod";
 /// An axe head: the wrong part for a pickaxe (the e2e's control).
 pub const AXE_HEAD: &str = "silentgear:axe_head";
+/// A shovel head: the `main` part a shovel needs.
+pub const SHOVEL_HEAD: &str = "silentgear:shovel_head";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -333,7 +340,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe and axe (got {})",
+                    "this slice builds only the pickaxe, axe and shovel (got {})",
                     stat.join(", ")
                 )
             }
@@ -716,6 +723,7 @@ pub fn help_lines() -> Vec<&'static str> {
     vec![
         "/silentgear assemble pickaxe <head> <rod>   build the pickaxe",
         "/silentgear assemble axe <head> <rod>       build the axe",
+        "/silentgear assemble shovel <head> <rod>    build the shovel",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -746,9 +754,10 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe or axe fold is supported; another gear type is refused.
+/// valid pickaxe, axe or shovel fold is supported; another gear type is
+/// refused.
 pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
-    if record.gear_type == PICKAXE || record.gear_type == AXE {
+    if record.gear_type == PICKAXE || record.gear_type == AXE || record.gear_type == SHOVEL {
         return Ok(());
     }
     Err(AssembleError::Unsupported(vec![format!(
@@ -804,15 +813,15 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// with `damage_per_block` 1 (wear; every vanilla pickaxe and Silent Gear
 /// digger alike). The patch rule speed is the item's own (`ITEM_STATS`), not
 /// the gear's: the break-speed hook owns the per-stack speed rescale, and
-/// writing the gear speed here too would double-apply it. Both supported
+/// writing the gear speed here too would double-apply it. All supported
 /// items are declared from vanilla's iron templates (speed 6.0), so the
-/// rescale base is the same for the pickaxe and the axe; the only
+/// rescale base is the same for the pickaxe, axe and shovel; the only
 /// gear-specific choice here is the mineable tag.
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
-    let mineable_tag = if record.gear_type == AXE {
-        "#minecraft:mineable/axe"
-    } else {
-        "#minecraft:mineable/pickaxe"
+    let mineable_tag = match record.gear_type.as_str() {
+        AXE => "#minecraft:mineable/axe",
+        SHOVEL => "#minecraft:mineable/shovel",
+        _ => "#minecraft:mineable/pickaxe",
     };
     let mut rules = Vec::with_capacity(2);
     if let Some(tag) = incorrect_tag(record.stats.harvest_tier) {
@@ -985,6 +994,70 @@ mod tests {
     }
 
     #[test]
+    fn a_shovel_record_is_supported_with_the_same_folds() {
+        // The shovel gear type folds the same material `main` stats as the
+        // pickaxe and axe (jar `silentgear_materials/*.json`): iron
+        // 250/6/14/iron, diamond 1561/8/10/diamond, with a wood rod.
+        let mut iron_shovel = record("iron", "wood");
+        iron_shovel.gear_type = "silentgear:shovel".to_owned();
+        assert_eq!(supported(&iron_shovel), Ok(()));
+        assert_eq!(iron_shovel.stats, ITEM_STATS);
+
+        let mut diamond_shovel = record("diamond", "wood");
+        diamond_shovel.gear_type = "silentgear:shovel".to_owned();
+        assert_eq!(supported(&diamond_shovel), Ok(()));
+        assert_eq!(diamond_shovel.stats.durability, 1561);
+        assert!((diamond_shovel.stats.harvest_speed - 8.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_shovel_tool_patch_names_the_shovel_mineable_tag() {
+        let mut diamond_shovel = record("diamond", "wood");
+        diamond_shovel.gear_type = "silentgear:shovel".to_owned();
+        let patch = tool_patch(&diamond_shovel);
+        let find = |key: &str| {
+            patch
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(find("minecraft:max_damage"), Some(&Value::Int(1561)));
+
+        let Some(Value::Compound(tool)) = find("minecraft:tool") else {
+            panic!("the patch carries a minecraft:tool compound");
+        };
+        let field = |key: &str| tool.iter().find(|(name, _)| name == key).map(|(_, v)| v);
+        assert_eq!(field("damage_per_block"), Some(&Value::Int(1)));
+
+        let Some(Value::List(rules)) = field("rules") else {
+            panic!("the tool compound carries rules");
+        };
+        assert_eq!(rules.len(), 2);
+        // Tier gating first, then the shovel tag — vanilla's iron/diamond
+        // shovel template shape in 26.3, at the item's patch speed 6.0 (the
+        // break-speed hook owns the rescale to the gear's 8.0).
+        assert_eq!(
+            rule_field(&rules[0], "blocks"),
+            Some(&Value::Str(
+                "#minecraft:incorrect_for_diamond_tool".to_owned()
+            ))
+        );
+        assert_eq!(
+            rule_field(&rules[0], "correct_for_drops"),
+            Some(&Value::Int(0))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "blocks"),
+            Some(&Value::Str("#minecraft:mineable/shovel".to_owned()))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "correct_for_drops"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(rule_field(&rules[1], "speed"), Some(&Value::Double(6.0)));
+    }
+
+    #[test]
     fn an_axe_record_is_supported_with_the_same_folds() {
         // The axe gear type folds the same material `main` stats as the
         // pickaxe (jar `silentgear_materials/*.json`): iron 250/6/14/iron,
@@ -1004,8 +1077,8 @@ mod tests {
     #[test]
     fn the_supported_guard_refuses_another_gear_type() {
         let mut wrong = record("iron", "wood");
-        wrong.gear_type = "silentgear:shovel".to_owned();
-        let refused = supported(&wrong).expect_err("only the pickaxe and axe are built");
+        wrong.gear_type = "silentgear:hoe".to_owned();
+        let refused = supported(&wrong).expect_err("only pickaxe, axe and shovels are built");
         assert!(
             matches!(refused, AssembleError::Unsupported(_)),
             "{refused:?}"

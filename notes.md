@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.3**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.4**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -25,10 +25,13 @@ gate itself is now break-proven in game — diamond drops obsidian in exactly
 188 ticks in a shared 12 s budget while iron times out intact in the same
 budget (see *Tier-gated correct-for-drops proof* below). **0.2.3 (the axe,
 below)**: gap 2's second gear — `silentgear:axe` assembles (iron/diamond
-folds) on the same hook+patch drivers and is break-proven in game; the other
-tools/armour, traits, grading, salvage, compound parts/recipe types, the
-blueprint book and the gear-slot system are the gap list below (gaps 2–8
-stay open; the item-level enchantment value remains, see the gap list).
+folds) on the same hook+patch drivers and is break-proven in game.
+**0.2.4 (the shovel, below)**: gap 2's third gear — `silentgear:shovel`
+assembles (iron/diamond folds) on the same drivers and is break-proven in
+game; the other tools/armour, traits, grading, salvage, compound
+parts/recipe types, the blueprint book and the gear-slot system are the
+gap list below (gaps 2–8 stay open; the item-level enchantment value
+remains, see the gap list).
 
 **Why this mod now:** the rank-0 deep mechanics slice the campaign queue
 dispatched as wave 6 (`ports/_shared/queue/repin-wave-resume.md`, `sg-1d63e0a`),
@@ -860,21 +863,148 @@ exactly 8 ticks (iron 10) with drop + 1 damage, and breaks a creaking
 heart in exactly 38 ticks inside the shared 44-tick budget where the iron
 axe times out intact (needs 50). Unit 33→35, red-first TDD.
 
+## Third gear: the shovel (0.2.4, 2026-12-11)
+
+Gap 2's third gear on the pickaxe/axe drivers. Evidence:
+`../_shared/evidence/silentgear/shovel/` (`derivation.md`, stated before
+playing and amended with the measured gate-budget correction;
+`test-red.log`, `test-green.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`).
+
+Derivation (jar + pin data, in `derivation.md`): gear type
+`silentgear:shovel`, part `silentgear:shovel_head` (`main`) +
+`silentgear:rod`, blueprint `silentgear:shovel_blueprint` (recipe
+pattern `#`/`/`/`); folds identical to pickaxe/axe (iron 250/6/14/iron,
+diamond 1561/8/10/diamond) and identical to vanilla's iron/diamond
+shovel components in 26.3 (measured `items.json`: tool rules rule 0
+`#minecraft:incorrect_for_<tier>_tool` false, rule 1
+`#minecraft:mineable/shovel` true at speed 6.0/8.0; the iron template
+also carries `minecraft:block_transformer: minecraft:shovel`, inherited
+with the template and not exercised or claimed here).
+`tool_patch`'s mineable tag is now the gear's
+(`mineable/pickaxe` | `mineable/axe` | `mineable/shovel`), `supported()`
+accepts all three, the tooltip Part attaches to the shovel too, and
+`gear_spec`'s cross-gear refusal now names the first carried wrong head
+from the gear's other-heads list. No new hook.
+
+Tag census (measured over the prepared 26.3 tag files):
+`#minecraft:mineable/shovel` closure = 36 blocks; its intersection with
+**every** `#minecraft:incorrect_for_<tier>_tool` (wooden 108, stone 17,
+iron 5, diamond 0, gold 108, netherite 0) is **empty**, so no
+obsidian-class gate exists on the shovel axis either. The gate is the
+hardest mineable/shovel block by the speed window:
+**`minecraft:muddy_mangrove_roots`** (hardness 0.7, the maximum;
+`requires_tool` false): diamond ceil(0.7·30/8) = **3 ticks**, iron
+ceil(0.7·30/6) = **4 ticks**, identical budget **3 ticks** (0.15 s,
+tick-synchronised start — see harness findings). Dirt-class leg:
+**`minecraft:dirt`** (0.5): diamond **2**, iron **3** ticks. Every
+shovel break leg burns the +5 destroy delay first where a completed
+break set it (0.25 s on the target, asserted intact/unworn) — except
+the diamond dirt leg, whose predecessor was a timeout dig (no delay
+left to burn; a burn would mine the 2-tick dirt itself, run 3).
+
+In-game run at `11cd443` on the launcher-built 0.2.4 game
+(`e2e-default.log`, PASS + `EXIT:0`; headless, no screenshot taken or
+claimed), parsed values:
+
+- O: `a silentgear:pickaxe_head is not a silentgear:shovel_head.` and
+  `a silentgear:axe_head is not a silentgear:shovel_head.` — both
+  verbatim, counts unchanged (E/I are the other halves, green in the
+  same run).
+- P: `Assembled silentgear:shovel from iron and wood: durability=250/250
+  harvest_speed=6 enchantment_value=14 tier=iron`; held patch carries
+  `#minecraft:incorrect_for_iron_tool` + `#minecraft:mineable/shovel`,
+  `gear_type:"silentgear:shovel"`.
+- Q: iron shovel vs dirt **`ticks:3`**, drop `{"minecraft:dirt":1}`,
+  damage 0→1.
+- R: iron shovel vs muddy mangrove roots timeout at the shared budget
+  (`ticks:3`, error timed out), block intact, no drops, damage
+  unchanged (1) — iron needs 4.
+- S: diamond shovel 1561/8/10, held `max_damage:1561`, patch
+  `#minecraft:incorrect_for_diamond_tool` + `#minecraft:mineable/shovel`.
+- T: diamond shovel vs dirt **`ticks:2`**, drop 1, damage 0→1.
+- U: diamond shovel vs muddy mangrove roots **`ticks:3`** in the same
+  budget, ground drop count 1 (asserted via `ctl entities` after a
+  wait — see harness findings), damage 1→2.
+- Pickaxe and axe legs green in the same run: stone 8/6, obsidian
+  188/timeout-240, oak log 10/8, creaking heart 38/timeout-44, stick
+  control, E/I refusals.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through T, then U
+expects the iron value 4 → `FAIL: the diamond shovel's gate ticks are
+3, expected exactly 4 …` + `EXIT:1`. (The selftest point moved from the
+axe gate N to the shovel gate U; N now always expects 38.)
+
+Harness findings (not product defects; logs preserved in the evidence
+dir): run 1 — the K leg's creaking heart occluded the R dig's ray
+(cleared before R); run 2 — the first gate budget (0.175 s) let the
+iron 4th tick land before the deadline (budget tightened to 0.15 s,
+derivation amended); run 3 — T's burn dig mined the dirt itself
+because R's timeout had already consumed the delay (burn removed at
+T); run 4 — J2's oak-log drop merged with M's (`oak_log:2`; ground
+items now cleared before the same-item repeat breaks F/M/T); run 5 —
+U's break reply raced the deadline (`drops:{}`, stale damage snapshot;
+drop/wear now asserted independently after a wait, both confirmed);
+runs 6–7 — R's 4th tick beat the 0.15 s deadline at unfavourable tick
+phase (a `wait 1` tick-sync before each gate dig fixed it; run 8 PASS).
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` only for the scoped in-port compile steps — one
+combined lease for fmt-apply/test/clippy/fmt-check/package×2/check/
+fits; the launcher legs lease themselves with `BUILD_LOCAL` unset):
+unit **37 passed** (was 35; red first: `test-red.log` 35 passed + the 2
+shovel assertions failing), clippy `-D warnings` EXIT:0,
+`cargo fmt --check` EXIT:0, package ×2 byte-identical (`cmp` clean),
+`check` EXIT:0 (`silentgear 0.2.4`), `fits` EXIT:0 (`11cd443  made
+for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher legs above EXIT:0 /
+SELFTEST EXIT:1.
+
+### Package (0.2.4)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 61,554 | `b1e5144faabf67b478e960bad30dcdfffad0ecb81efa7ff33489219e61347c3d` |
+
+64 entries (was 51; +13 shovel files), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game run above; not published by this slice (the orchestrator
+appends it to the retained MR).
+
+### Changelog (0.2.4)
+
+Third gear: `silentgear:shovel` assembles from `shovel_blueprint` +
+`shovel_head` + rod (iron 250/6/14 and diamond 1561/8/10 folds) on the
+existing `player_break_speed` hook + per-tier patch drivers — the
+patch's mineable rule now names the gear's tag
+(`#minecraft:mineable/shovel` at patch speed 6.0f), `supported()`
+accepts pickaxe/axe/shovel, the tooltip attaches to the shovel, and
+cross-gear head refusals name the first carried wrong head. Proven in
+game: diamond shovel breaks dirt in exactly 2 ticks (iron 3) with drop
++ 1 damage, and breaks muddy mangrove roots (hardness 0.7, the hardest
+`#minecraft:mineable/shovel` block) in exactly 3 ticks inside the
+shared 3-tick budget where the iron shovel times out intact (needs
+4). Unit 35→37, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **a third gear (shovel) reusing the same hook+patch drivers**:
-the drivers are now gear-generic over pickaxe/axe; the shovel is the next
-jar gear type (`silentgear:shovel`, `shovel_head` main part, same folds).
-Assertion: assemble `silentgear:shovel` (iron/diamond folds); diamond
-shovel breaks a dirt-class block in its derived exact ticks with drop +
-1 damage, iron shovel breaks it in its derived ticks, and the iron shovel
-times out intact on a `#minecraft:mineable/shovel` gate block (hardest
-mineable/shovel block by the speed window, same-budget differential as
-the axe's creaking heart) with cross-gear refusals and `SELFTEST=1`
-inverting one leg → `EXIT:1`. Tier `deep`, as recorded; reuses the
-hook+patch drivers, adding only the shovel's item/head/blueprint content
-and its mineable tag. Re-derive the shovel's tag intersection and gate
-hardness from the pin data before playing.
+Gap 2 — **a fourth gear (hoe) reusing the same hook+patch drivers**:
+the drivers are gear-generic over pickaxe/axe/shovel; the hoe is the
+next jar gear type (`silentgear:hoe`, `hoe_head` main part, same
+material folds). Assertion: assemble `silentgear:hoe` (iron/diamond
+folds, parsed stats); diamond hoe breaks its dirt-class-equivalent
+hoe block in derived exact ticks with drop + 1 damage, iron hoe in
+its derived ticks, and the iron hoe times out intact on the hardest
+`#minecraft:mineable/hoe` gate block in the identical budget
+(same-budget differential as the shovel's muddy mangrove roots, tick-
+synchronised start), with cross-gear refusals (pickaxe/axe/shovel
+heads are not `hoe_head`, verbatim) and `SELFTEST=1` inverting the
+gate leg → `EXIT:1`. Tier `deep`, as recorded; reuses the hook+patch
+drivers, adding only the hoe's item/head/blueprint content and its
+mineable tag. Re-derive the hoe's jar fold, vanilla 26.3 hoe
+components, the full `incorrect_for_*_tool ∩ mineable/hoe` census and
+the hardest hoe block's derived ticks from the pin data before
+playing — the shovel slice's one-tick gate window is the cautionary
+precedent for stating the budget honestly.
 
 ## Skills
 
@@ -906,9 +1036,10 @@ module would otherwise report dead code.
    at the old pins the stats were item-level — `items.rs:1135/1156`,
    `game.rs:6531/14312`, `game.rs:9118` — and `break_speed` was pending,
    `native_hooks.rs:2768`.)
-2. **Other gear.** Pickaxe tested; axe tested (0.2.3, above). Remaining:
-   shovel, hoe, sword, dagger, armour, hammer, excavator, sickle, shears,
-   bow/crossbow, shield, fishing rod, trident, arrows, curios.
+2. **Other gear.** Pickaxe tested; axe tested (0.2.3); shovel tested
+   (0.2.4, above). Remaining: hoe, sword, dagger, armour, hammer,
+   excavator, sickle, shears, bow/crossbow, shield, fishing rod,
+   trident, arrows, curios.
 3. **Traits, grades and synergy.** The material files' trait lists and condition
    gates are carried in the data only; no trait effects, no grading/synergy.
 4. **Compound parts and the custom recipe types.** `silentgear:gear_crafting`,

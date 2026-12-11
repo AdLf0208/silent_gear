@@ -59,10 +59,35 @@
 #     analogue). Every completed break above leaves the 5-tick destroy
 #     delay set, so each measured axe dig is preceded by a 0.25 s burn dig
 #     on its target (asserted intact/unworn).
+#  O. cross-gear refusals, shovel half: a pickaxe head and then an axe head
+#     on the shovel blueprint are each refused by name and add no shovel
+#     (E and I are the pickaxe/axe halves).
+#  P. iron shovel: shovel blueprint + shovel head + rod assembles
+#     `silentgear:shovel` (250/6/14/iron); its patch carries
+#     #minecraft:mineable/shovel.
+#  Q. iron shovel mines dirt in exactly 3 ticks (hardness 0.5, ÷30 at
+#     speed 6), drops the dirt, takes 1 damage.
+#  R. shovel-axis gate, iron half: the same iron shovel on the hardest
+#     #minecraft:mineable/shovel block, muddy mangrove roots (hardness
+#     0.7; needs 4 ticks), times out intact in the shared 3-tick budget
+#     (0.15 s): no drop, no damage. Every shovel dig is preceded by the
+#     0.25 s destroy-delay burn on its target (asserted intact/unworn);
+#     derivation in evidence/silentgear/shovel/derivation.md (every
+#     incorrect_for_*_tool ∩ mineable/shovel is empty, so the gate is the
+#     hardest shovel block by the speed window).
+#  S. diamond shovel: assembles 1561/8/10/diamond, held max_damage 1561,
+#     patch carries #minecraft:mineable/shovel.
+#  T. diamond shovel mines dirt in exactly 2 ticks (÷30 at speed 8),
+#     drop + 1 damage.
+#  U. shovel-axis gate, diamond half: a fresh burn dig, then the same
+#     3-tick budget breaks the muddy mangrove roots in exactly 3 ticks
+#     (derived), its drop, +1 damage.
 #
-# SELFTEST=1 inverts the diamond gate tick expectation (phase N expects
-# 50, the iron value), so the run must exit 1 at phase N, after every
-# pickaxe leg has passed; that proves the axe tick assertion can fail.
+# SELFTEST=1 inverts the diamond shovel gate tick expectation (phase U
+# expects 4, the iron value), so the run must exit 1 at phase U, after
+# every pickaxe, axe and shovel leg has passed; that proves the shovel
+# gate assertion can fail. (Phase N's expectation is no longer inverted;
+# it was the axe slice's selftest point.)
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
 # flat SDK package, because a native mod is compiled into `horizon-client`:
@@ -181,6 +206,14 @@ creaking_heart() { # creaking_heart X Y Z -> set one creaking heart block
     ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:creaking_heart" >/dev/null
     ctl wait 4
 }
+dirt() { # dirt X Y Z -> set one dirt block
+    ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:dirt" >/dev/null
+    ctl wait 4
+}
+muddy_roots() { # muddy_roots X Y Z -> set one muddy mangrove roots block
+    ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:muddy_mangrove_roots" >/dev/null
+    ctl wait 4
+}
 # burn X Y Z — a 0.25s timeout dig that consumes the 5-tick destroy delay a
 # completed break left set (see the header); the dig itself cannot finish
 # any target used here and must not wear the gear (callers assert damage).
@@ -189,6 +222,30 @@ burn() {
     echo "  destroy-delay burn dig ($1 $2 $3): $(cat /tmp/opencode/silentgear-burn.json)"
 }
 block_name() { ctl block "$1" "$2" "$3" | jq -r '.block // ""'; }
+# clear_drops — remove ground items an earlier leg already asserted, so a
+# repeat drop of the same item cannot merge with the leftover entity and
+# read as count 2 (measured at the diamond axe log leg, run 4: the iron
+# log's drop merged with the diamond log's). Called after the burn dig,
+# before a measured break whose item an earlier leg also dropped.
+clear_drops() {
+    ctl command "execute in minecraft:overworld run kill @e[type=minecraft:item]" >/dev/null
+    ctl wait 4
+}
+# sync_tick — start the next dig just after a tick boundary, so the
+# dig's progress ticks land at a consistent phase instead of a uniform
+# one. The shovel gate budget is one tick wide: without the sync the
+# iron gear's 4th progress tick occasionally lands before the 0.15 s
+# wall deadline is polled and the block breaks inside the budget
+# (e2e-default-run6-gate150.txt; a state-poll sync also failed in run
+# 7 — its extra round trips pushed the phase back to ≈0). A single
+# `ctl wait 1` returns from the poll that processed the boundary tick;
+# the break command that follows is processed ~10-30 ms later, so the
+# progress ticks land at φ ≈ 20-40 ms: diamond's 3rd tick (φ+100 <
+# 150 ms) breaks inside the budget and iron's 4th (φ+150) lands after
+# it, with ≥10 ms of margin each side.
+sync_tick() {
+    ctl wait 1 >/dev/null
+}
 
 # CONTROL_GAME= a game built without this package (same source, no native build):
 # every item id must then be unknown while the native command still answers, so
@@ -355,6 +412,7 @@ ctl command "gamemode survival" >/dev/null
 ctl wait 4
 ctl select $((dslot + 1)) >/dev/null
 stone 1 101 3
+clear_drops
 ctl break 1 101 3 --timeout 0.8 >/tmp/opencode/silentgear-break-diamond.json || true
 dbrk=$(cat /tmp/opencode/silentgear-break-diamond.json)
 echo "  diamond break: $dbrk"
@@ -546,6 +604,7 @@ oak_log 4 101 0
 burn 4 101 0
 [ "$(block_name 4 101 0)" = "minecraft:oak_log" ] || fail "the destroy-delay burn dig broke the oak log early (diamond)"
 [ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the diamond axe"
+clear_drops
 ctl break 4 101 0 --timeout 2 >/tmp/opencode/silentgear-axe-log-diamond.json || true
 dlbrk=$(cat /tmp/opencode/silentgear-axe-log-diamond.json)
 echo "  diamond axe log break: $dlbrk"
@@ -565,15 +624,217 @@ burn 4 101 2
 ctl break 4 101 2 --timeout 2.2 >/tmp/opencode/silentgear-axe-gate-diamond.json || true
 dgbrk=$(cat /tmp/opencode/silentgear-axe-gate-diamond.json)
 echo "  diamond axe gate break: $dgbrk"
-expected_gate_ticks=38
-if [ "$SELFTEST" = 1 ]; then expected_gate_ticks=50; fi
 jq -e '.block == "minecraft:air"' <<<"$dgbrk" >/dev/null || fail "the diamond axe did not break the creaking heart in the shared budget: $dgbrk"
-jq -e ".ticks == $expected_gate_ticks" <<<"$dgbrk" >/dev/null \
-    || fail "the diamond axe's gate ticks are $(jq -r '.ticks // -1' <<<"$dgbrk"), expected exactly $expected_gate_ticks (hardness 10, speed 8, ÷30; iron needs 50)"
+jq -e ".ticks == 38" <<<"$dgbrk" >/dev/null \
+    || fail "the diamond axe's gate ticks are $(jq -r '.ticks // -1' <<<"$dgbrk"), expected exactly 38 (hardness 10, speed 8, ÷30; iron needs 50)"
 jq -e '(.drops["minecraft:resin_clump"] // 0) >= 1' <<<"$dgbrk" >/dev/null \
     || fail "the diamond axe broke the creaking heart without a resin_clump drop: $dgbrk"
 gdmg=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond gate break: $gdmg"
 [ "$gdmg" = 2 ] || fail "the diamond axe's damage is $gdmg after the gate break, expected 2 (1 from the log leg)"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage"
+echo "== O. controls: pickaxe and axe heads are refused for the shovel =="
+# Earlier refusals left parts carried; clear them so each count below is exact.
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl command "clear @s silentgear:axe_head" >/dev/null
+ctl command "clear @s silentgear:shovel_head" >/dev/null
+ctl command "clear @s silentgear:shovel_blueprint" >/dev/null
+ctl command "clear @s silentgear:rod" >/dev/null
+ctl wait 4
+ctl give silentgear:shovel_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble shovel iron wood"
+wrong_pick=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:shovel_head" | head -1 || true)
+echo "  refusal: $wrong_pick"
+case "$wrong_pick" in
+    *"a silentgear:pickaxe_head is not a silentgear:shovel_head."*) ;;
+    *) fail "a pickaxe head was not refused as a shovel head: $wrong_pick" ;;
+esac
+[ "$(count silentgear:shovel)" = 0 ] || fail "the wrong-head assembly added a shovel"
+
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl give silentgear:axe_head 1 >/dev/null
+ctl wait 4
+[ "$(count silentgear:rod)" = 1 ] || fail "the O refusal consumed the rod (count $(count silentgear:rod))"
+say "silentgear assemble shovel iron wood"
+wrong_axe=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:shovel_head" | head -1 || true)
+echo "  refusal: $wrong_axe"
+case "$wrong_axe" in
+    *"a silentgear:axe_head is not a silentgear:shovel_head."*) ;;
+    *) fail "an axe head was not refused as a shovel head: $wrong_axe" ;;
+esac
+[ "$(count silentgear:shovel)" = 0 ] || fail "the wrong-head assembly added a shovel"
+
+echo "== P. a shovel head + rod assemble on the shovel blueprint =="
+# The O refusals consumed nothing: blueprint and rod are still carried.
+ctl command "clear @s silentgear:axe_head" >/dev/null
+ctl wait 4
+ctl give silentgear:shovel_head 1 >/dev/null
+ctl wait 4
+echo "  counts before assembly: shovel_blueprint=$(count silentgear:shovel_blueprint) shovel_head=$(count silentgear:shovel_head) rod=$(count silentgear:rod)"
+[ "$(count silentgear:shovel_blueprint)" = 1 ] || fail "the shovel blueprint count before assembly is not 1"
+[ "$(count silentgear:shovel_head)" = 1 ] || fail "the shovel head give did not land exactly one"
+[ "$(count silentgear:rod)" = 1 ] || fail "the rod count before assembly is not 1"
+say "silentgear assemble shovel iron wood"
+built_shovel=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:shovel from iron and wood: durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_shovel"
+[ -n "$built_shovel" ] || fail "the iron shovel assembly gave no line (refused?)"
+[ "$(count silentgear:shovel)" = 1 ] || fail "the iron shovel assembly did not give exactly one shovel"
+[ "$(count silentgear:shovel_head)" = 0 ] || fail "the shovel head was not consumed"
+[ "$(count silentgear:shovel_blueprint)" = 0 ] || fail "the shovel blueprint was not consumed"
+[ "$(count silentgear:rod)" = 0 ] || fail "the rod was not consumed"
+
+ctl select silentgear:shovel >/dev/null
+ctl wait 4
+say "silentgear stats"
+sline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  stats (iron shovel): $sline"
+[ -n "$sline" ] || fail "the iron shovel stat block read back wrong"
+held_shovel=$(held)
+echo "  held (iron shovel): $held_shovel"
+jq -e '.item == "silentgear:shovel" and ((.components // "") | contains("silentgear:shovel") and contains("#minecraft:mineable/shovel") and contains("#minecraft:incorrect_for_iron_tool"))' <<<"$held_shovel" >/dev/null \
+    || fail "the iron shovel's gear component or tool patch is wrong: $held_shovel"
+
+echo "== Q. the iron shovel mines dirt in exactly 3 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select silentgear:shovel >/dev/null
+dirt 3 101 3
+burn 3 101 3
+[ "$(block_name 3 101 3)" = "minecraft:dirt" ] || fail "the destroy-delay burn dig broke the dirt early"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the iron shovel"
+ctl break 3 101 3 --timeout 2 >/tmp/opencode/silentgear-shovel-dirt-iron.json || true
+sqbrk=$(cat /tmp/opencode/silentgear-shovel-dirt-iron.json)
+echo "  iron shovel dirt break: $sqbrk"
+jq -e '.block == "minecraft:air"' <<<"$sqbrk" >/dev/null || fail "the iron shovel did not break the dirt: $sqbrk"
+jq -e '.drops["minecraft:dirt"] == 1' <<<"$sqbrk" >/dev/null || fail "the iron shovel broke dirt without its dirt drop: $sqbrk"
+jq -e '.ticks == 3' <<<"$sqbrk" >/dev/null || fail "the iron shovel's dirt ticks are $(jq -r '.ticks // -1' <<<"$sqbrk"), expected exactly 3 (hardness 0.5, speed 6, ÷30)"
+sdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the dirt (iron shovel): $sdamage"
+[ "$sdamage" = 1 ] || fail "the iron shovel's damage is $sdamage, expected 1"
+
+echo "== R. shovel-axis gate, iron half: the muddy mangrove roots time out intact in the shared 3-tick budget =="
+ctl select silentgear:shovel >/dev/null
+# The K leg's creaking heart is still standing at (3,101,2) and occludes
+# the ray to (4,101,3) ("no face ... is visible from here", run 1); clear
+# the debris block so the gate dig aims true.
+ctl command "execute in minecraft:overworld run setblock 3 101 2 minecraft:air" >/dev/null
+ctl wait 4
+muddy_roots 4 101 3
+burn 4 101 3
+[ "$(block_name 4 101 3)" = "minecraft:muddy_mangrove_roots" ] || fail "the destroy-delay burn dig broke the muddy mangrove roots early"
+[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron shovel"
+srk=$(held)
+jq -e '((.components // "") | contains("#minecraft:mineable/shovel") and contains("#minecraft:incorrect_for_iron_tool"))' <<<"$srk" >/dev/null \
+    || fail "the iron shovel's held tool patch lacks its tier rules before the gate dig: $srk"
+sync_tick || fail "could not sync to a tick boundary before the iron gate dig"
+ctl break 4 101 3 --timeout 0.15 >/tmp/opencode/silentgear-shovel-gate-iron.json || true
+sgbrk=$(cat /tmp/opencode/silentgear-shovel-gate-iron.json)
+echo "  iron shovel gate break: $sgbrk"
+# The 0.15s wall-time budget renders 3-4 elapsed ticks (phase offset
+# inside the tick); the proof is that the budget elapsed with the block
+# intact, short of the iron gear's derived 4 progress ticks to a break
+# in budget terms — the block, drop and damage assertions carry it.
+jq -e '.error == "timed out before the block broke" and .ticks >= 3 and .ticks <= 4' <<<"$sgbrk" >/dev/null \
+    || fail "the iron shovel did not time out at the shared 3-tick budget on the muddy roots (it needs 4 ticks): $sgbrk"
+[ "$(block_name 4 101 3)" = "minecraft:muddy_mangrove_roots" ] \
+    || fail "the iron gate dig left the block as $(block_name 4 101 3), expected minecraft:muddy_mangrove_roots intact"
+jq -e '(.drops // {}) == {}' <<<"$sgbrk" >/dev/null \
+    || fail "the iron gate dig produced a drop: $sgbrk"
+sgdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the iron gate timeout: $sgdamage"
+[ "$sgdamage" = 1 ] || fail "the iron shovel's damage is $sgdamage after the gate timeout, expected 1 (unchanged)"
+
+echo "== S. a diamond shovel head assembles the shovel (1561/8/10) =="
+ctl command "clear @s silentgear:shovel_blueprint" >/dev/null
+ctl command "clear @s silentgear:pickaxe_blueprint" >/dev/null
+ctl command "clear @s silentgear:axe_blueprint" >/dev/null
+ctl wait 4
+ctl give silentgear:shovel_blueprint 1 >/dev/null
+ctl give silentgear:shovel_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble shovel diamond wood"
+built_dshovel=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:shovel from diamond and wood: durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_dshovel"
+[ -n "$built_dshovel" ] || fail "the diamond shovel assembly gave no line (refused?)"
+[ "$(count silentgear:shovel)" = 2 ] || fail "the diamond shovel assembly did not give a second shovel"
+
+inv=$(ctl inventory)
+sslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:shovel") | select((.components // "") | contains("durability:1561")) | .slot][0] // empty' <<<"$inv")
+echo "  diamond shovel hotbar slot: ${sslot:-none}"
+[ -n "$sslot" ] || fail "the diamond shovel is not in the hotbar: $inv"
+ctl select $((sslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+ssline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  stats (diamond shovel): $ssline"
+[ -n "$ssline" ] || fail "the diamond shovel stat block read back wrong"
+held_dshovel=$(held)
+echo "  held (diamond shovel): $held_dshovel"
+jq -e '.item == "silentgear:shovel" and ((.components // "") | contains("durability:1561") and contains("harvest_speed:8.0d") and contains("silentgear:shovel") and contains("#minecraft:incorrect_for_diamond_tool") and contains("#minecraft:mineable/shovel"))' <<<"$held_dshovel" >/dev/null \
+    || fail "the diamond shovel's gear component or tool patch is wrong: $held_dshovel"
+ssmax=$(jq -r '.max_damage // 0' <<<"$held_dshovel")
+echo "  held max_damage (diamond shovel): $ssmax"
+[ "$ssmax" = 1561 ] || fail "the diamond shovel's max_damage is $ssmax, expected the folded 1561"
+[ "$(jq -r '.damage // 0' <<<"$held_dshovel")" = 0 ] || fail "the selected diamond shovel is not fresh: $held_dshovel"
+
+echo "== T. the diamond shovel mines dirt in exactly 2 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((sslot + 1)) >/dev/null
+dirt 3 101 1
+# No burn dig here: R's burn already consumed the destroy delay Q's
+# completion set, and R's gate dig timed out (no completion, no new
+# delay), so a burn would mine this 2-tick dirt itself (measured in
+# run 3: the burn dig broke it in 2 ticks with drop + damage).
+[ "$(block_name 3 101 1)" = "minecraft:dirt" ] || fail "the dirt leg's block is not dirt before the measured dig"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the diamond shovel is not fresh before the dirt leg"
+clear_drops
+ctl break 3 101 1 --timeout 2 >/tmp/opencode/silentgear-shovel-dirt-diamond.json || true
+stbrk=$(cat /tmp/opencode/silentgear-shovel-dirt-diamond.json)
+echo "  diamond shovel dirt break: $stbrk"
+jq -e '.block == "minecraft:air"' <<<"$stbrk" >/dev/null || fail "the diamond shovel did not break the dirt: $stbrk"
+jq -e '.drops["minecraft:dirt"] == 1' <<<"$stbrk" >/dev/null || fail "the diamond shovel broke dirt without its dirt drop: $stbrk"
+jq -e '.ticks == 2' <<<"$stbrk" >/dev/null || fail "the diamond shovel's dirt ticks are $(jq -r '.ticks // -1' <<<"$stbrk"), expected exactly 2 (hardness 0.5, speed 8, ÷30; iron: 3)"
+stdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the dirt (diamond shovel): $stdamage"
+[ "$stdamage" = 1 ] || fail "the diamond shovel's damage is $stdamage, expected 1"
+
+echo "== U. shovel-axis gate, diamond half: the muddy mangrove roots break in exactly 3 ticks in the same 3-tick budget =="
+ctl select $((sslot + 1)) >/dev/null
+muddy_roots 4 101 1
+burn 4 101 1
+[ "$(block_name 4 101 1)" = "minecraft:muddy_mangrove_roots" ] || fail "the destroy-delay burn dig broke the muddy roots early (diamond gate)"
+[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond shovel (gate)"
+sync_tick || fail "could not sync to a tick boundary before the diamond gate dig"
+ctl break 4 101 1 --timeout 0.15 >/tmp/opencode/silentgear-shovel-gate-diamond.json || true
+subrk=$(cat /tmp/opencode/silentgear-shovel-gate-diamond.json)
+echo "  diamond shovel gate break: $subrk"
+expected_shovel_gate_ticks=3
+if [ "$SELFTEST" = 1 ]; then expected_shovel_gate_ticks=4; fi
+jq -e '.block == "minecraft:air"' <<<"$subrk" >/dev/null || fail "the diamond shovel did not break the muddy mangrove roots in the shared budget: $subrk"
+jq -e ".ticks == $expected_shovel_gate_ticks" <<<"$subrk" >/dev/null \
+    || fail "the diamond shovel's gate ticks are $(jq -r '.ticks // -1' <<<"$subrk"), expected exactly $expected_shovel_gate_ticks (hardness 0.7, speed 8, ÷30; iron needs 4)"
+# The gate break lands on the deadline tick, so the break reply races the
+# wall-clock timeout: when it fires first, the reply returns before the
+# collect phase and reports drops:{} with a stale held snapshot (measured
+# runs 2 and 5). The drop and the wear are server-side effects of the
+# same break, so assert them independently after a short wait instead of
+# trusting the raced reply fields.
+gate_drop=""
+for _ in $(seq 1 10); do
+    ctl wait 4 >/dev/null
+    gate_drop=$(ctl entities | jq -c '[.entities[] | select(.kind == "item") | select(.item.item == "minecraft:muddy_mangrove_roots") | .item] | map(.count // 1) | add // 0')
+    [ "$gate_drop" = 1 ] && break
+done
+echo "  muddy roots drop count on the ground after the gate break: $gate_drop"
+[ "$gate_drop" = 1 ] || fail "the diamond shovel's gate break left $gate_drop muddy_mangrove_roots drops expected 1: $subrk"
+ctl wait 4 >/dev/null
+sugdmg=$(held | jq -r '.damage // 0')
+echo "  held damage after the diamond gate break: $sugdmg"
+[ "$sugdmg" = 2 ] || fail "the diamond shovel's damage is $sugdmg after the gate break, expected 2 (1 from the dirt leg)"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage"

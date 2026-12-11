@@ -202,7 +202,7 @@
   "command.silentgear.help.traits.title": "Silent Gear Trait Commands:",
   "command.silentgear.invalidItemType": "%s is not a gear item",
   "command.silentgear.lockStats.locked": "locked",
-  "command.silentgear.lockStats.success": "Stats on \u00a7e%s\u00a7r are now %s\u00a7r (assuming item is valid)",
+  "command.silentgear.lockStats.success": "Stats on §e%s§r are now %s§r (assuming item is valid)",
   "command.silentgear.lockStats.unlocked": "unlocked",
   "command.silentgear.lock_stats.invalid": "Not holding a valid gear item",
   "command.silentgear.lock_stats.locked": "Stats of %s are now locked",
@@ -951,7 +951,7 @@
   "property.silentgear.boolean_false": "No",
   "property.silentgear.boolean_true": "Yes",
   "property.silentgear.charging_value": "Charging Value",
-  "property.silentgear.displayFormat": "%1$s \u00a7r\u00a78:\u00a7r %2$s",
+  "property.silentgear.displayFormat": "%1$s §r§8:§r %2$s",
   "property.silentgear.draw_speed": "Draw Speed",
   "property.silentgear.durability": "Durability",
   "property.silentgear.durabilityFormat": "%1$s / %2$s",
@@ -969,7 +969,7 @@
   "property.silentgear.repair_efficiency": "Repair Efficiency",
   "property.silentgear.repair_value": "Repair Bonus",
   "property.silentgear.traits": "Traits",
-  "property.silentgear.traits.displayWithDescription": "%1$s\u00a7r\u00a77: %2$s",
+  "property.silentgear.traits.displayWithDescription": "%1$s§r§7: %2$s",
   "silentgear.configuration.allow_conversion_recipes": "Allow Conversion Recipes",
   "silentgear.configuration.allow_enchanted_effect": "Allow Enchanted Effect",
   "silentgear.configuration.allow_enchanting": "Allow Enchanting",
@@ -1119,7 +1119,7 @@
   "trait.silentgear.indestructible": "Indestructible",
   "trait.silentgear.indestructible.desc": "Prevents durability loss",
   "trait.silentgear.jabberwocky": "Jabberwocky",
-  "trait.silentgear.jabberwocky.desc": "\u2019Twas brillig, and the slithy toves / Did gyre and gimble in the wabe",
+  "trait.silentgear.jabberwocky.desc": "’Twas brillig, and the slithy toves / Did gyre and gimble in the wabe",
   "trait.silentgear.jagged": "Jagged",
   "trait.silentgear.jagged.desc": "Increases attack damage or decreased ranged damage as item is damaged",
   "trait.silentgear.kitty_vision": "Kitty Vision",
@@ -1191,5 +1191,6 @@
   "trait.silentgear.wind_blast": "Wind Blast",
   "trait.silentgear.wind_blast.desc": "Creates a blast of wind when attacking",
   "trait.silentgear.yummy": "Yummy",
-  "trait.silentgear.yummy.desc": "Makes the item edible, but..."
+  "trait.silentgear.yummy.desc": "Makes the item edible, but...",
+  "item.silentgear.shovel_blueprint": "Shovel Blueprint"
 }

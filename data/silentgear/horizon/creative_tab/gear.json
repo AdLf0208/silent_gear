@@ -8,6 +8,9 @@
     "silentgear:pickaxe_blueprint",
     "silentgear:axe_head",
     "silentgear:axe",
-    "silentgear:axe_blueprint"
+    "silentgear:axe_blueprint",
+    "silentgear:shovel_head",
+    "silentgear:shovel",
+    "silentgear:shovel_blueprint"
   ]
 }
