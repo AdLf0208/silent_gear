@@ -14,24 +14,25 @@
 //! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
-//! The stat block cannot drive vanilla mining at this pin, and never could: tool stats are read
-//! from the **item**, not from the stack (`docs/mods.md`; the `break_speed` hook the retired
-//! port waited for is still not stamped). So the carried `silentgear:pickaxe` is declared from
-//! the `minecraft:iron_pickaxe` template and the command refuses a combination the item cannot
-//! honour, instead of handing out a tool whose component claims one stat and whose mining uses
-//! another. See `notes.md` gaps 1 and 6.
+//! Per-stack tool stats at pin `11cd443` (gap 1, closed for the four stats below): the item is
+//! still declared from the `minecraft:iron_pickaxe` template, but assembly writes the folded
+//! `minecraft:tool`/`minecraft:max_damage` patch onto the stack — the reads the engine makes
+//! for correct-for-drops, wear and max damage consult the stack's patch before the item
+//! (`Items::correct_for_drops`/`mining_damage`, `stack_max_damage`) — and the stamped
+//! `player_break_speed` hook rescales destroy speed by the gear component's folded harvest
+//! speed over the item's. Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, ClientHost, Command, CommandArgument, CommandArgumentValue, CommandSource, Component,
-    ComponentTypesEvent, Flow, Hand, Hooks, Identifier, ItemPart, ItemStack, PlayerRef,
-    RegisterCommandsEvent, Registrar, RegistrationContext, RunModCommandEvent, ServerHost, Tag,
-    Text, TooltipEvent,
+    ComponentTypesEvent, Compound, Flow, Hand, Hooks, Host, HostSide, Identifier, ItemPart,
+    ItemStack, PlayerBreakSpeedEvent, PlayerRef, RegisterCommandsEvent, Registrar,
+    RegistrationContext, RunModCommandEvent, ServerHost, Tag, Text, TooltipEvent,
 };
 
 pub mod runtime;
 
 use runtime::{
     AXE_HEAD, Action, BLUEPRINT, COMPONENT, GearRecord, HEAD, PICKAXE, PartType, ROD, Value,
-    assemble, help_lines, material, stats_line_with_damage, supported,
+    assemble, help_lines, material, rescaled_speed, stats_line_with_damage, supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -107,6 +108,22 @@ impl Hooks for Mod {
             let _ = host.commands().feedback(Text::literal(line));
         }
         Flow::Cancel
+    }
+
+    /// `PlayerEvent.BreakSpeed`: the held gear's folded harvest speed drives destroy
+    /// speed. The event carries the player's entity id, so the held stack is resolved
+    /// from it (acting/server player on the server, the local player on the client)
+    /// and its `silentgear:gear` component rescales the engine's speed by
+    /// gear-speed/6 — exact without efficiency, proportional with it. The dig is
+    /// never cancelled here.
+    fn player_break_speed(&self, host: HostSide<'_>, event: &mut PlayerBreakSpeedEvent) -> Flow {
+        if event.cancelled {
+            return Flow::Continue;
+        }
+        if let Some(record) = held_gear_record(&host, event.player) {
+            event.new_speed = rescaled_speed(&record, event.new_speed);
+        }
+        Flow::Continue
     }
 }
 
@@ -290,9 +307,48 @@ fn held_item(host: &dyn ServerHost, player: PlayerRef) -> Option<ItemStack> {
     living.hand_item(host, Hand::Main)
 }
 
+/// The gear record in `player`'s main hand, on either side: the player as a
+/// living entity, its held stack, then the stack's `silentgear:gear` component.
+fn gear_of_player(host: &dyn Host, player: PlayerRef) -> Option<GearRecord> {
+    let living = host.living(player.entity())?;
+    let held = living.hand_item(host, Hand::Main)?;
+    gear_record(&held)
+}
+
+/// The gear record held by the player entity `player_id` is mining with, for
+/// the break-speed hook. On the server that is the acting player (its state
+/// is swapped in), else the online player with that entity id; on the client
+/// only the local player mines, so it is that player when the ids match.
+fn held_gear_record(host: &HostSide<'_>, player_id: u32) -> Option<GearRecord> {
+    match host {
+        HostSide::Server(server) => {
+            let players = server.players();
+            let acting = players
+                .acting_player()
+                .filter(|player| player.entity().id() == player_id);
+            let found = acting.or_else(|| {
+                players
+                    .server_players()
+                    .into_iter()
+                    .find(|player| player.entity().id() == player_id)
+            })?;
+            gear_of_player(&**server, found)
+        }
+        HostSide::Client(client) => {
+            let local = client
+                .local_player()
+                .filter(|player| player.entity().id() == player_id)?;
+            gear_of_player(&**client, local)
+        }
+    }
+}
+
 /// Builds the pickaxe from the blueprint and the parts in the player's inventory: one of each is
-/// consumed (main slots first, then the off hand), the folded stats are refused where the carried
-/// item cannot honour them, and the assembled stack goes back with its component.
+/// consumed (main slots first, then the off hand), and the assembled stack goes back with its
+/// `silentgear:gear` component plus the vanilla `minecraft:tool`/`minecraft:max_damage` patch
+/// that makes the engine honour the folded tier, wear and durability per stack (speed is the
+/// break-speed hook's, at mining time). A structurally invalid fold is refused before anything
+/// is consumed.
 fn assemble_command(
     host: &mut dyn ServerHost,
     player: PlayerRef,
@@ -348,6 +404,16 @@ fn assemble_command(
     let mut stack = ItemStack::of(key);
     if !write_gear(&mut stack, &record) {
         return Err("the gear component could not be written.".to_owned());
+    }
+    // The vanilla patch the engine reads per stack (correct-for-drops per tier,
+    // wear 1, folded max damage). Written before any input is consumed, so a
+    // refusal here costs the player nothing.
+    let patch: Compound = tool_patch(&record)
+        .iter()
+        .map(|(key, value)| (key.as_str().into(), value_to_tag(value)))
+        .collect();
+    if stack.apply_components(&patch).is_err() {
+        return Err("the gear's tool components could not be written.".to_owned());
     }
 
     let mut taken: Vec<ItemStack> = Vec::with_capacity(3);

@@ -14,10 +14,15 @@
 #  D. a stick on the same block in the same 16-tick budget breaks nothing and
 #     drops nothing (the differential: the drop and the speed are the gear's);
 #  E. a wrong part (`axe_head` instead of a pickaxe head) is refused and adds
-#     no second pickaxe.
+#     no second pickaxe;
+#  F. a diamond head + wood rod (folded 1561/8/10) assembles — refused before
+#     0.2.2 — and in survival breaks stone in 6 ticks (strictly below iron's
+#     8), drops cobblestone, takes 1 damage, and its held `max_damage` reads
+#     the folded 1561 from the stack's component patch.
 #
-# SELFTEST=1 corrupts the expected post-mining damage (2, not 1), so the run
-# must exit 1; that proves the durability assertion can fail.
+# SELFTEST=1 corrupts the expected diamond tick count (8, the iron value,
+# not 6), so the run must exit 1 at phase F after the iron legs pass; that
+# proves the tick assertion can fail.
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
 # flat SDK package, because a native mod is compiled into `horizon-client`:
@@ -205,12 +210,10 @@ brk=$(cat /tmp/opencode/silentgear-break.json)
 echo "  break: $brk"
 jq -e '.block == "minecraft:air"' <<<"$brk" >/dev/null || fail "the pickaxe did not break the stone in 16 ticks: $brk"
 jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$brk" >/dev/null || fail "the pickaxe broke stone without its cobblestone drop: $brk"
-jq -e '.ticks <= 16' <<<"$brk" >/dev/null || fail "the pickaxe was slower than 16 ticks: $brk"
+jq -e '.ticks == 8' <<<"$brk" >/dev/null || fail "the iron pickaxe did not break stone in exactly 8 ticks: $brk"
 damage=$(held | jq -r '.damage // 0')
 echo "  held damage after one block: $damage"
-want=1
-[ "$SELFTEST" = 1 ] && want=2
-[ "$damage" = "$want" ] || fail "the pickaxe's damage is $damage, expected $want"
+[ "$damage" = 1 ] || fail "the pickaxe's damage is $damage, expected 1"
 
 echo "== D. control: a stick in the same budget breaks nothing =="
 ctl give minecraft:stick 1 >/dev/null
@@ -234,4 +237,52 @@ echo "  refusal: $wrong"
 [ -n "$wrong" ] || fail "an axe head was not refused as a pickaxe head"
 [ "$(count silentgear:pickaxe)" = 1 ] || fail "the wrong-part assembly added a pickaxe"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival it broke stone inside 16 ticks (8 in this run) with its cobblestone drop and took 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused"
+echo "== F. a diamond head assembles and mines stone faster than iron =="
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe diamond wood"
+built_diamond=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:pickaxe from diamond and wood: durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_diamond"
+[ -n "$built_diamond" ] || fail "the diamond assembly gave no line (refused?)"
+[ "$(count silentgear:pickaxe)" = 2 ] || fail "the diamond assembly did not give a second pickaxe"
+[ "$(count silentgear:pickaxe_head)" = 0 ] || fail "the diamond pickaxe head was not consumed"
+
+# Two stacks share the item id; select the diamond one by its component
+# (durability:1561) in the hotbar, never by item id alone.
+inv=$(ctl inventory)
+dslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:pickaxe") | select((.components // "") | contains("durability:1561")) | .slot][0] // empty' <<<"$inv")
+echo "  diamond hotbar slot: ${dslot:-none}"
+[ -n "$dslot" ] || fail "the diamond pickaxe is not in the hotbar: $inv"
+ctl select $((dslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+dline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  stats: $dline"
+[ -n "$dline" ] || fail "the diamond stat block read back wrong"
+held_diamond=$(held)
+echo "  held (diamond): $held_diamond"
+jq -e '.item == "silentgear:pickaxe" and (.components // "" | contains("durability:1561") and contains("harvest_speed:8.0d") and contains("silentgear:diamond"))' <<<"$held_diamond" >/dev/null \
+    || fail "the diamond gear component is wrong: $held_diamond"
+dmax=$(jq -r '.max_damage // 0' <<<"$held_diamond")
+echo "  held max_damage (diamond): $dmax"
+[ "$dmax" = 1561 ] || fail "the diamond pickaxe's max_damage is $dmax, expected the folded 1561"
+
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((dslot + 1)) >/dev/null
+stone 1 101 3
+ctl break 1 101 3 --timeout 0.8 >/tmp/opencode/silentgear-break-diamond.json || true
+dbrk=$(cat /tmp/opencode/silentgear-break-diamond.json)
+echo "  diamond break: $dbrk"
+jq -e '.block == "minecraft:air"' <<<"$dbrk" >/dev/null || fail "the diamond pickaxe did not break the stone: $dbrk"
+jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$dbrk" >/dev/null || fail "the diamond pickaxe broke stone without its cobblestone drop: $dbrk"
+want_ticks=6
+[ "$SELFTEST" = 1 ] && want_ticks=8
+jq -e --argjson want "$want_ticks" '.ticks == $want' <<<"$dbrk" >/dev/null || fail "the diamond pickaxe's ticks are $(jq -r '.ticks' <<<"$dbrk"), expected $want_ticks (iron: 8)"
+ddamage=$(held | jq -r '.damage // 0')
+echo "  held damage after one block (diamond): $ddamage"
+[ "$ddamage" = 1 ] || fail "the diamond pickaxe's damage is $ddamage, expected 1"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival it broke stone in exactly 8 ticks with its cobblestone drop and took 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage"

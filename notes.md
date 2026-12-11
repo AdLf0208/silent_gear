@@ -1,9 +1,9 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.1**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
-horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.0 package (retired
-pin `0b14f8a…`) is recorded below as historical. The retired
+version **0.2.2**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
+below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
 — see *Migration to the SDK format* below for the file map, the hook table and the changelog.
 
@@ -16,10 +16,14 @@ Status: **ported-partial** — slice 1 (the pickaxe's material stat block, its
 assembly and the vanilla mining it drives) is implemented, and its pure model and glue are green
 on the SDK ladder. **0.2.1 re-cut at pin `11cd443`**: the full ladder and the
 launcher-built in-game run (default PASS, SELFTEST counterfactual, control game
-refusing the ids) are recorded in the recut section below; gap 0 is closed. The
-other tools/armour, the other materials as functional gear, traits, grading,
+refusing the ids) are recorded in the recut section below; gap 0 is closed.
+**0.2.2 (per-stack stats, below)**: gap 1's four stats re-measured at `11cd443` and
+driven per stack — diamond head + wood rod assembles and breaks stone in 6 ticks
+(iron: 8), held `max_damage` 1561. The
+other tools/armour, traits, grading,
 salvage, compound parts/recipe types, the blueprint book and the gear-slot system
-are the gap list below (gaps 1–8 stay open).
+are the gap list below (gaps 2–8 stay open; gap 1's tier-gated drop proof and the
+item-level enchantment value remain, see the gap list).
 
 **Why this mod now:** the rank-0 deep mechanics slice the campaign queue
 dispatched as wave 6 (`ports/_shared/queue/repin-wave-resume.md`, `sg-1d63e0a`),
@@ -61,11 +65,15 @@ after the machines waves. `precheck-mod.py silentgear` →
 - **Vanilla mining drives it:** stone breaks in 8 ticks with the pickaxe and
   drops cobblestone, and the held stack loses one durability per block; a
   stick in the same budget breaks nothing (16-tick timeout) and drops nothing.
-- **Refusals, not lies.** The command refuses a combination whose folded block
-  is not the item's fixed components (e.g. a diamond head: 1561 / 8 / 10), a
-  wrong part (`silentgear:axe_head`), a missing blueprint/head/rod, an unknown
-  material, or another gear type. It never hands out an item whose component
-  claims one stat while vanilla breaks/mines it with another.
+- **Refusals, not lies.** *Superseded in part by 0.2.2 (below):* at 0.2.1 the
+  command refused a combination whose folded block was not the item's fixed
+  components (e.g. a diamond head: 1561 / 8 / 10). Since 0.2.2 the four folded
+  stats are driven per stack (speed by hook, correct-for-drops/wear/max-damage
+  by the stack's vanilla component patch), so every structurally valid fold
+  assembles; a wrong part (`silentgear:axe_head`), a missing
+  blueprint/head/rod, an unknown material, or another gear type is still
+  refused. Enchantment value remains the item's iron 14 (gap 7) — the one
+  stat the component claims that the item does not honour per stack.
 
 ## Hooks (0.1.0, retired `.hnmod` — the SDK mapping is in *Migration to the SDK format*)
 
@@ -78,7 +86,7 @@ after the machines waves. `precheck-mod.py silentgear` →
 
 No pending/unstamped hook is named; see the pin gap below.
 
-## The pin's limitation this slice had to respect (still true at the SDK: gap 1)
+## The pin's limitation this slice had to respect (superseded at `11cd443` by 0.2.2 — see *Per-stack tool stats* below)
 
 Upstream sets `Tool`, `getMaxDamage` and `ENCHANTABLE` **per stack** when a gear
 is assembled (`GearDiggerTool.createToolProperties`, `BasicGearItem.getMaxDamage`),
@@ -600,19 +608,98 @@ Re-cut at pin `11cd443` (from retired `0b14f8a`): manifest and Cargo version
 iron pickaxe assembly/stats/mining re-proven in game on a launcher-built game
 (default PASS, SELFTEST `EXIT:1`, control game refuses the ids).
 
+## Per-stack tool stats (0.2.2, 2026-12-11)
+
+Gap 1 re-measured at pin `11cd443` from the pin checkout and SDK surface, then
+closed for the four stats. Evidence: `../_shared/evidence/silentgear/perstack/`
+(`surface-verdicts.md` holds the full chain).
+
+| Stat | Engine read at `11cd443` | Per-stack driver now |
+|---|---|---|
+| Mining speed | Item rule first (`items.rs:1401-1432`); stack `minecraft:tool` patch read before it (1410-1415) | **`player_break_speed` hook** (stamped, `surface.json` `hook:player_break_speed`): write-back honoured — dispatch copies `new_speed` back (`mod_api_generated.rs:18472`) and `hand.rs:555-570` feeds it to `destroy_progress`. Glue rescales by gear speed/6 (`runtime::rescaled_speed`) reading the held `silentgear:gear` component (event carries only the player entity id: server = acting/`server_players`, client = local player). Exact with no efficiency; proportional with one (documented deviation) |
+| Correct-for-drops | Stack `minecraft:tool` patch first (`items.rs:1435-1462`, `as_bool` at `dynamic.rs:118-119`), else item rules | Assembly writes the patch (`runtime::tool_patch` via `ItemStack::apply_components`, pub at `item_stack.rs:341`): rule 0 `#minecraft:incorrect_for_<tier>_tool` false, rule 1 `#minecraft:mineable/pickaxe` true — vanilla's own per-tier template shape (26.3 `items.json`) |
+| Wear per block | Stack patch `damage_per_block` (`items.rs:1497-1515`, default 1), else item | Patch writes `damage_per_block: 1` explicitly (every vanilla pickaxe and Silent Gear digger wears 1) |
+| Max damage | Stack `minecraft:max_damage` patch first (`durability.rs:29-31`), else item (250) | Patch writes the folded durability; measured held `max_damage` 1561 on the diamond gear |
+
+The fold re-derived from the jar's `silentgear_materials/*.json` (carry work):
+diamond main 1561.0 / 8.0 / 10.0, tier diamond; wood rod carries traits only, so
+diamond+wood folds to exactly **1561 / 8 / 10** (the runtime test already
+asserted this). The patch's rule speed deliberately stays the item's 6.0f (see
+the held components in the e2e log) so the hook's rescale never double-applies;
+the engine's speed read therefore still comes from the item and the hook owns
+the per-stack part — which the in-game isolation below proves.
+
+Refusal rule now: any structurally valid fold assembles (missing/duplicate
+part, non-gear material, zero durability, unknown material, wrong gear type
+still refused). Enchantment value is the one remaining item-level stat
+(14, iron; gap 7): the component's 10 on a diamond gear is a readout the
+enchanting table does not honour yet, disclosed here rather than hidden.
+
+In-game run at `11cd443` on the launcher-built 0.2.2 game (`e2e-default.log`,
+PASS + `EXIT:0`; headless, no screenshot taken or claimed):
+
+- control game refuses the ids (as 0.2.1);
+- B/C iron legs re-proven: stats `250/250 harvest_speed=6 … tier=iron`, held
+  components carry the new patch (`minecraft:max_damage:250`, tool rules with
+  `incorrect_for_iron_tool`), survival stone break **`ticks:8`**, cobblestone
+  drop, damage 0→1;
+- D stick control breaks nothing in the same 16-tick budget; E axe head refused;
+- F diamond: `Assembled … from diamond and wood: durability=1561/1561
+  harvest_speed=8 enchantment_value=10 tier=diamond`; selected by its
+  `durability:1561` component (hotbar slot 6); held `max_damage:1561`,
+  `durability_left:1561`, components show `minecraft:max_damage:1561` and the
+  diamond incorrect-tag rule with patch `speed:6.0f`; survival stone break
+  **`ticks:6`** (strictly below iron's 8 — with patch speed 6.0f the 6 can
+  only come from the hook's ×8/6), cobblestone drop, damage 0→1
+  (`durability_left:1560`).
+
+`SELFTEST=1` (`e2e-selftest.log`): phases A–E pass (iron re-proven at 8 in the
+same run), then F inverts the tick expectation (8, the iron value) →
+`FAIL: the diamond pickaxe's ticks are 6, expected 8 (iron: 8)` + `EXIT:1`.
+Note the selftest meaning changed: it now inverts the diamond tick assertion
+instead of the iron damage one; the damage-1 assertion is unflipped in both
+gears and proven in the default leg.
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`; `BUILD_LOCAL=1`
+only for the in-port compile steps, as prior slices required — the launcher
+legs lease themselves): unit **33 passed** (was 29; red first:
+`test-red.log` 14× E0425 + the diamond-acceptance assertion), clippy
+`-D warnings` EXIT:0, `cargo fmt --check` EXIT:0, package ×2 byte-identical
+(`cmp` clean), `check` EXIT:0, `fits` EXIT:0 (`11cd443  made for`),
+`verify-sdk-package.py` 1/1 EXIT:0, launcher `native-11cd443-… built`
+(silentgear 0.2.2) EXIT:0.
+
+### Package (0.2.2)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 54,256 | `46d765c9e3d79d6c53035be6eb50c11a7306e95bd2c549fea7a9768fdc3a3723` |
+
+43 entries, no packed `Cargo.lock`. Publishable: **yes** by licence (MIT,
+rank 0) and by the green ladder + in-game run above; not published by this
+slice (the orchestrator appends it to the retained MR).
+
+### Changelog (0.2.2)
+
+Per-stack tool stats at pin `11cd443`: `player_break_speed` hook rescales
+destroy speed from the held gear component (diamond+wood: stone in 6 ticks vs
+iron's 8, same harness), and assembly writes the stack's `minecraft:tool` /
+`minecraft:max_damage` patch so correct-for-drops (per-tier incorrect-block
+tags), wear 1 and folded durability (1561) are honoured by the engine. The
+iron-only refusal is lifted for every structurally valid fold; enchantment
+value stays the item's 14 (gap 7). Unit 29→33, red-first TDD.
+
 ## Next slice
 
-Gap 1 — **per-stack tool stats**: at `11cd443` the SDK surface now stamps
-`hook:player_break_speed`, so first re-verify from the pin's `surface.json` /
-api-source whether the held stack's `silentgear:gear` component can now drive
-destroy speed (and whether correct-for-drops / wear / max damage still read from
-the item). If the hook is usable: assemble a diamond head + wood rod (folded
-1561 / 8 / 10, currently refused) and prove in game with `ctl break` on stone in
-survival — parsed `ticks` strictly below the iron run's 8, cobblestone drop,
-held `max_damage` 1561 and damage 1 after one block — with `SELFTEST=1`
-inverting the tick/damage expectation to `EXIT:1`. If speed works but
-correct-for-drops/max-damage still cannot, record the split behaviour and keep
-the refusal for what the item cannot honour. Tier `deep`, as recorded.
+Gap 1 remainder — **prove tier-gated correct-for-drops in game**: the patch's
+per-tier incorrect-block rule is present on the held stack (measured in
+components) and stone drops for both gears, but no break yet proves the tier
+gate itself. Assertion: in survival, the diamond gear breaks obsidian
+(hardness 50, ÷30 at speed 8 → 188 ticks, `ctl break --timeout 12`) and drops
+`minecraft:obsidian`, while the iron gear in the same budget times out with
+the block intact and no drop (÷100: 834 ticks needed) — the pair can fail
+independently (`SELFTEST=1` expects the iron drop). Tier `deep`, as recorded;
+then gap 2 (a second gear, axe) reuses the same hook+patch drivers.
 
 ## Skills
 
@@ -631,13 +718,17 @@ module would otherwise report dead code.
    `../_shared/evidence/silentgear/repin-11cd443/e2e-default.log` and
    `e2e-selftest.log`; see the recut section above. The 0.1.0 transcripts remain
    historical.
-1. **Per-stack tool stats (the big one).** Mining speed, correct-for-drops,
-
-   wear-per-block and max damage are item-level at the pin
-   (`items.rs:1135/1156`, `game.rs:6531/14312`, `game.rs:9118`) and the
-   `break_speed` hook is pending (`native_hooks.rs:2768`). Until upstream stamps
-   it (or the engine reads stack components), only the iron combination is
-   functional; stone/diamond/gold/flint heads are computed and refused.
+1. **Per-stack tool stats — closed for the four stats at `11cd443` (0.2.2)**,
+   see *Per-stack tool stats* above: speed via the stamped
+   `player_break_speed` hook write-back, correct-for-drops/wear/max-damage via
+   the stack's `minecraft:tool`/`minecraft:max_damage` patch the engine reads
+   before the item. Diamond+wood proven in game (6 ticks vs iron's 8, held
+   `max_damage` 1561, damage 1, drops). Remaining evidence hole inside this
+   gap: the tier gate itself (obsidian-class blocks) is encoded in the held
+   patch but not yet break-proven — the next slice above. (Historical text:
+   at the old pins the stats were item-level — `items.rs:1135/1156`,
+   `game.rs:6531/14312`, `game.rs:9118` — and `break_speed` was pending,
+   `native_hooks.rs:2768`.)
 2. **Other gear.** Axe, shovel, hoe, sword, dagger, armour, hammer, excavator,
    sickle, shears, bow/crossbow, shield, fishing rod, trident, arrows, curios.
 3. **Traits, grades and synergy.** The material files' trait lists and condition
@@ -653,7 +744,9 @@ module would otherwise report dead code.
    upstream's textures; no `item_model_property`/material tint, no traits on the
    tooltip.
 7. **Enchanting at the assembled value.** The item's `enchantable` is 14 (iron);
-   per-stack enchantability needs the same stack-level read as gap 1.
+   per-stack enchantability has no stack-level read at `11cd443` (gap 1's four
+   stats are driven, this one is not) — the component's folded value is a
+   readout only since 0.2.2.
 8. **The full content carry.** 63 blocks, worldgen (12 files), 363 kept
    recipes, 76 traits, advancements and curios integration stay out of the
    slice's package.

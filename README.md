@@ -12,13 +12,13 @@ properties (weighted AVERAGE, MAX, MULTIPLY_BASE, MULTIPLY_TOTAL, ADD) into the 
 durability, 6.0 mining speed, 14 enchantability, iron tier for iron head + wood rod) and stores it
 in the stack's `silentgear:gear` component; `/silentgear stats` and the item's tooltip read it back.
 
-**The stat block cannot drive vanilla mining at this pin.** Tool stats are read from the *item*,
-not from the stack (`docs/mods.md`), and the `break_speed` hook that would change that is not
-stamped. The carried `silentgear:pickaxe` is therefore declared from the `minecraft:iron_pickaxe`
-template, and the command refuses a combination whose folded block the item cannot honour (a
-diamond head, say) instead of handing out a tool whose component claims one stat and whose mining
-uses another. A wrong part, a missing part, an unknown material or another gear type is refused
-the same way.
+**Per-stack tool stats (0.2.2).** At pin `11cd443` the folded block drives mining per stack: the
+stamped `player_break_speed` hook rescales destroy speed by the gear component's harvest speed
+over the item's 6.0, and assembly writes the stack's vanilla `minecraft:tool`/`minecraft:max_damage`
+patch (tier correct-for-drops rules, wear 1, folded durability) — the reads the engine makes
+before the item's iron-template defaults. A diamond head + wood rod therefore breaks stone at
+speed 8 with 1561 max damage. Enchantment value stays the item's 14. A wrong part, a missing
+part, an unknown material or another gear type is refused.
 
 `notes.md` has the behaviour, the hook mapping, that limitation (`FINDINGS.md`), the deviations and
 the verification; `LICENSE-NOTICE.md` lists the carried content and its provenance; the other

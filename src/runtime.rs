@@ -328,7 +328,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the iron pickaxe (got {})",
+                    "this slice builds only the pickaxe (got {})",
                     stat.join(", ")
                 )
             }
@@ -733,23 +733,104 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
     )
 }
 
-/// Whether the slice's fixed item components can honour `record`.
+/// Whether the slice can honour `record` without the stack lying about a stat.
+///
+/// The four per-stack stats are driven at `11cd443` (see `notes.md`): mining
+/// speed by the `player_break_speed` hook rescaling with [`speed_factor`],
+/// correct-for-drops, wear and max damage by the vanilla component patch
+/// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
+/// iron) — gap 7, disclosed, and not one of the four. So any structurally
+/// valid pickaxe fold is supported; another gear type is refused.
 pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
-    let stats = record.stats;
-    let same = record.gear_type == PICKAXE
-        && stats.durability == ITEM_STATS.durability
-        && (stats.harvest_speed - ITEM_STATS.harvest_speed).abs() < 0.01
-        && stats.enchantment_value == ITEM_STATS.enchantment_value
-        && stats.harvest_tier == ITEM_STATS.harvest_tier;
-    if same {
+    if record.gear_type == PICKAXE {
         return Ok(());
     }
-    Err(AssembleError::Unsupported(vec![
-        format!("durability {}", stats.durability),
-        format!("harvest_speed {}", stats.harvest_speed),
-        format!("enchantment_value {}", stats.enchantment_value),
-        format!("tier {}", stats.harvest_tier.name()),
-    ]))
+    Err(AssembleError::Unsupported(vec![format!(
+        "gear type {}",
+        record.gear_type
+    )]))
+}
+
+/// How far the gear's folded harvest speed stands from the item's fixed speed
+/// (`ITEM_STATS`, the iron template's 6.0): the `player_break_speed` hook
+/// multiplies the engine's destroy speed by this factor, which is exact when
+/// no efficiency enchantment is in play and proportional with one (the hook
+/// sees the post-modifier speed, not the tool speed alone).
+pub fn speed_factor(record: &GearRecord) -> f32 {
+    let factor = record.stats.harvest_speed / ITEM_STATS.harvest_speed;
+    if factor.is_finite() && factor >= 0.0 {
+        factor
+    } else {
+        1.0
+    }
+}
+
+/// The destroy speed the break-speed hook writes back for `record`: the
+/// engine's `original_speed` rescaled by [`speed_factor`]. A non-positive or
+/// non-finite original (a cancelled or unbreakable dig) is left untouched.
+pub fn rescaled_speed(record: &GearRecord, original_speed: f32) -> f32 {
+    if original_speed > 0.0 && original_speed.is_finite() {
+        original_speed * speed_factor(record)
+    } else {
+        original_speed
+    }
+}
+
+/// The vanilla block tag whose blocks the tier must not harvest for drops
+/// (`#minecraft:incorrect_for_<tier>_tool`, the first rule of every vanilla
+/// pickaxe template in 26.3). `Zero` gates nothing.
+pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
+    match tier {
+        HarvestTier::Zero => None,
+        HarvestTier::Wood => Some("#minecraft:incorrect_for_wooden_tool"),
+        HarvestTier::Stone => Some("#minecraft:incorrect_for_stone_tool"),
+        HarvestTier::Iron => Some("#minecraft:incorrect_for_iron_tool"),
+        HarvestTier::Diamond => Some("#minecraft:incorrect_for_diamond_tool"),
+        HarvestTier::Gold => Some("#minecraft:incorrect_for_gold_tool"),
+        HarvestTier::Netherite => Some("#minecraft:incorrect_for_netherite_tool"),
+    }
+}
+
+/// The vanilla component patch assembly writes on the stack: the folded
+/// durability as `minecraft:max_damage`, and a `minecraft:tool` whose rules
+/// put the tier's incorrect-blocks tag first (correct-for-drops per tier,
+/// `Items::correct_for_drops` stack read), then the pickaxe-mineable rule,
+/// with `damage_per_block` 1 (wear; every vanilla pickaxe and Silent Gear
+/// digger alike). The patch rule speed is the item's own (`ITEM_STATS`), not
+/// the gear's: the break-speed hook owns the per-stack speed rescale, and
+/// writing the gear speed here too would double-apply it.
+pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
+    let mut rules = Vec::with_capacity(2);
+    if let Some(tag) = incorrect_tag(record.stats.harvest_tier) {
+        rules.push(Value::Compound(vec![
+            ("blocks".to_owned(), Value::Str(tag.to_owned())),
+            ("correct_for_drops".to_owned(), Value::Int(0)),
+        ]));
+    }
+    rules.push(Value::Compound(vec![
+        (
+            "blocks".to_owned(),
+            Value::Str("#minecraft:mineable/pickaxe".to_owned()),
+        ),
+        ("correct_for_drops".to_owned(), Value::Int(1)),
+        (
+            "speed".to_owned(),
+            Value::Double(f64::from(ITEM_STATS.harvest_speed)),
+        ),
+    ]));
+    vec![
+        (
+            "minecraft:max_damage".to_owned(),
+            Value::Int(i64::from(record.stats.durability)),
+        ),
+        (
+            "minecraft:tool".to_owned(),
+            Value::Compound(vec![
+                ("rules".to_owned(), Value::List(rules)),
+                ("damage_per_block".to_owned(), Value::Int(1)),
+            ]),
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -864,29 +945,130 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_supported_guard_accepts_iron_and_refuses_diamond() {
-        let iron = assemble(&parts("iron", "wood")).expect("iron");
-        let record = GearRecord {
+    fn rule_field<'a>(rule: &'a Value, key: &str) -> Option<&'a Value> {
+        match rule {
+            Value::Compound(pairs) => pairs.iter().find(|(n, _)| n == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+
+    fn record(head: &str, rod: &str) -> GearRecord {
+        GearRecord {
             gear_type: PICKAXE.to_owned(),
             parts: vec![
-                (PartType::Main, "silentgear:iron".to_owned()),
-                (PartType::Rod, "silentgear:wood".to_owned()),
+                (PartType::Main, format!("silentgear:{head}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
             ],
-            stats: iron,
-        };
-        assert_eq!(supported(&record), Ok(()));
+            stats: assemble(&parts(head, rod)).expect("assembles"),
+        }
+    }
 
-        let diamond = assemble(&parts("diamond", "wood")).expect("diamond");
-        let record = GearRecord {
-            stats: diamond,
-            ..record
-        };
-        let refused = supported(&record).expect_err("diamond needs per-stack tool stats");
+    #[test]
+    fn the_supported_guard_accepts_iron_and_diamond() {
+        assert_eq!(supported(&record("iron", "wood")), Ok(()));
+        // Per-stack speed (hook), correct-for-drops/max-damage/wear (vanilla
+        // component patch) now drive every fold, so diamond is no longer refused.
+        assert_eq!(supported(&record("diamond", "wood")), Ok(()));
+        assert_eq!(supported(&record("gold", "wood")), Ok(()));
+        assert_eq!(supported(&record("wood", "wood")), Ok(()));
+    }
+
+    #[test]
+    fn the_supported_guard_refuses_another_gear_type() {
+        let mut wrong = record("iron", "wood");
+        wrong.gear_type = "silentgear:axe".to_owned();
+        let refused = supported(&wrong).expect_err("only the pickaxe is built");
         assert!(
             matches!(refused, AssembleError::Unsupported(_)),
             "{refused:?}"
         );
+    }
+
+    #[test]
+    fn gear_speed_rescales_the_items_speed() {
+        let diamond = record("diamond", "wood");
+        assert!((speed_factor(&diamond) - 8.0 / 6.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 6.0) - 8.0).abs() < 1e-4);
+        assert!((rescaled_speed(&diamond, 12.0) - 16.0).abs() < 1e-4);
+
+        let iron = record("iron", "wood");
+        assert!((speed_factor(&iron) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&iron, 6.0) - 6.0).abs() < 1e-6);
+
+        let wood = record("wood", "wood");
+        assert!((rescaled_speed(&wood, 6.0) - 2.0).abs() < 1e-4);
+        // A cancelled/zero dig stays zero: the hook never invents progress.
+        assert_eq!(rescaled_speed(&diamond, 0.0), 0.0);
+    }
+
+    #[test]
+    fn incorrect_tags_name_the_vanilla_tier_tags() {
+        assert_eq!(
+            incorrect_tag(HarvestTier::Diamond),
+            Some("#minecraft:incorrect_for_diamond_tool")
+        );
+        assert_eq!(
+            incorrect_tag(HarvestTier::Wood),
+            Some("#minecraft:incorrect_for_wooden_tool")
+        );
+        assert_eq!(
+            incorrect_tag(HarvestTier::Gold),
+            Some("#minecraft:incorrect_for_gold_tool")
+        );
+        assert_eq!(
+            incorrect_tag(HarvestTier::Iron),
+            Some("#minecraft:incorrect_for_iron_tool")
+        );
+        assert_eq!(
+            incorrect_tag(HarvestTier::Stone),
+            Some("#minecraft:incorrect_for_stone_tool")
+        );
+        assert_eq!(incorrect_tag(HarvestTier::Zero), None);
+    }
+
+    #[test]
+    fn the_tool_patch_carries_tier_correctness_wear_and_durability() {
+        let patch = tool_patch(&record("diamond", "wood"));
+        let find = |key: &str| {
+            patch
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(find("minecraft:max_damage"), Some(&Value::Int(1561)));
+
+        let Some(Value::Compound(tool)) = find("minecraft:tool") else {
+            panic!("the patch carries a minecraft:tool compound");
+        };
+        let field = |key: &str| tool.iter().find(|(name, _)| name == key).map(|(_, v)| v);
+        assert_eq!(field("damage_per_block"), Some(&Value::Int(1)));
+
+        let Some(Value::List(rules)) = field("rules") else {
+            panic!("the tool compound carries rules");
+        };
+        assert_eq!(rules.len(), 2);
+        // Tier gating first, exactly as vanilla's pickaxe templates write it.
+        assert_eq!(
+            rule_field(&rules[0], "blocks"),
+            Some(&Value::Str(
+                "#minecraft:incorrect_for_diamond_tool".to_owned()
+            ))
+        );
+        assert_eq!(
+            rule_field(&rules[0], "correct_for_drops"),
+            Some(&Value::Int(0))
+        );
+        // The patch speed is the item's (6.0): the break-speed hook owns the
+        // per-stack rescale to the gear's 8.0, so the two never double-apply.
+        assert_eq!(
+            rule_field(&rules[1], "blocks"),
+            Some(&Value::Str("#minecraft:mineable/pickaxe".to_owned()))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "correct_for_drops"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(rule_field(&rules[1], "speed"), Some(&Value::Double(6.0)));
     }
 
     #[test]
