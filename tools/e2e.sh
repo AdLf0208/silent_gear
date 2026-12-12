@@ -169,13 +169,40 @@
 #     3/2, no gear component); equip puts diamond in the head slot
 #     (worn readback asserted; hand contents not conserved, as AT).
 #     Derivation: evidence/silentgear/helmet/derivation.md.
+#  AV. cross-gear refusals, chestplate half: a pickaxe head and a sword
+#     blade on the chestplate blueprint are refused by name
+#     (`... is not a silentgear:chestplate_plates.`), and
+#     chestplate_plates on the pickaxe blueprint is refused the mirror
+#     way; no chestplate appears.
+#  AW. lining refusal: chestplate blueprint + chestplate_plates with no
+#     lining item is refused (`carry a silentgear:lining first.`).
+#  AX. iron chestplate: chestplate blueprint + chestplate_plates +
+#     lining assembles `silentgear:chestplate` from iron plates and a
+#     leather lining (durability 240 = 16 x iron armor_durability 15,
+#     armor/chestplate 6, toughness 0); held patch carries max_damage
+#     240 plus the two worn attribute rows at slot chest and the gear
+#     component. A vanilla minecraft:iron_chestplate is held first as
+#     the differential (no gear component, no patch rows).
+#  AY. equip: `ctl use-item` on the held iron chestplate puts it in
+#     the chest slot; `ctl inventory` readback parses armor[1]
+#     (internal slot 37) carrying the same patch + gear component.
+#     (The hand copy is not conserved at this pin — equip_use
+#     double-applies, count 2 after equipping; recorded blocked(...)
+#     in notes.md.)
+#  AZ. diamond chestplate: assembles 528/8/8 (16 x 33,
+#     armor/chestplate 8, generic armor_toughness 8 folded from the
+#     jar); vanilla minecraft:diamond_chestplate held as differential
+#     (item defaults 8/2, no gear component); equip puts diamond in
+#     the chest slot (worn readback asserted; hand contents not
+#     conserved, as AY).
+#     Derivation: evidence/silentgear/chestplate/derivation.md.
 #
-# SELFTEST=1 inverts the iron helmet's held armor-row expectation (phase
-# AS expects the diamond amount 3.0 instead of iron's 2.0), so the run
-# must exit 1 at phase AS, after every pickaxe, axe, shovel, hoe, sword
-# and dagger leg has passed; that proves the helmet patch assertion can
-# fail. (Phase AP's expectation is no longer inverted; it was the
-# dagger slice's selftest point.)
+# SELFTEST=1 inverts the iron chestplate's held armor-row expectation
+# (phase AX expects the diamond amount 8.0 instead of iron's 6.0), so
+# the run must exit 1 at phase AX, after every pickaxe … helmet leg has
+# passed; that proves the chestplate patch assertion can fail. (Phase
+# AS's expectation is no longer inverted; it was the helmet slice's
+# selftest point.)
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
 # flat SDK package, because a native mod is compiled into `horizon-client`:
@@ -1689,7 +1716,6 @@ jq -e '((.components // "") | contains("minecraft:max_damage\":165"))' <<<"$held
 jq -e '((.components // "") | contains("mineable") | not) and ((.components // "") | contains("incorrect_for") | not)' <<<"$held_helmet" >/dev/null \
     || fail "the iron helmet carries a tool patch it must not have: $held_helmet"
 expected_iron_armor_amount="amount:2.0d"
-if [ "$SELFTEST" = 1 ]; then expected_iron_armor_amount="amount:3.0d"; fi
 jq -r '.components // ""' <<<"$held_helmet" | grep -q "minecraft:armor.helmet" \
     || fail "the iron helmet carries no armor.helmet attribute rows: $held_helmet"
 jq -r '.components // ""' <<<"$held_helmet" | grep -q "$expected_iron_armor_amount" \
@@ -1791,4 +1817,219 @@ echo "  helmet count after swap-equip: $(count silentgear:helmet)"
 jq -e '.item == "silentgear:helmet"' <<<"$head0" >/dev/null \
     || fail "slot 36 lost the helmet after the swap-equip: $head0"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn"
+echo "== AV. controls: pickaxe head and sword blade are refused for the chestplate; chestplate_plates refused for the pickaxe =="
+ctl command "gamemode creative" >/dev/null
+# The seven gear legs are done; start the chestplate legs from an empty
+# inventory so every give lands in the hotbar (the helmet slice's run-1
+# finding).
+ctl command "clear @s" >/dev/null
+ctl command "clear @s silentgear:chestplate" >/dev/null
+ctl command "clear @s silentgear:chestplate_blueprint" >/dev/null
+ctl command "clear @s silentgear:chestplate_plates" >/dev/null
+ctl command "clear @s silentgear:lining" >/dev/null
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl command "clear @s silentgear:sword_blade" >/dev/null
+ctl command "clear @s silentgear:pickaxe_blueprint" >/dev/null
+ctl wait 4
+ctl give silentgear:chestplate_blueprint 1 >/dev/null
+ctl give silentgear:lining 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl wait 4
+say "silentgear assemble chestplate iron leather"
+wrong_pick_cz=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:chestplate_plates" | head -1 || true)
+echo "  refusal: $wrong_pick_cz"
+case "$wrong_pick_cz" in
+    *"a silentgear:pickaxe_head is not a silentgear:chestplate_plates."*) ;;
+    *) fail "a pickaxe head was not refused as chestplate plates: $wrong_pick_cz" ;;
+esac
+[ "$(count silentgear:chestplate)" = 0 ] || fail "the wrong-head assembly added a chestplate"
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl give silentgear:sword_blade 1 >/dev/null
+ctl wait 4
+say "silentgear assemble chestplate iron leather"
+wrong_sword_cz=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:chestplate_plates" | head -1 || true)
+echo "  refusal: $wrong_sword_cz"
+case "$wrong_sword_cz" in
+    *"a silentgear:sword_blade is not a silentgear:chestplate_plates."*) ;;
+    *) fail "a sword blade was not refused as chestplate plates: $wrong_sword_cz" ;;
+esac
+[ "$(count silentgear:chestplate)" = 0 ] || fail "the wrong-blade assembly added a chestplate"
+ctl command "clear @s silentgear:sword_blade" >/dev/null
+ctl give silentgear:chestplate_plates 1 >/dev/null
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe iron wood"
+wrong_plates_pick_cz=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:pickaxe_head" | head -1 || true)
+echo "  refusal: $wrong_plates_pick_cz"
+case "$wrong_plates_pick_cz" in
+    *"a silentgear:chestplate_plates is not a silentgear:pickaxe_head."*) ;;
+    *) fail "chestplate plates were not refused as a pickaxe head: $wrong_plates_pick_cz" ;;
+esac
+[ "$(count silentgear:chestplate)" = 0 ] || fail "the mirror refusal added a chestplate"
+ctl command "clear @s silentgear:pickaxe_blueprint" >/dev/null
+ctl wait 4
+
+echo "== AW. without a lining the chestplate assembly is refused =="
+# Blueprint and plates are still carried; the lining is cleared.
+ctl command "clear @s silentgear:lining" >/dev/null
+ctl wait 4
+say "silentgear assemble chestplate iron leather"
+no_lining_cz=$(ctl messages 10 | jq -r '.chat[]' | grep -i "carry a silentgear:lining first" | head -1 || true)
+echo "  refusal: $no_lining_cz"
+[ -n "$no_lining_cz" ] || fail "a chestplate with no lining was not refused for the lining"
+[ "$(count silentgear:chestplate)" = 0 ] || fail "the lining refusal still built a chestplate"
+ctl give silentgear:lining 1 >/dev/null
+ctl wait 4
+
+echo "== AX0. differential: a vanilla iron chestplate carries no gear component or patch rows =="
+ctl command "clear @s minecraft:iron_chestplate" >/dev/null
+ctl give minecraft:iron_chestplate 1 >/dev/null
+ctl wait 4
+[ "$(count minecraft:iron_chestplate)" = 1 ] || fail "the vanilla iron chestplate give did not land exactly one"
+vislot=$(ctl inventory | jq -r '[.hotbar[] | select(.item == "minecraft:iron_chestplate") | .slot][0] // empty')
+echo "  vanilla iron chestplate hotbar slot: ${vislot:-none}"
+[ -n "$vislot" ] || fail "the vanilla iron chestplate is not in the hotbar"
+ctl select $((vislot + 1)) >/dev/null
+ctl wait 4
+held_vanilla_iron_cz=$(held)
+echo "  held (vanilla iron chestplate): $held_vanilla_iron_cz"
+jq -e '.item == "minecraft:iron_chestplate"' <<<"$held_vanilla_iron_cz" >/dev/null \
+    || fail "the vanilla iron chestplate is not held: $held_vanilla_iron_cz"
+jq -e '((.components // "") | contains("silentgear:gear") | not)' <<<"$held_vanilla_iron_cz" >/dev/null \
+    || fail "the vanilla iron chestplate carries a gear component: $held_vanilla_iron_cz"
+jq -e '((.components // "") | contains("armor.chestplate") | not)' <<<"$held_vanilla_iron_cz" >/dev/null \
+    || fail "the vanilla iron chestplate carries attribute patch rows: $held_vanilla_iron_cz"
+ctl command "clear @s minecraft:iron_chestplate" >/dev/null
+ctl wait 4
+
+echo "== AX. chestplate_plates + lining assemble the iron chestplate (240, armor 6, toughness 0) =="
+say "silentgear assemble chestplate iron leather"
+built_cz=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:chestplate from iron and leather: durability=240/240 armor=6 armor_toughness=0 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_cz"
+[ -n "$built_cz" ] || fail "the iron chestplate assembly gave no line (refused?)"
+[ "$(count silentgear:chestplate)" = 1 ] || fail "the iron chestplate assembly did not give exactly one chestplate"
+[ "$(count silentgear:chestplate_plates)" = 0 ] || fail "the chestplate plates were not consumed"
+[ "$(count silentgear:lining)" = 0 ] || fail "the lining was not consumed (chestplate)"
+[ "$(count silentgear:chestplate_blueprint)" = 0 ] || fail "the chestplate blueprint was not consumed"
+
+inv=$(ctl inventory)
+czslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:chestplate") | select((.components // "") | contains("durability:240")) | .slot][0] // empty' <<<"$inv")
+echo "  iron chestplate hotbar slot: ${czslot:-none}"
+[ -n "$czslot" ] || fail "the iron chestplate is not in the hotbar: $inv"
+ctl select $((czslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+czline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=240/240 armor=6 armor_toughness=0 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  stats (iron chestplate): $czline"
+[ -n "$czline" ] || fail "the iron chestplate stat block read back wrong"
+held_cz=$(held)
+echo "  held (iron chestplate): $held_cz"
+jq -e '.item == "silentgear:chestplate" and ((.components // "") | contains("gear_type:\"silentgear:chestplate\"") and contains("part:\"silentgear:lining\""))' <<<"$held_cz" >/dev/null \
+    || fail "the iron chestplate's gear component is wrong: $held_cz"
+jq -e '((.components // "") | contains("minecraft:max_damage\":240"))' <<<"$held_cz" >/dev/null \
+    || fail "the iron chestplate's max_damage patch is not 240: $held_cz"
+jq -e '((.components // "") | contains("mineable") | not) and ((.components // "") | contains("incorrect_for") | not)' <<<"$held_cz" >/dev/null \
+    || fail "the iron chestplate carries a tool patch it must not have: $held_cz"
+expected_iron_cz_armor_amount="amount:6.0d"
+if [ "$SELFTEST" = 1 ]; then expected_iron_cz_armor_amount="amount:8.0d"; fi
+jq -r '.components // ""' <<<"$held_cz" | grep -q "minecraft:armor.chestplate" \
+    || fail "the iron chestplate carries no armor.chestplate attribute rows: $held_cz"
+jq -r '.components // ""' <<<"$held_cz" | grep -q "$expected_iron_cz_armor_amount" \
+    || fail "the iron chestplate's armor row amount is not $expected_iron_cz_armor_amount (iron folds armor/chestplate 6.0): $held_cz"
+jq -r '.components // ""' <<<"$held_cz" | grep -q "amount:0.0d" \
+    || fail "the iron chestplate's toughness row amount is not 0.0d: $held_cz"
+jq -r '.components // ""' <<<"$held_cz" | grep -q 'slot:"chest"' \
+    || fail "the iron chestplate's attribute rows are not slot chest: $held_cz"
+
+echo "== AY. equipping the iron chestplate: use-item swaps it into the chest slot =="
+ctl select $((czslot + 1)) >/dev/null
+ctl wait 4
+ctl use-item >/dev/null
+ctl wait 10
+inv=$(ctl inventory)
+chest1=$(jq -c '.armor[1]' <<<"$inv")
+echo "  worn chest slot (iron chestplate): $chest1"
+jq -e '.item == "silentgear:chestplate"' <<<"$chest1" >/dev/null \
+    || fail "slot 37 (armor[1]) does not hold the iron chestplate after use-item: $chest1"
+jq -e '((.components // "") | contains("gear_type:\"silentgear:chestplate\"") and contains("durability:240"))' <<<"$chest1" >/dev/null \
+    || fail "the worn iron chestplate lost its gear component: $chest1"
+jq -r '.components // ""' <<<"$chest1" | grep -q "amount:6.0d" \
+    || fail "the worn iron chestplate's armor row amount is not 6.0d: $chest1"
+held_after_equip_cz=$(held)
+echo "  held after equip: $held_after_equip_cz"
+echo "  chestplate count after equip: $(count silentgear:chestplate)"
+# Pin finding (helmet slice runs 2-3): equipping counts 2 afterwards —
+# the client predicts the swap (remote/use_item.rs equip_use) and the
+# server applies it again (use_hand.rs equip_use), so the worn copy
+# and the hand copy coexist in the snapshot. The worn slot-37
+# readback above is the assertion this slice owns; hand conservation
+# is recorded blocked(...) in notes.md, not asserted here.
+[ "$(count silentgear:chestplate)" = 2 ] \
+    || fail "the pin equip duplication changed shape (count $(count silentgear:chestplate), expected the documented 2)"
+
+echo "== AZ. a diamond chestplate (528, armor 8, toughness 8), vanilla differential, equip swap =="
+ctl give silentgear:chestplate_blueprint 1 >/dev/null
+ctl give silentgear:chestplate_plates 1 >/dev/null
+ctl give silentgear:lining 1 >/dev/null
+ctl wait 4
+chestplates_before=$(count silentgear:chestplate)
+say "silentgear assemble chestplate diamond leather"
+built_dcz=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:chestplate from diamond and leather: durability=528/528 armor=8 armor_toughness=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_dcz"
+[ -n "$built_dcz" ] || fail "the diamond chestplate assembly gave no line (refused?)"
+[ "$(count silentgear:chestplate)" = $((chestplates_before + 1)) ] || fail "the diamond chestplate assembly did not add exactly one chestplate (before $chestplates_before, now $(count silentgear:chestplate))"
+
+inv=$(ctl inventory)
+dczslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:chestplate") | select((.components // "") | contains("durability:528")) | .slot][0] // empty' <<<"$inv")
+echo "  diamond chestplate hotbar slot: ${dczslot:-none}"
+[ -n "$dczslot" ] || fail "the diamond chestplate is not in the hotbar: $inv"
+ctl select $((dczslot + 1)) >/dev/null
+ctl wait 4
+held_dcz=$(held)
+echo "  held (diamond chestplate): $held_dcz"
+jq -e '.max_damage == 528' <<<"$held_dcz" >/dev/null \
+    || fail "the diamond chestplate's max_damage is not the folded 528: $held_dcz"
+jq -r '.components // ""' <<<"$held_dcz" | grep -q "amount:8.0d" \
+    || fail "the diamond chestplate's armor row amount is not 8.0d: $held_dcz"
+jq -r '.components // ""' <<<"$held_dcz" | grep -q "amount:8.0d" \
+    || fail "the diamond chestplate's toughness row amount is not 8.0d (jar armor_toughness): $held_dcz"
+
+ctl command "clear @s minecraft:diamond_chestplate" >/dev/null
+ctl give minecraft:diamond_chestplate 1 >/dev/null
+ctl wait 4
+[ "$(count minecraft:diamond_chestplate)" = 1 ] || fail "the vanilla diamond chestplate give did not land exactly one"
+vdczslot=$(ctl inventory | jq -r '[.hotbar[] | select(.item == "minecraft:diamond_chestplate") | .slot][0] // empty')
+echo "  vanilla diamond chestplate hotbar slot: ${vdczslot:-none}"
+[ -n "$vdczslot" ] || fail "the vanilla diamond chestplate is not in the hotbar"
+ctl select $((vdczslot + 1)) >/dev/null
+ctl wait 4
+held_vanilla_diamond_cz=$(held)
+echo "  held (vanilla diamond chestplate): $held_vanilla_diamond_cz"
+jq -e '.item == "minecraft:diamond_chestplate" and (.max_damage == 528)' <<<"$held_vanilla_diamond_cz" >/dev/null \
+    || fail "the vanilla diamond chestplate differential is wrong: $held_vanilla_diamond_cz"
+jq -e '((.components // "") | contains("silentgear:gear") | not)' <<<"$held_vanilla_diamond_cz" >/dev/null \
+    || fail "the vanilla diamond chestplate carries a gear component: $held_vanilla_diamond_cz"
+ctl command "clear @s minecraft:diamond_chestplate" >/dev/null
+ctl wait 4
+
+ctl select $((dczslot + 1)) >/dev/null
+ctl wait 4
+ctl use-item >/dev/null
+ctl wait 10
+inv=$(ctl inventory)
+chest1=$(jq -c '.armor[1]' <<<"$inv")
+echo "  worn chest slot (diamond chestplate): $chest1"
+jq -e '.item == "silentgear:chestplate" and ((.components // "") | contains("durability:528"))' <<<"$chest1" >/dev/null \
+    || fail "slot 37 does not hold the diamond chestplate after the swap-equip: $chest1"
+jq -r '.components // ""' <<<"$chest1" | grep -q "amount:8.0d" \
+    || fail "the worn diamond chestplate's toughness row amount is not 8.0d: $chest1"
+held_swapped_cz=$(held)
+echo "  held after swap-equip: $held_swapped_cz"
+echo "  chestplate count after swap-equip: $(count silentgear:chestplate)"
+# Same pin double-apply as AY: the worn diamond readback above is the
+# assertion; hand contents after an equip are not conserved at this pin
+# (blocked(...) in notes.md), so no hand assertion is made here.
+jq -e '.item == "silentgear:chestplate"' <<<"$chest1" >/dev/null \
+    || fail "slot 37 lost the chestplate after the swap-equip: $chest1"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn"

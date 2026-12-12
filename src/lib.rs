@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,7 +11,7 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword and dagger (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet and chestplate (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
 //! Per-stack tool stats at pin `11cd443` (gap 1, closed for the four stats below): the items are
@@ -35,11 +35,12 @@ use mod_api::{
 pub mod runtime;
 
 use runtime::{
-    AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BLUEPRINT, COMPONENT, DAGGER, DAGGER_BLADE,
-    DAGGER_BLUEPRINT, GearRecord, HEAD, HELMET, HELMET_BLUEPRINT, HELMET_PLATES, HOE,
-    HOE_BLUEPRINT, HOE_HEAD, LINING, PICKAXE, PartType, ROD, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD,
-    SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, assemble, assemble_helmet, help_lines, material,
-    rescaled_speed, stats_line_with_damage, supported, tool_patch,
+    AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BLUEPRINT, CHESTPLATE, CHESTPLATE_BLUEPRINT,
+    CHESTPLATE_PLATES, COMPONENT, DAGGER, DAGGER_BLADE, DAGGER_BLUEPRINT, GearRecord, HEAD, HELMET,
+    HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LINING, PICKAXE, PartType, ROD,
+    SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, assemble,
+    assemble_chestplate, assemble_helmet, help_lines, material, rescaled_speed,
+    stats_line_with_damage, supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -78,6 +79,8 @@ impl Hooks for Mod {
         r.item_part(dagger, GearTooltip);
         let helmet = r.item_key(HELMET);
         r.item_part(helmet, GearTooltip);
+        let chestplate = r.item_key(CHESTPLATE);
+        r.item_part(chestplate, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -371,7 +374,8 @@ struct GearSpec {
     other_heads: &'static [&'static str],
     blueprint: &'static str,
     /// The second consumed part item: the rod for tools, the lining for
-    /// the helmet (upstream's `helmet_with_lining` recipe).
+    /// the armour pieces (upstream's `helmet_with_lining` /
+    /// `chestplate_with_lining` recipes).
     second_item: &'static str,
     /// The second part's type in the gear record.
     second_kind: PartType,
@@ -390,6 +394,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SWORD_BLADE,
                 DAGGER_BLADE,
                 HELMET_PLATES,
+                CHESTPLATE_PLATES,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -405,6 +410,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SWORD_BLADE,
                 DAGGER_BLADE,
                 HELMET_PLATES,
+                CHESTPLATE_PLATES,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -420,6 +426,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SWORD_BLADE,
                 DAGGER_BLADE,
                 HELMET_PLATES,
+                CHESTPLATE_PLATES,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -435,6 +442,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SWORD_BLADE,
                 DAGGER_BLADE,
                 HELMET_PLATES,
+                CHESTPLATE_PLATES,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -450,6 +458,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HOE_HEAD,
                 DAGGER_BLADE,
                 HELMET_PLATES,
+                CHESTPLATE_PLATES,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -465,6 +474,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HOE_HEAD,
                 SWORD_BLADE,
                 HELMET_PLATES,
+                CHESTPLATE_PLATES,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -480,8 +490,25 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HOE_HEAD,
                 SWORD_BLADE,
                 DAGGER_BLADE,
+                CHESTPLATE_PLATES,
             ],
             blueprint: HELMET_BLUEPRINT,
+            second_item: LINING,
+            second_kind: PartType::Lining,
+        }),
+        "chestplate" => Some(GearSpec {
+            output: CHESTPLATE,
+            head: CHESTPLATE_PLATES,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+            ],
+            blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
             second_kind: PartType::Lining,
         }),
@@ -504,7 +531,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger and helmet, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet and chestplate, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -534,12 +561,15 @@ fn assemble_command(
         return Err(format!("carry a {} first.", spec.second_item));
     }
 
-    // The helmet folds on the armour property set (durability =
-    // 11 × armor_durability, worn armor/toughness); every tool folds on
-    // the harvest set. The command's second word is the rod material for
-    // tools and the lining material for the helmet.
+    // The armour pieces fold on the armour property set (durability =
+    // multiplier × armor_durability — 11 helmet, 16 chestplate — worn
+    // armor/toughness); every tool folds on the harvest set. The
+    // command's second word is the rod material for tools and the lining
+    // material for the armour pieces.
     let stats = if spec.output == HELMET {
         assemble_helmet(&head_material, &rod_material).map_err(|error| error.to_string())?
+    } else if spec.output == CHESTPLATE {
+        assemble_chestplate(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),

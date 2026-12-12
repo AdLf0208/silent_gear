@@ -24,6 +24,9 @@
     "silentgear:helmet_plates",
     "silentgear:lining",
     "silentgear:helmet",
-    "silentgear:helmet_blueprint"
+    "silentgear:helmet_blueprint",
+    "silentgear:chestplate_plates",
+    "silentgear:chestplate",
+    "silentgear:chestplate_blueprint"
   ]
 }
