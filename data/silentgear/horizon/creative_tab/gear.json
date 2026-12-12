@@ -40,6 +40,9 @@
     "silentgear:elytra_blueprint",
     "silentgear:hammer_head",
     "silentgear:hammer",
-    "silentgear:hammer_blueprint"
+    "silentgear:hammer_blueprint",
+    "silentgear:excavator_head",
+    "silentgear:excavator",
+    "silentgear:excavator_blueprint"
   ]
 }

@@ -27,7 +27,10 @@
 // [`assemble_elytra`]), and the hammer slice `silentgear:hammer` from
 // `silentgear:hammer_head` + rod on the digger drivers with the head's
 // own fold modifiers (see [`assemble_hammer`]) plus the area-break rules
-// (see [`aoe_break_speed`]). The
+// (see [`aoe_break_speed`]), and the excavator slice `silentgear:excavator`
+// from `silentgear:excavator_head` + rod on the shovel digger drivers with
+// the same head-modifier fold shape (see [`assemble_excavator`]) and the
+// same area-break rules. The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
@@ -61,6 +64,9 @@ pub const ELYTRA: &str = "silentgear:elytra";
 /// The seventh tool family (jar gear type `silentgear:hammer`, under
 /// `pickaxe` in `harvest_tool`).
 pub const HAMMER: &str = "silentgear:hammer";
+/// The eighth tool family (jar gear type `silentgear:excavator`, under
+/// `shovel` in `harvest_tool`).
+pub const EXCAVATOR: &str = "silentgear:excavator";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -85,6 +91,8 @@ pub const BOOTS_BLUEPRINT: &str = "silentgear:boots_blueprint";
 pub const ELYTRA_BLUEPRINT: &str = "silentgear:elytra_blueprint";
 /// The hammer's reusable template (`silentgear:hammer_blueprint`).
 pub const HAMMER_BLUEPRINT: &str = "silentgear:hammer_blueprint";
+/// The excavator's reusable template (`silentgear:excavator_blueprint`).
+pub const EXCAVATOR_BLUEPRINT: &str = "silentgear:excavator_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -126,6 +134,10 @@ pub const BINDING: &str = "silentgear:binding";
 /// `hammer_head`, gear type `silentgear:hammer`, part type
 /// `silentgear:main`).
 pub const HAMMER_HEAD: &str = "silentgear:hammer_head";
+/// An excavator head: the `main` part an excavator needs (the jar's part
+/// item is `excavator_head`, gear type `silentgear:excavator`, part type
+/// `silentgear:main`).
+pub const EXCAVATOR_HEAD: &str = "silentgear:excavator_head";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -576,7 +588,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra and hammer (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer and excavator (got {})",
                     stat.join(", ")
                 )
             }
@@ -839,6 +851,17 @@ const HAMMER_HEAD_HARVEST_MULTIPLY_BASE: f32 = -0.5;
 /// (MULTIPLY_BASE -0.5 — the folded enchantment value halves).
 const HAMMER_HEAD_ENCHANTMENT_MULTIPLY_BASE: f32 = -0.5;
 
+/// The excavator head part's own `durability` modifier
+/// (`silentgear_parts/excavator_head.json`: MULTIPLY_BASE 1.0 — the same
+/// value as the hammer head's).
+const EXCAVATOR_HEAD_DURABILITY_MULTIPLY_BASE: f32 = 1.0;
+/// The excavator head part's own `harvest_speed` modifier
+/// (MULTIPLY_BASE -0.5).
+const EXCAVATOR_HEAD_HARVEST_MULTIPLY_BASE: f32 = -0.5;
+/// The excavator head part's own `enchantment_value` modifier
+/// (MULTIPLY_BASE -0.5).
+const EXCAVATOR_HEAD_ENCHANTMENT_MULTIPLY_BASE: f32 = -0.5;
+
 /// Assembles the hammer's stat block from its head (`main`) and rod
 /// parts. The hammer is a digger (`GearHammerItem extends
 /// GearPickaxeItem`, hence `GearDiggerTool`), so it folds on the harvest
@@ -850,6 +873,47 @@ const HAMMER_HEAD_ENCHANTMENT_MULTIPLY_BASE: f32 = -0.5;
 /// 500/3/7/iron and diamond to 3122/4/5/diamond, not the pickaxe's
 /// 250/6/14 and 1561/8/10.
 pub fn assemble_hammer(head: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
+    assemble_area_digger(
+        head,
+        rod,
+        HAMMER_HEAD_DURABILITY_MULTIPLY_BASE,
+        HAMMER_HEAD_HARVEST_MULTIPLY_BASE,
+        HAMMER_HEAD_ENCHANTMENT_MULTIPLY_BASE,
+    )
+}
+
+/// Assembles the excavator's stat block from its head (`main`) and rod
+/// parts. The excavator is a digger too (`GearExcavatorItem extends
+/// GearShovelItem`, hence `GearDiggerTool`), folding on the harvest
+/// property set like the shovel — but the `excavator_head` part's own
+/// properties join the fold, and for the three folded stats they are
+/// identical in value and operation to the hammer head's: durability
+/// MULTIPLY_BASE 1.0, harvest_speed and enchantment_value
+/// MULTIPLY_BASE -0.5 (jar `silentgear_parts/excavator_head.json`; the
+/// head's attack ADDs differ from the hammer's and are not driven, as
+/// for every gear). Iron folds to 500/3/7/iron and diamond to
+/// 3122/4/5/diamond, not the shovel's 250/6/14 and 1561/8/10.
+pub fn assemble_excavator(head: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
+    assemble_area_digger(
+        head,
+        rod,
+        EXCAVATOR_HEAD_DURABILITY_MULTIPLY_BASE,
+        EXCAVATOR_HEAD_HARVEST_MULTIPLY_BASE,
+        EXCAVATOR_HEAD_ENCHANTMENT_MULTIPLY_BASE,
+    )
+}
+
+/// The shared `IAoeTool` digger fold (hammer and excavator): the head
+/// and rod materials' harvest modifiers with the head part's own
+/// durability / harvest-speed / enchantment-value MULTIPLY_BASE
+/// modifiers appended, in `NumberProperty.compute` order.
+fn assemble_area_digger(
+    head: &Material,
+    rod: &Material,
+    durability_multiply_base: f32,
+    harvest_multiply_base: f32,
+    enchantment_multiply_base: f32,
+) -> Result<GearStats, AssembleError> {
     if head.main == PartStats::DEFAULT {
         return Err(AssembleError::NotGearMaterial(head.id.to_owned()));
     }
@@ -860,7 +924,7 @@ pub fn assemble_hammer(head: &Material, rod: &Material) -> Result<GearStats, Ass
     };
     let mut durability_modifiers = modifiers(Property::Durability);
     durability_modifiers.push(Modifier::new(
-        HAMMER_HEAD_DURABILITY_MULTIPLY_BASE,
+        durability_multiply_base,
         Operation::MultiplyBase,
     ));
     let durability = round_stat(fold(0.0, &durability_modifiers)).round();
@@ -869,12 +933,12 @@ pub fn assemble_hammer(head: &Material, rod: &Material) -> Result<GearStats, Ass
     }
     let mut harvest_modifiers = modifiers(Property::HarvestSpeed);
     harvest_modifiers.push(Modifier::new(
-        HAMMER_HEAD_HARVEST_MULTIPLY_BASE,
+        harvest_multiply_base,
         Operation::MultiplyBase,
     ));
     let mut enchantment_modifiers = modifiers(Property::EnchantmentValue);
     enchantment_modifiers.push(Modifier::new(
-        HAMMER_HEAD_ENCHANTMENT_MULTIPLY_BASE,
+        enchantment_multiply_base,
         Operation::MultiplyBase,
     ));
     Ok(GearStats {
@@ -1210,6 +1274,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble boots <plates> <lining>     build the boots",
         "/silentgear assemble elytra <wings> <binding>     build the elytra",
         "/silentgear assemble hammer <head> <rod>      build the hammer",
+        "/silentgear assemble excavator <head> <rod>   build the excavator",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -1267,7 +1332,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra or hammer fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer or excavator fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -1286,6 +1351,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == BOOTS
         || record.gear_type == ELYTRA
         || record.gear_type == HAMMER
+        || record.gear_type == EXCAVATOR
     {
         return Ok(());
     }
@@ -1336,16 +1402,28 @@ pub fn rescaled_speed(record: &GearRecord, original_speed: f32) -> f32 {
     }
 }
 
-/// Whether a neighbouring block is one the hammer breaks with the dig
+/// Whether a gear type digs in area (`IAoeTool`): the hammer
+/// (`GearHammerItem`) and the excavator (`GearExcavatorItem`) are the
+/// two area diggers; every other gear breaks single blocks. The area
+/// rules themselves are tool-agnostic upstream — only the gear's
+/// mineable tag (pickaxe for the hammer, shovel for the excavator)
+/// differs.
+pub fn is_area_tool(gear_type: &str) -> bool {
+    gear_type == HAMMER || gear_type == EXCAVATOR
+}
+
+/// Whether a neighbouring block is one an area tool breaks with the dig
 /// (`IAoeTool.isEffectiveOnBlock`): correct tool for drops, in the
-/// pickaxe's mineable set, and the hammer's folded destroy speed on it
-/// above 1 — a folded speed of exactly 1 (a wood hammer) breaks no area.
+/// gear's mineable set (`#minecraft:mineable/pickaxe` for the hammer,
+/// `#minecraft:mineable/shovel` for the excavator), and the gear's
+/// folded destroy speed on it above 1 — a folded speed of exactly 1
+/// (a wood hammer or excavator) breaks no area.
 pub fn aoe_effective(
     correct_for_drops: bool,
-    in_mineable_pickaxe: bool,
+    in_mineable_tag: bool,
     folded_harvest_speed: f32,
 ) -> bool {
-    correct_for_drops && in_mineable_pickaxe && folded_harvest_speed > 1.0
+    correct_for_drops && in_mineable_tag && folded_harvest_speed > 1.0
 }
 
 /// Whether a neighbouring block is *similar* enough to break with the
@@ -1358,8 +1436,8 @@ pub fn aoe_similar(target_level: u8, extra_level: u8, same_block: bool) -> bool 
     same_block || target_level >= extra_level || extra_level == 0
 }
 
-/// The area factor `IAoeTool`'s break-speed handler applies on top of a
-/// hammer's digger speed: 1.0 when the hammer is not effective on the
+/// The area factor `IAoeTool`'s break-speed handler applies on top of an
+/// area tool's digger speed: 1.0 when the tool is not effective on the
 /// block; 1.5 when effective with no extra blocks (an isolated block, or
 /// a crouching dig whose area list is empty); otherwise the targeted
 /// block's hardness over the hardest block in the plane (target
@@ -1382,7 +1460,7 @@ pub fn aoe_speed_factor(effective: bool, target_hardness: f32, extra_hardnesses:
     }
 }
 
-/// The destroy speed the break-speed hook writes back for a hammer: the
+/// The destroy speed the break-speed hook writes back for an area tool: the
 /// digger rescale ([`rescaled_speed`]) times the area factor
 /// ([`aoe_speed_factor`]), exactly upstream's two handlers composed
 /// (`GearDiggerTool`'s tool speed, then `IAoeTool`'s BreakSpeed adjust).
@@ -1422,8 +1500,8 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// per-stack speed rescale, and writing the gear speed here too would
 /// double-apply it. The digger items are declared from vanilla's iron
 /// templates (speed 6.0), so the rescale base is the same for the pickaxe,
-/// axe, shovel and hoe; the only gear-specific choice there is the mineable
-/// tag.
+/// axe, shovel, hoe, hammer and excavator; the only gear-specific choice
+/// there is the mineable tag.
 ///
 /// A **sword** takes a different branch: upstream `GearSwordItem` is not a
 /// `GearDiggerTool` — its tool rules are fixed template rules (cobweb 15
@@ -1530,7 +1608,7 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
     }
     let mineable_tag = match record.gear_type.as_str() {
         AXE => "#minecraft:mineable/axe",
-        SHOVEL => "#minecraft:mineable/shovel",
+        SHOVEL | EXCAVATOR => "#minecraft:mineable/shovel",
         HOE => "#minecraft:mineable/hoe",
         _ => "#minecraft:mineable/pickaxe",
     };
@@ -2779,5 +2857,121 @@ mod tests {
         assert!(!aoe_similar(0, 1, false));
         assert!(aoe_similar(3, 0, false));
         assert!(!aoe_similar(1, 3, false));
+    }
+
+    fn excavator_record(head: &str, rod: &str) -> GearRecord {
+        let stats = assemble_excavator(
+            &material(head).expect("excavator head material"),
+            &material(rod).expect("excavator rod material"),
+        )
+        .expect("the excavator assembles");
+        GearRecord {
+            gear_type: EXCAVATOR.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{head}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn an_excavator_folds_with_the_excavator_heads_own_modifiers() {
+        // Jar `silentgear_parts/excavator_head.json` own properties are
+        // the hammer head's three in value and operation: durability
+        // MULTIPLY_BASE 1.0 (x2), harvest_speed and enchantment_value
+        // MULTIPLY_BASE -0.5 (x0.5). So the excavator fold is NOT the
+        // shovel's 250/6/14: iron 500/3/7, diamond 3122/4/5.
+        let iron = excavator_record("iron", "wood");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.stats.durability, 500);
+        assert!((iron.stats.harvest_speed - 3.0).abs() < 1e-4, "{iron:?}");
+        assert_eq!(iron.stats.enchantment_value, 7);
+        assert_eq!(iron.stats.harvest_tier, HarvestTier::Iron);
+
+        let diamond = excavator_record("diamond", "wood");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 3122);
+        assert!((diamond.stats.harvest_speed - 4.0).abs() < 1e-4);
+        assert_eq!(diamond.stats.enchantment_value, 5);
+        assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+    }
+
+    #[test]
+    fn an_excavator_tool_patch_is_the_shovel_digger_shape() {
+        // `GearExcavatorItem extends GearShovelItem` (a `GearDiggerTool`
+        // whose block set is `#mineable/shovel`): the tier
+        // incorrect-blocks rule first, then `#mineable/shovel` at the
+        // item's patch speed, wear 1, folded max damage — the shovel
+        // branch, unlike the hammer's pickaxe tag.
+        let patch = tool_patch(&excavator_record("diamond", "wood"));
+        let find = |key: &str| {
+            patch
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(find("minecraft:max_damage"), Some(&Value::Int(3122)));
+
+        let Some(Value::Compound(tool)) = find("minecraft:tool") else {
+            panic!("the patch carries a minecraft:tool compound");
+        };
+        let field = |key: &str| tool.iter().find(|(name, _)| name == key).map(|(_, v)| v);
+        assert_eq!(field("damage_per_block"), Some(&Value::Int(1)));
+
+        let Some(Value::List(rules)) = field("rules") else {
+            panic!("the tool compound carries rules");
+        };
+        assert_eq!(rules.len(), 2);
+        assert_eq!(
+            rule_field(&rules[0], "blocks"),
+            Some(&Value::Str(
+                "#minecraft:incorrect_for_diamond_tool".to_owned()
+            ))
+        );
+        assert_eq!(
+            rule_field(&rules[0], "correct_for_drops"),
+            Some(&Value::Int(0))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "blocks"),
+            Some(&Value::Str("#minecraft:mineable/shovel".to_owned()))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "correct_for_drops"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(rule_field(&rules[1], "speed"), Some(&Value::Double(6.0)));
+    }
+
+    #[test]
+    fn an_excavator_is_rescaled_like_a_digger_then_area_adjusted() {
+        // Base digger rescale over the iron_shovel template's 6.0
+        // (iron 3/6, diamond 4/6), then IAoeTool's factors on the
+        // shovel axis: isolated dirt (hardness 0.5) x1.5, a uniform
+        // dirt wall x1, dirt in a muddy-roots ring (0.7) at 0.5/0.7.
+        let iron = excavator_record("iron", "wood");
+        assert!((speed_factor(&iron) - 0.5).abs() < 1e-6);
+        assert!((aoe_break_speed(&iron, 6.0, true, 0.5, &[]) - 4.5).abs() < 1e-4);
+        assert!((aoe_break_speed(&iron, 6.0, true, 0.5, &[0.5, 0.5]) - 3.0).abs() < 1e-4);
+        let diamond = excavator_record("diamond", "wood");
+        let mixed = aoe_break_speed(&diamond, 6.0, true, 0.5, &[0.7; 8]);
+        assert!(
+            (mixed - 4.0 * 0.5 / 0.7).abs() < 1e-4,
+            "mixed speed {mixed}"
+        );
+        // Not effective (wrong tool for the block): the digger base alone.
+        assert!((aoe_break_speed(&iron, 6.0, false, 0.5, &[]) - 3.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_area_tools_are_the_hammer_and_the_excavator() {
+        // Both `IAoeTool` diggers share the capture/plane machinery;
+        // the plain shovel (and every other gear) breaks single blocks.
+        assert!(is_area_tool(HAMMER));
+        assert!(is_area_tool(EXCAVATOR));
+        assert!(!is_area_tool(SHOVEL));
+        assert!(!is_area_tool(PICKAXE));
+        assert!(!is_area_tool(SWORD));
     }
 }

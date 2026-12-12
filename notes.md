@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.13**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.14**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -71,8 +71,13 @@ boots). **0.2.13 (the hammer, below)**: gap 2's seventh tool family —
 `silentgear:hammer` assembles from a `hammer_head` + rod on the digger
 drivers with the head's own fold modifiers (iron 500/3/7, diamond
 3122/4/5 — not the pickaxe fold) and mines its 3x3 area in game
-(isolated-block speed boost, hardest-block ratio, per-extra wear);
-the other
+(isolated-block speed boost, hardest-block ratio, per-extra wear).
+**0.2.14 (the excavator, below)**: gap 2's eighth tool family —
+`silentgear:excavator` assembles from an `excavator_head` + rod on the
+shovel digger drivers with the head's own fold modifiers (iron
+500/3/7, diamond 3122/4/5) and mines its 3x3 area in game on the
+shovel axis (isolated dirt boost, dirt wall, muddy-roots hardness
+ratio); the other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -2400,29 +2405,190 @@ Proven in game: an isolated stone in exactly 10 ticks (iron) / 8
 blocks broken, 9 drops and 9 wear, and a stone-in-cobble wall in
 exactly 20 ticks (hardness ratio). Unit 65-69, red-first TDD.
 
+## Thirteenth gear: the excavator (0.2.14, 2026-12-12)
+
+Gap 2's eighth tool family, on the shovel digger drivers plus the
+hammer's area-break rules generalized to the shovel axis. Evidence:
+`../_shared/evidence/silentgear/excavator/` (`derivation.md`, stated
+before playing with per-leg verdicts, read from the jar itself;
+`test-red.log`, `test-green.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`).
+
+**Fold verdict: the brief's provisional 500/3/7 is verified from the
+jar** (the hammer brief's fold was wrong; this one holds). The jar's
+`excavator_head.json` own properties, identical in value and operation
+to the hammer head's three, are durability MULTIPLY_BASE 1.0,
+harvest_speed MULTIPLY_BASE -0.5 and enchantment_value MULTIPLY_BASE
+-0.5 (attack ADD 2.0/1.0 differs from the hammer's 4.0/0.8 and, like
+every gear's attack, is not driven). Folds: **iron 500/3/7/iron,
+diamond 3122/4/5/diamond** (`assemble_excavator` over the shared
+`assemble_area_digger` fold; the material table is not touched).
+
+Derivation (jar + upstream source + pin data, in `derivation.md`):
+gear type `silentgear:excavator` (under `shovel` in `harvest_tool`,
+`GearTypes.java:126-129`), main part item
+**`silentgear:excavator_head`** (compound recipe
+`recipe/gear/excavator_head.json` = blueprint + **5** main materials,
+counted in the jar; this port collapses the compound fold to the one
+head-material word, as every prior head's). Gear recipe
+`recipe/gear/excavator.json` = excavator_head + rod part_type.
+Blueprint `silentgear:excavator_blueprint` (recipe pattern
+`# #`/`###`/` / `).
+
+**Sword-tier-window precedent check (explicit):** does not carry to
+the excavator, as with the hammer. `GearExcavatorItem extends
+GearShovelItem` (a `GearDiggerTool`) and neither overrides
+`createToolProperties`, so the excavator mines on the folded harvest
+speed/tier exactly like the shovel: incorrect-tag rule first, then
+`getToolBlockSet` = `#minecraft:mineable/shovel` at the folded speed,
+wear 1. Template: `minecraft:iron_shovel`; the patch is the shovel
+digger shape (patch speed 6.0f, hook rescale fold/6 = 0.5 iron / 2/3
+diamond). No incorrect-tag gate exists on this axis beyond the
+shovel's own (empty intersection, already proven by the shovel
+slice's muddy-roots legs in this same run).
+
+**Area-break verdict: expressible, implemented on the hammer route.**
+`GearExcavatorItem implements IAoeTool` and overrides only
+`rayTraceBlocks`. Upstream's plane is built from the hit *face's axis*
+(`IAoeTool.getExtraBlocks`), tool-agnostic — so the shovel-axis
+capture route is identical to the hammer's: `break_block` captures
+the plane pre-removal, `player_destroyed_block` breaks the similar,
+effective extras under the area guard, and `player_break_speed`
+applies the digger rescale times the area factor. The one
+generalization is the effectiveness tag (`mineable/shovel` here,
+`mineable/pickaxe` for the hammer, selected by gear type in
+`aoe_analysis`; both hooks gate on `runtime::is_area_tool`). Recorded
+deviations carried from the hammer slice: pick-face capture must hit
+the dug block; ore STRICT similarity is not modelled (MODERATE level
+rule implemented); widen trait stays gap 3. Attack folds not driven;
+enchantable stays the item's 14 (gap 7). The armour-scope blocked
+rows (`SgAttributes.MAGIC_ARMOR`, equip double-apply) do not apply to
+this tool piece and stand unchanged for the armour set.
+
+In-game run at `11cd443` on the launcher-built 0.2.14 game
+(`e2e-default.log`, PASS + `EXIT:0`, first run, headless, no
+screenshot taken or claimed), parsed values:
+
+- BX: `a silentgear:pickaxe_head is not a silentgear:excavator_head.`,
+  `a silentgear:shovel_head is not a silentgear:excavator_head.` and
+  the mirror `a silentgear:excavator_head is not a
+  silentgear:shovel_head.` — verbatim, excavator and shovel counts 0
+  (E/I/O/V/AC/AJ/AQ/AV/BA/BF/BK/BP are the other halves, green in the
+  same run).
+- BY: `carry a silentgear:rod first.` (blueprint + head carried, no
+  rod), excavator count 0.
+- BY0 differential: held vanilla `minecraft:iron_shovel` —
+  `count:1, max_damage:250`, no `silentgear:gear`.
+- BZ: `Assembled silentgear:excavator from iron and wood:
+  durability=500/500 harvest_speed=3 enchantment_value=7 tier=iron`;
+  held `max_damage:500`, patch carries
+  `#minecraft:incorrect_for_iron_tool` + `#minecraft:mineable/shovel`
+  (patch speed 6.0f), gear component with `durability:500`,
+  `harvest_speed:3.0d`, parts main iron + rod wood; inputs consumed.
+- CA: iron excavator vs isolated dirt **`ticks:4`**, drop
+  `{"minecraft:dirt":1}`, damage 0->1 (fold 3 x1.5 boost = 4.5,
+  hardness 0.5; without the boost it would read 5).
+- CB: iron excavator vs 3x3 dirt wall: centre **`ticks:5`**, all 9
+  cells air after, damage 1->10, 9 dirt on the ground
+  (entities-summed).
+- CC: `Assembled silentgear:excavator from diamond and wood:
+  durability=3122/3122 harvest_speed=4 enchantment_value=5
+  tier=diamond`; held `max_damage:3122`, diamond incorrect rule +
+  mineable/shovel.
+- CD: diamond excavator vs isolated dirt **`ticks:3`** (4 x1.5 = 6),
+  drop 1, damage 0->1.
+- CE: diamond excavator vs 3x3 dirt wall: centre **`ticks:4`**, all
+  9 cells air, damage 1->10, 9 dirt on the ground.
+- CF: diamond excavator vs dirt centre in a muddy-mangrove-roots
+  ring: centre **`ticks:6`** (4 x 0.5/0.7 hardness ratio ≈ 2.857),
+  all 9 cells air, damage 10->19, 8 muddy mangrove roots on the
+  ground.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate,
+  leggings, boots, elytra and hammer legs green in the same run:
+  stone 8/6, obsidian 188/timeout-240, oak log 10/8, creaking heart
+  38/timeout-44, dirt 3/2, muddy roots 3/timeout-3, hay 3/2, sculk
+  catalyst 12/timeout-13, pumpkin 20/20, cobweb 8/8, stick control,
+  all refusal halves incl. hammer BP, armour equips incl. pin counts,
+  hammer area legs (stone 10/15/20/8/12).
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through BY0, then
+BZ expects the shovel fold's harvest_speed 6 ->
+`FAIL: the iron excavator stat block read back wrong (expected
+durability=500/500 harvest_speed=6 enchantment_value=7 tier=iron: the
+excavator head halves harvest speed, it does not fold to the shovel's
+6)` + `EXIT:1`. (The selftest point moved from the hammer fold BQ to
+the excavator fold BZ; BQ now always expects 3.)
+
+Harness finding (not a product defect; log preserved as
+`e2e-selftest-run1-hammerground.txt`): SELFTEST run 1 failed at the
+pre-existing hammer BW — the diamond wall left 8 cobblestone drops
+countable on the ground because the player picked 1 up first (the
+break reply's `picked_up`); the rerun passed every leg through BY0
+and failed at BZ as designed. The assertion was never weakened.
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the in-port compile leases — the red
+test lease and combined leases for fmt-apply/test/clippy/
+fmt-check/package x2/check/fits; the launcher legs lease themselves
+with `BUILD_LOCAL` unset): unit **74 passed** (was 69; red first:
+`test-red.log` TEST_EXIT:101, 12 missing-feature errors
+`EXCAVATOR`/`assemble_excavator`/`is_area_tool`), clippy `-D warnings`
+EXIT:0, `cargo fmt --check` EXIT:0, package x2 byte-identical (`cmp`
+clean), `check` EXIT:0 (`silentgear 0.2.14`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher
+legs above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.14)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 120,951 | `96b17def82dc077593ee64b28b29543aa9be9348443eba97055f82a0a6b2f47c` |
+
+203 entries (was 190; +13 excavator files), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game run above; not published by this slice (the orchestrator
+appends it to the retained MR).
+
+### Changelog (0.2.14)
+
+Eighth tool family: `silentgear:excavator` assembles from
+`excavator_blueprint` + `excavator_head` + rod on the shovel digger
+drivers with the head part's own fold modifiers — durability
+MULTIPLY_BASE 1.0, harvest speed and enchantment MULTIPLY_BASE -0.5
+(iron 500/3/7, diamond 3122/4/5, verified from the jar — not the
+shovel fold) — over the `minecraft:iron_shovel` template, plus the
+`IAoeTool` area mining shared with the hammer (break-speed boost /
+hardest-block ratio, 3x3 plane broken as the player's own breaks,
+effectiveness on the shovel tag). Proven in game: isolated dirt in
+exactly 4 ticks (iron) / 3 (diamond), a 3x3 dirt wall in exactly 5 /
+4 ticks with all 9 blocks broken, 9 drops and 9 wear, and a
+dirt-in-muddy-roots wall in exactly 6 ticks (hardness ratio 0.5/0.7).
+Unit 69-74, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **eighth tool family (the excavator)**: `silentgear:excavator`
-under `shovel` (`GearTypes.EXCAVATOR`, parent `GearTypes.SHOVEL`,
-`GearTypes.java:126-129`), main part `silentgear:excavator_head` +
-rod (jar recipe `recipe/gear/excavator.json` verified: excavator_head
-+ a rod part_type ingredient → `silentgear:excavator`), blueprint
-`silentgear:excavator_blueprint` (pattern `# #`/`###`/` / `, verified
-in the jar). Re-derive first, then assert: `GearExcavatorItem extends
-GearShovelItem implements IAoeTool` (same area machinery as the
-hammer, on the shovel axis), the head's own fold modifiers (the jar's
-`excavator_head.json` carries the same durability MULTIPLY_BASE 1.0 /
-harvest_speed -0.5 / enchantment_value -0.5 shape — verify before
-coding), and the template choice (`minecraft:iron_shovel`). Then
-assert in game: cross-gear refusals both ways (`excavator_head`
-refused for the shovel and vice versa), iron excavator assembles
-(500/3/7 fold if the head modifiers hold) with held shovel patch
-shape, and the break legs the derivation fixes on the shovel axis
-(dirits/muddy-roots ticks at both tiers, or the 3x3 area assertion on
-the shovel plane). Tier `deep`, as recorded; the armour set
-(helmet/chestplate/leggings/boots/elytra) is complete; the hammer's
-area machinery (break_block capture + destroyed_block plane) is the
-precedent to reuse.
+Gap 2 — **ninth tool family (the sickle)**: `silentgear:sickle`
+under `harvest_tool` (`GearTypes.SICKLE`, parent
+`GearTypes.HARVEST_TOOL`, `GearTypes.java:132-135`), main part item
+**`silentgear:sickle_blade`** (jar `silentgear_parts/sickle_blade.json`;
+`sickle_head` is only the compound-part recipe's name,
+`recipe/gear/sickle_head.json`) + rod, blueprint
+`silentgear:sickle_blueprint` (jar recipe verified). Re-derive first
+from the jar: the blade's own fold modifiers (verify before coding —
+the excavator's provisional fold held, the hammer's did not), the
+`GearSickleItem` class and its digger drivers (which mineable tag
+`getToolBlockSet` names, and whether it `implements IAoeTool` like
+the hammer/excavator or mines single blocks like the plain shovel),
+and the template choice (26.3 has no sickle template — state the
+closest vanilla template and the deviation explicitly). Then assert
+in game: cross-gear refusals both ways (`sickle_blade` refused for
+the pickaxe and vice versa, counts unchanged), iron sickle assembles
+with held patch rows and gear component exact per the derivation,
+and the break legs the derivation fixes (isolated block ticks +
+drop + damage at both tiers; a 3x3 area leg only if it is an AoE
+tool). Tier `deep`, as recorded; the armour set
+(helmet/chestplate/leggings/boots/elytra) is complete and the
+hammer/excavator area machinery is proven.
 
 ## Skills
 
@@ -2476,10 +2642,14 @@ module would otherwise report dead code.
    elytra branch upstream at all); hammer tested (0.2.13, above —
    digger drivers with the head's own halving fold modifiers, plus
    `IAoeTool` 3x3 area mining proven in game; ore STRICT similarity
-   and the widen/spoon traits are recorded deviations/gap 3 there).
+   and the widen/spoon traits are recorded deviations/gap 3 there);
+   excavator tested (0.2.14, above — shovel digger drivers with the
+   head's own halving fold modifiers verified from the jar, plus the
+   shared `IAoeTool` 3x3 area mining on the shovel axis proven in
+   game; the hammer slice's area deviations/gap 3 ride along there).
    The armour set is complete.
    Remaining:
-   excavator, sickle, shears, bow/crossbow, shield, fishing rod,
+   sickle, shears, bow/crossbow, shield, fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger

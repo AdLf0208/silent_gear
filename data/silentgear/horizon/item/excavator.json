@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:iron_shovel",
+  "components": {
+    "minecraft:item_model": "silentgear:excavator",
+    "minecraft:item_name": { "translate": "item.silentgear.excavator" },
+    "minecraft:repairable": { "items": "#minecraft:iron_tool_materials" }
+  }
+}
