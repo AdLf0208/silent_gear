@@ -13,7 +13,9 @@
 // the dagger slice `silentgear:dagger` from `silentgear:dagger_blade` +
 // rod. The first four are diggers on the same drivers; the sword and the
 // dagger are not (their mining speeds are the item template's fixed
-// rules — see [`tool_patch`]). The
+// rules — see [`tool_patch`]). The helmet slice adds `silentgear:helmet`
+// from `silentgear:helmet_plates` + `silentgear:lining` on the armour
+// fold (see [`assemble_helmet`]). The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
@@ -34,6 +36,8 @@ pub const HOE: &str = "silentgear:hoe";
 pub const SWORD: &str = "silentgear:sword";
 /// The sixth assembled gear (jar gear type `silentgear:dagger`).
 pub const DAGGER: &str = "silentgear:dagger";
+/// The first armour piece (jar gear type `silentgear:helmet`, under `armor`).
+pub const HELMET: &str = "silentgear:helmet";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -46,6 +50,8 @@ pub const HOE_BLUEPRINT: &str = "silentgear:hoe_blueprint";
 pub const SWORD_BLUEPRINT: &str = "silentgear:sword_blueprint";
 /// The dagger's reusable template (`silentgear:dagger_blueprint`).
 pub const DAGGER_BLUEPRINT: &str = "silentgear:dagger_blueprint";
+/// The helmet's reusable template (`silentgear:helmet_blueprint`).
+pub const HELMET_BLUEPRINT: &str = "silentgear:helmet_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -62,6 +68,11 @@ pub const SWORD_BLADE: &str = "silentgear:sword_blade";
 /// A dagger blade: the `main` part a dagger needs (the jar's part item is
 /// `dagger_blade`; `dagger_head` is only the compound-part recipe's name).
 pub const DAGGER_BLADE: &str = "silentgear:dagger_blade";
+/// The helmet's `main` part (`silentgear:helmet_plates`; the jar has no
+/// `helmet_head` item).
+pub const HELMET_PLATES: &str = "silentgear:helmet_plates";
+/// The armour lining part (`silentgear:lining`, part type `silentgear:lining`).
+pub const LINING: &str = "silentgear:lining";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -70,10 +81,14 @@ pub enum PartType {
     Main,
     /// The handle (`silentgear:rod`).
     Rod,
+    /// The armour lining (`silentgear:lining`).
+    Lining,
 }
 
 impl PartType {
-    /// Every part type this slice models.
+    /// The part types a tool assembly requires, exactly one of each. The
+    /// helmet takes `Main` + `Lining` instead (see [`assemble_helmet`]), so
+    /// `Lining` is deliberately not in this list.
     pub const ALL: [PartType; 2] = [PartType::Main, PartType::Rod];
 
     /// The part type's data id.
@@ -81,12 +96,15 @@ impl PartType {
         match self {
             PartType::Main => "silentgear:main",
             PartType::Rod => "silentgear:rod",
+            PartType::Lining => "silentgear:lining",
         }
     }
 
     /// Parses a part type's data id.
     pub fn from_id(id: &str) -> Option<PartType> {
-        PartType::ALL.into_iter().find(|part| part.id() == id)
+        [PartType::Main, PartType::Rod, PartType::Lining]
+            .into_iter()
+            .find(|part| part.id() == id)
     }
 }
 
@@ -137,6 +155,13 @@ pub struct PartStats {
     pub enchantment_value: Option<Modifier>,
     /// The harvest tier this part's material asks for.
     pub harvest_tier: Option<HarvestTier>,
+    /// `GearProperties.ARMOR_DURABILITY` for this part (the armour fold's
+    /// durability stat; a helmet's max damage is 11 × its folded value).
+    pub armor_durability: Option<Modifier>,
+    /// `armor/helmet` for this part (the helmet-specific armour value).
+    pub armor_helmet: Option<Modifier>,
+    /// `GearProperties.ARMOR_TOUGHNESS` for this part.
+    pub armor_toughness: Option<Modifier>,
 }
 
 impl PartStats {
@@ -146,6 +171,9 @@ impl PartStats {
             Property::Durability => self.durability,
             Property::HarvestSpeed => self.harvest_speed,
             Property::EnchantmentValue => self.enchantment_value,
+            Property::ArmorDurability => self.armor_durability,
+            Property::ArmorHelmet => self.armor_helmet,
+            Property::ArmorToughness => self.armor_toughness,
         };
         one.into_iter().collect()
     }
@@ -160,6 +188,12 @@ pub enum Property {
     HarvestSpeed,
     /// Enchanting table power.
     EnchantmentValue,
+    /// The armour durability factor (a helmet's max damage is 11 × this).
+    ArmorDurability,
+    /// The helmet-specific armour value (`armor/helmet`).
+    ArmorHelmet,
+    /// Armour toughness.
+    ArmorToughness,
 }
 
 /// Silent Gear's harvest tiers, in the order the game adds them.
@@ -220,11 +254,14 @@ pub struct Material {
     pub main: PartStats,
     /// What the material gives a `rod` part.
     pub rod: PartStats,
+    /// What the material gives a `lining` part (traits only for every
+    /// material in this table, as in the jar).
+    pub lining: PartStats,
 }
 
 /// The material table, taken from the jar's
 /// `data/silentgear/silentgear_materials/<id>.json` (see `FINDINGS.md`).
-const MATERIALS: [Material; 7] = [
+const MATERIALS: [Material; 8] = [
     Material {
         id: "iron",
         main: PartStats {
@@ -232,8 +269,12 @@ const MATERIALS: [Material; 7] = [
             harvest_speed: Some(Modifier::average(6.0)),
             enchantment_value: Some(Modifier::average(14.0)),
             harvest_tier: Some(HarvestTier::Iron),
+            armor_durability: Some(Modifier::average(15.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            ..PartStats::DEFAULT
         },
         rod: PartStats::DEFAULT,
+        lining: PartStats::DEFAULT,
     },
     Material {
         id: "wood",
@@ -242,8 +283,12 @@ const MATERIALS: [Material; 7] = [
             harvest_speed: Some(Modifier::average(2.0)),
             enchantment_value: Some(Modifier::average(15.0)),
             harvest_tier: Some(HarvestTier::Wood),
+            armor_durability: Some(Modifier::average(8.0)),
+            armor_helmet: Some(Modifier::average(1.0)),
+            ..PartStats::DEFAULT
         },
         rod: PartStats::DEFAULT,
+        lining: PartStats::DEFAULT,
     },
     Material {
         id: "stone",
@@ -252,11 +297,15 @@ const MATERIALS: [Material; 7] = [
             harvest_speed: Some(Modifier::average(4.0)),
             enchantment_value: Some(Modifier::average(5.0)),
             harvest_tier: Some(HarvestTier::Stone),
+            armor_durability: Some(Modifier::average(5.0)),
+            armor_helmet: Some(Modifier::average(1.0)),
+            ..PartStats::DEFAULT
         },
         rod: PartStats {
             harvest_speed: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
             ..PartStats::DEFAULT
         },
+        lining: PartStats::DEFAULT,
     },
     Material {
         id: "diamond",
@@ -265,11 +314,15 @@ const MATERIALS: [Material; 7] = [
             harvest_speed: Some(Modifier::average(8.0)),
             enchantment_value: Some(Modifier::average(10.0)),
             harvest_tier: Some(HarvestTier::Diamond),
+            armor_durability: Some(Modifier::average(33.0)),
+            armor_helmet: Some(Modifier::average(3.0)),
+            armor_toughness: Some(Modifier::average(8.0)),
         },
         rod: PartStats {
             harvest_speed: Some(Modifier::new(0.2, Operation::MultiplyTotal)),
             ..PartStats::DEFAULT
         },
+        lining: PartStats::DEFAULT,
     },
     Material {
         id: "gold",
@@ -278,11 +331,15 @@ const MATERIALS: [Material; 7] = [
             harvest_speed: Some(Modifier::average(12.0)),
             enchantment_value: Some(Modifier::average(22.0)),
             harvest_tier: Some(HarvestTier::Gold),
+            armor_durability: Some(Modifier::average(7.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            ..PartStats::DEFAULT
         },
         rod: PartStats {
             harvest_speed: Some(Modifier::new(3.0, Operation::Add)),
             ..PartStats::DEFAULT
         },
+        lining: PartStats::DEFAULT,
     },
     Material {
         id: "flint",
@@ -291,13 +348,31 @@ const MATERIALS: [Material; 7] = [
             harvest_speed: Some(Modifier::average(5.0)),
             enchantment_value: Some(Modifier::average(3.0)),
             harvest_tier: Some(HarvestTier::Stone),
+            armor_durability: Some(Modifier::average(4.0)),
+            armor_helmet: Some(Modifier::average(0.5)),
+            ..PartStats::DEFAULT
         },
         rod: PartStats::DEFAULT,
+        lining: PartStats::DEFAULT,
+    },
+    Material {
+        id: "leather",
+        main: PartStats {
+            durability: Some(Modifier::average(0.0)),
+            enchantment_value: Some(Modifier::average(15.0)),
+            armor_durability: Some(Modifier::average(5.0)),
+            armor_helmet: Some(Modifier::average(1.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats::DEFAULT,
+        // The jar's leather lining carries traits only (no numeric fold).
+        lining: PartStats::DEFAULT,
     },
     Material {
         id: "netherite",
         main: PartStats::DEFAULT,
         rod: PartStats::DEFAULT,
+        lining: PartStats::DEFAULT,
     },
 ];
 
@@ -308,6 +383,9 @@ impl PartStats {
         harvest_speed: None,
         enchantment_value: None,
         harvest_tier: None,
+        armor_durability: None,
+        armor_helmet: None,
+        armor_toughness: None,
     };
 }
 
@@ -324,6 +402,8 @@ pub const ITEM_STATS: GearStats = GearStats {
     harvest_speed: 6.0,
     enchantment_value: 14,
     harvest_tier: HarvestTier::Iron,
+    armor: 0.0,
+    armor_toughness: 0.0,
 };
 
 /// The combined stats of an assembled gear.
@@ -337,6 +417,10 @@ pub struct GearStats {
     pub enchantment_value: u32,
     /// The harvest tier (what the tool can harvest for drops).
     pub harvest_tier: HarvestTier,
+    /// The worn armour value (a helmet's folded `armor/helmet`; 0 for tools).
+    pub armor: f32,
+    /// The worn armour toughness (0 for tools and most materials).
+    pub armor_toughness: f32,
 }
 
 /// Why an assembly was refused.
@@ -366,7 +450,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword and dagger (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger and helmet (got {})",
                     stat.join(", ")
                 )
             }
@@ -482,6 +566,45 @@ pub fn assemble(parts: &[(PartType, Material)]) -> Result<GearStats, AssembleErr
         enchantment_value: round_stat(fold(0.0, &modifiers(Property::EnchantmentValue))).round()
             as u32,
         harvest_tier: main.harvest_tier.unwrap_or(HarvestTier::Zero),
+        armor: 0.0,
+        armor_toughness: 0.0,
+    })
+}
+
+/// The helmet's armour-durability multiplier (`GearTypes.HELMET`:
+/// `.armorDurabilityMultiplier(11)`; max damage is `round(11 × folded
+/// armor_durability)`, upstream `GearType.getBaseDurability`).
+pub const HELMET_DURABILITY_MULTIPLIER: f32 = 11.0;
+
+/// Assembles the helmet's stat block from its plates (`main`) and lining
+/// parts. The fold differs from a tool's in its durability stat: upstream
+/// `GearArmorItem` durability is the folded `armor_durability` × 11, and
+/// the worn values are the folded `armor/helmet` and the generic
+/// `armor_toughness`. The lining contributes its numeric modifiers to the
+/// same fold (none for the materials in this table — traits only, gap 3).
+pub fn assemble_helmet(plates: &Material, lining: &Material) -> Result<GearStats, AssembleError> {
+    if plates.main == PartStats::DEFAULT {
+        return Err(AssembleError::NotGearMaterial(plates.id.to_owned()));
+    }
+    let modifiers = |property: Property| {
+        let mut all = plates.main.modifiers(property);
+        all.extend(lining.lining.modifiers(property));
+        all
+    };
+    let armor_durability = (HELMET_DURABILITY_MULTIPLIER
+        * round_stat(fold(0.0, &modifiers(Property::ArmorDurability))))
+    .round();
+    if armor_durability <= 0.0 {
+        return Err(AssembleError::NoDurability);
+    }
+    Ok(GearStats {
+        durability: armor_durability as u32,
+        harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
+        enchantment_value: round_stat(fold(0.0, &modifiers(Property::EnchantmentValue))).round()
+            as u32,
+        harvest_tier: plates.main.harvest_tier.unwrap_or(HarvestTier::Zero),
+        armor: round_stat(fold(0.0, &modifiers(Property::ArmorHelmet))),
+        armor_toughness: round_stat(fold(0.0, &modifiers(Property::ArmorToughness))),
     })
 }
 
@@ -596,6 +719,14 @@ impl GearRecord {
                 "harvest_tier".to_owned(),
                 Value::Str(self.stats.harvest_tier.name().to_owned()),
             ),
+            (
+                "armor".to_owned(),
+                Value::Double(f64::from(self.stats.armor)),
+            ),
+            (
+                "armor_toughness".to_owned(),
+                Value::Double(f64::from(self.stats.armor_toughness)),
+            ),
         ]
     }
 
@@ -660,6 +791,12 @@ impl GearRecord {
             .as_str()
             .and_then(HarvestTier::from_name)
             .ok_or(DecodeError::WrongKind("harvest_tier"))?;
+        // Armour values are absent from tool records written before the
+        // helmet slice; they read as 0 there.
+        let armor = field("armor").and_then(Value::as_double).unwrap_or(0.0) as f32;
+        let armor_toughness = field("armor_toughness")
+            .and_then(Value::as_double)
+            .unwrap_or(0.0) as f32;
         Ok(GearRecord {
             gear_type,
             parts,
@@ -668,6 +805,8 @@ impl GearRecord {
                 harvest_speed,
                 enchantment_value,
                 harvest_tier,
+                armor,
+                armor_toughness,
             },
         })
     }
@@ -753,6 +892,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble hoe <head> <rod>       build the hoe",
         "/silentgear assemble sword <head> <rod>     build the sword",
         "/silentgear assemble dagger <head> <rod>    build the dagger",
+        "/silentgear assemble helmet <plates> <lining>  build the helmet",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -766,6 +906,17 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
     } else {
         ""
     };
+    if record.gear_type == HELMET {
+        return format!(
+            "durability={}/{} armor={} armor_toughness={} enchantment_value={} tier={}{broken}",
+            durability.remaining(damage),
+            durability.max(),
+            record.stats.armor,
+            record.stats.armor_toughness,
+            record.stats.enchantment_value,
+            record.stats.harvest_tier.name()
+        );
+    }
     format!(
         "durability={}/{} harvest_speed={} enchantment_value={} tier={}{broken}",
         durability.remaining(damage),
@@ -783,7 +934,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword or dagger fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger or helmet fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -796,6 +947,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == HOE
         || record.gear_type == SWORD
         || record.gear_type == DAGGER
+        || record.gear_type == HELMET
     {
         return Ok(());
     }
@@ -816,7 +968,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// factor is 1.0 and the hook leaves a diamond sword's or dagger's speeds
 /// untouched.
 pub fn speed_factor(record: &GearRecord) -> f32 {
-    if record.gear_type == SWORD || record.gear_type == DAGGER {
+    if record.gear_type == SWORD || record.gear_type == DAGGER || record.gear_type == HELMET {
         return 1.0;
     }
     let factor = record.stats.harvest_speed / ITEM_STATS.harvest_speed;
@@ -882,6 +1034,39 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// see `notes.md`), and it is likewise declared from `iron_sword` (26.3
 /// has no vanilla dagger template).
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
+    if record.gear_type == HELMET {
+        // Upstream `GearArmorItem` has no tool rules: worn stats ride the
+        // `minecraft:attribute_modifiers` rows (slot `head`, ids
+        // `minecraft:armor.helmet` — the rows vanilla's own helmet
+        // templates write), and durability rides `minecraft:max_damage`
+        // per stack like every gear. A `minecraft:tool` patch would
+        // fabricate mining upstream armour does not have.
+        let row = |kind: &str, amount: f32| {
+            Value::Compound(vec![
+                ("type".to_owned(), Value::Str(kind.to_owned())),
+                (
+                    "id".to_owned(),
+                    Value::Str("minecraft:armor.helmet".to_owned()),
+                ),
+                ("amount".to_owned(), Value::Double(f64::from(amount))),
+                ("operation".to_owned(), Value::Str("add_value".to_owned())),
+                ("slot".to_owned(), Value::Str("head".to_owned())),
+            ])
+        };
+        return vec![
+            (
+                "minecraft:max_damage".to_owned(),
+                Value::Int(i64::from(record.stats.durability)),
+            ),
+            (
+                "minecraft:attribute_modifiers".to_owned(),
+                Value::List(vec![
+                    row("minecraft:armor", record.stats.armor),
+                    row("minecraft:armor_toughness", record.stats.armor_toughness),
+                ]),
+            ),
+        ];
+    }
     if record.gear_type == SWORD || record.gear_type == DAGGER {
         return vec![(
             "minecraft:max_damage".to_owned(),
@@ -1590,5 +1775,88 @@ mod tests {
             stats_line_with_damage(&record, 1),
             "durability=249/250 harvest_speed=6 enchantment_value=14 tier=iron"
         );
+    }
+
+    fn helmet_record(plates: &str, lining: &str) -> GearRecord {
+        let stats = assemble_helmet(
+            &material(plates).expect("plates material"),
+            &material(lining).expect("lining material"),
+        )
+        .expect("the helmet assembles");
+        GearRecord {
+            gear_type: "silentgear:helmet".to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{plates}")),
+                (PartType::Lining, format!("silentgear:{lining}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn a_helmet_folds_armour_durability_times_eleven() {
+        // Jar `silentgear_materials`: iron main armor_durability 15,
+        // armor/helmet 2; diamond 33 / 3 / armor_toughness 8. Helmet
+        // max damage is round(11 * armor_durability) (GearTypes.HELMET),
+        // which lands exactly on vanilla's 165 / 363.
+        let iron = helmet_record("iron", "leather");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.stats.durability, 165);
+        assert!((iron.stats.armor - 2.0).abs() < 1e-4, "{iron:?}");
+        assert!((iron.stats.armor_toughness - 0.0).abs() < 1e-4);
+
+        let diamond = helmet_record("diamond", "leather");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 363);
+        assert!((diamond.stats.armor - 3.0).abs() < 1e-4, "{diamond:?}");
+        assert!((diamond.stats.armor_toughness - 8.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_helmet_tool_patch_writes_head_attribute_rows_only() {
+        // No minecraft:tool (upstream armour has no tool rules): the patch
+        // is the folded max damage plus the two worn attribute rows at
+        // slot head, in vanilla's iron/diamond helmet row shape.
+        let patch = tool_patch(&helmet_record("diamond", "leather"));
+        let find = |key: &str| {
+            patch
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(find("minecraft:tool"), None);
+        assert_eq!(find("minecraft:max_damage"), Some(&Value::Int(363)));
+
+        let Some(Value::List(rows)) = find("minecraft:attribute_modifiers") else {
+            panic!("the patch carries attribute modifier rows: {patch:?}");
+        };
+        assert_eq!(rows.len(), 2);
+        let row = |index: usize, key: &str| rule_field(&rows[index], key).cloned();
+        assert_eq!(
+            row(0, "type"),
+            Some(Value::Str("minecraft:armor".to_owned()))
+        );
+        assert_eq!(row(0, "amount"), Some(Value::Double(3.0)));
+        assert_eq!(row(0, "slot"), Some(Value::Str("head".to_owned())));
+        assert_eq!(
+            row(1, "type"),
+            Some(Value::Str("minecraft:armor_toughness".to_owned()))
+        );
+        assert_eq!(row(1, "amount"), Some(Value::Double(8.0)));
+        assert_eq!(row(1, "slot"), Some(Value::Str("head".to_owned())));
+    }
+
+    #[test]
+    fn a_helmet_is_not_rescaled_by_the_break_speed_hook() {
+        let diamond = helmet_record("diamond", "leather");
+        assert!((speed_factor(&diamond) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 6.0) - 6.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_helmet_record_round_trips_with_its_lining_part() {
+        let record = helmet_record("iron", "leather");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
     }
 }

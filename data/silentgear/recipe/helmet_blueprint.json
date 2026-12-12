@@ -1,0 +1,16 @@
+{
+  "category": "misc",
+  "group": "silentgear:blueprints/helmet",
+  "key": {
+    "#": "#silentgear:blueprint_paper"
+  },
+  "pattern": [
+    "###",
+    "# #"
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:helmet_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}

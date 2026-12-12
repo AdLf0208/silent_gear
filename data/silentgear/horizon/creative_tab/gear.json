@@ -20,6 +20,10 @@
     "silentgear:sword_blueprint",
     "silentgear:dagger_blade",
     "silentgear:dagger",
-    "silentgear:dagger_blueprint"
+    "silentgear:dagger_blueprint",
+    "silentgear:helmet_plates",
+    "silentgear:lining",
+    "silentgear:helmet",
+    "silentgear:helmet_blueprint"
   ]
 }

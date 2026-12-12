@@ -1,0 +1,7 @@
+{
+  "template": "minecraft:iron_helmet",
+  "components": {
+    "minecraft:item_model": "silentgear:helmet",
+    "minecraft:item_name": { "translate": "item.silentgear.helmet" }
+  }
+}
