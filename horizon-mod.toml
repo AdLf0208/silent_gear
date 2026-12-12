@@ -10,7 +10,7 @@ id = "silentgear"
 name = "Silent Gear"
 # The port's own version, not the original mod's 4.2.1.1: a resubmission is always a new
 # version (the retired .hnmod bundle was 0.1.0).
-version = "0.2.11"
+version = "0.2.12"
 description = """Assemble Silent Gear's pickaxe, axe, shovel, hoe, sword or dagger from its blueprint, a matching head (a sword blade for the sword, a dagger blade for the dagger) and a rod: the parts' material stats fold into one stat block (durability, harvest speed, enchantment value, harvest tier) that the assembled stack carries as a component, `/silentgear stats` reads back, and the item's tooltip shows. The folded stats drive mining per stack: destroy speed through the break-speed hook, correct-for-drops/wear/max-damage through the stack's vanilla tool components (enchantment value stays the item's iron 14). A sword — and a dagger on the sword branch — mines at its template's fixed rule speeds instead, with only its folded durability per stack. The other tools and armour, traits, grading, salvage, compound parts and the blueprint book are not ported yet."""
 authors = ["SilentChaos512 (upstream)", "Horizon native mod contributors"]
 # A native mod: Rust in src/, compiled by the launcher against the game build [native] pins,

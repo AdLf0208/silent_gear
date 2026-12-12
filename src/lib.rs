@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,7 +11,7 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings and boots (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots and elytra (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
 //! Per-stack tool stats at pin `11cd443` (gap 1, closed for the four stats below): the items are
@@ -35,13 +35,14 @@ use mod_api::{
 pub mod runtime;
 
 use runtime::{
-    AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BLUEPRINT, BOOT_PLATES, BOOTS, BOOTS_BLUEPRINT,
+    AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BINDING, BLUEPRINT, BOOT_PLATES, BOOTS, BOOTS_BLUEPRINT,
     CHESTPLATE, CHESTPLATE_BLUEPRINT, CHESTPLATE_PLATES, COMPONENT, DAGGER, DAGGER_BLADE,
-    DAGGER_BLUEPRINT, GearRecord, HEAD, HELMET, HELMET_BLUEPRINT, HELMET_PLATES, HOE,
-    HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE,
-    PartType, ROD, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SWORD, SWORD_BLADE, SWORD_BLUEPRINT,
-    Value, assemble, assemble_boots, assemble_chestplate, assemble_helmet, assemble_leggings,
-    help_lines, material, rescaled_speed, stats_line_with_damage, supported, tool_patch,
+    DAGGER_BLUEPRINT, ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS, GearRecord, HEAD, HELMET,
+    HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS,
+    LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD,
+    SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, assemble, assemble_boots, assemble_chestplate,
+    assemble_elytra, assemble_helmet, assemble_leggings, help_lines, material, rescaled_speed,
+    stats_line_with_damage, supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -86,6 +87,8 @@ impl Hooks for Mod {
         r.item_part(leggings, GearTooltip);
         let boots = r.item_key(BOOTS);
         r.item_part(boots, GearTooltip);
+        let elytra = r.item_key(ELYTRA);
+        r.item_part(elytra, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -380,7 +383,8 @@ struct GearSpec {
     blueprint: &'static str,
     /// The second consumed part item: the rod for tools, the lining for
     /// the armour pieces (upstream's `helmet_with_lining` /
-    /// `chestplate_with_lining` / `leggings_with_lining` / `boots_with_lining` recipes).
+    /// `chestplate_with_lining` / `leggings_with_lining` / `boots_with_lining` recipes),
+    /// the binding for the elytra (upstream's only elytra gear recipe).
     second_item: &'static str,
     /// The second part's type in the gear record.
     second_kind: PartType,
@@ -402,6 +406,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -420,6 +425,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -438,6 +444,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -456,6 +463,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -474,6 +482,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -492,6 +501,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -510,6 +520,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
@@ -528,6 +539,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HELMET_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
@@ -546,6 +558,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HELMET_PLATES,
                 CHESTPLATE_PLATES,
                 BOOT_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
@@ -564,10 +577,30 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HELMET_PLATES,
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
+                ELYTRA_WINGS,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
             second_kind: PartType::Lining,
+        }),
+        "elytra" => Some(GearSpec {
+            output: ELYTRA,
+            head: ELYTRA_WINGS,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+            ],
+            blueprint: ELYTRA_BLUEPRINT,
+            second_item: BINDING,
+            second_kind: PartType::Binding,
         }),
         _ => None,
     }
@@ -588,7 +621,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings and boots, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots and elytra, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -620,9 +653,11 @@ fn assemble_command(
 
     // The armour pieces fold on the armour property set (durability =
     // multiplier × armor_durability — 11 helmet, 16 chestplate, 15 leggings, 13 boots — worn
-    // armor/toughness); every tool folds on the harvest set. The
-    // command's second word is the rod material for tools and the lining
-    // material for the armour pieces.
+    // armor/toughness); the elytra folds on its own generic-armor set at
+    // multiplier 25 with no toughness row; every tool folds on the harvest
+    // set. The command's second word is the rod material for tools, the
+    // lining material for the armour pieces and the binding material for
+    // the elytra.
     let stats = if spec.output == HELMET {
         assemble_helmet(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else if spec.output == CHESTPLATE {
@@ -631,6 +666,8 @@ fn assemble_command(
         assemble_leggings(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else if spec.output == BOOTS {
         assemble_boots(&head_material, &rod_material).map_err(|error| error.to_string())?
+    } else if spec.output == ELYTRA {
+        assemble_elytra(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),

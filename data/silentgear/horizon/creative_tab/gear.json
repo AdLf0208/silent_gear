@@ -33,6 +33,10 @@
     "silentgear:leggings_blueprint",
     "silentgear:boot_plates",
     "silentgear:boots",
-    "silentgear:boots_blueprint"
+    "silentgear:boots_blueprint",
+    "silentgear:elytra_wings",
+    "silentgear:binding",
+    "silentgear:elytra",
+    "silentgear:elytra_blueprint"
   ]
 }

@@ -1,0 +1,7 @@
+{
+  "template": "minecraft:elytra",
+  "components": {
+    "minecraft:item_model": "silentgear:elytra",
+    "minecraft:item_name": { "translate": "item.silentgear.elytra" }
+  }
+}

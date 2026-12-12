@@ -21,7 +21,10 @@
 // leggings slice `silentgear:leggings` from `silentgear:legging_plates` +
 // lining on the same fold at multiplier 15 (see [`assemble_leggings`]), and
 // the boots slice `silentgear:boots` from `silentgear:boot_plates` + lining
-// on the same fold at multiplier 13 (see [`assemble_boots`]). The
+// on the same fold at multiplier 13 (see [`assemble_boots`]), and the
+// elytra slice `silentgear:elytra` from `silentgear:elytra_wings` +
+// `silentgear:binding` on its own fold at multiplier 25 (see
+// [`assemble_elytra`]). The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
@@ -50,6 +53,8 @@ pub const CHESTPLATE: &str = "silentgear:chestplate";
 pub const LEGGINGS: &str = "silentgear:leggings";
 /// The fourth armour piece (jar gear type `silentgear:boots`, under `armor`).
 pub const BOOTS: &str = "silentgear:boots";
+/// The fifth armour piece (jar gear type `silentgear:elytra`, under `armor`).
+pub const ELYTRA: &str = "silentgear:elytra";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -70,6 +75,8 @@ pub const CHESTPLATE_BLUEPRINT: &str = "silentgear:chestplate_blueprint";
 pub const LEGGINGS_BLUEPRINT: &str = "silentgear:leggings_blueprint";
 /// The boots' reusable template (`silentgear:boots_blueprint`).
 pub const BOOTS_BLUEPRINT: &str = "silentgear:boots_blueprint";
+/// The elytra's reusable template (`silentgear:elytra_blueprint`).
+pub const ELYTRA_BLUEPRINT: &str = "silentgear:elytra_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -100,6 +107,13 @@ pub const LEGGING_PLATES: &str = "silentgear:legging_plates";
 pub const BOOT_PLATES: &str = "silentgear:boot_plates";
 /// The armour lining part (`silentgear:lining`, part type `silentgear:lining`).
 pub const LINING: &str = "silentgear:lining";
+/// The elytra's `main` part (`silentgear:elytra_wings`; the jar has no
+/// `elytra_head` item).
+pub const ELYTRA_WINGS: &str = "silentgear:elytra_wings";
+/// The elytra's second part (`silentgear:binding`, part type
+/// `silentgear:binding` — the jar's only elytra gear recipe binds the wings,
+/// it does not line them).
+pub const BINDING: &str = "silentgear:binding";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -110,6 +124,8 @@ pub enum PartType {
     Rod,
     /// The armour lining (`silentgear:lining`).
     Lining,
+    /// The elytra binding (`silentgear:binding`).
+    Binding,
 }
 
 impl PartType {
@@ -124,14 +140,20 @@ impl PartType {
             PartType::Main => "silentgear:main",
             PartType::Rod => "silentgear:rod",
             PartType::Lining => "silentgear:lining",
+            PartType::Binding => "silentgear:binding",
         }
     }
 
     /// Parses a part type's data id.
     pub fn from_id(id: &str) -> Option<PartType> {
-        [PartType::Main, PartType::Rod, PartType::Lining]
-            .into_iter()
-            .find(|part| part.id() == id)
+        [
+            PartType::Main,
+            PartType::Rod,
+            PartType::Lining,
+            PartType::Binding,
+        ]
+        .into_iter()
+        .find(|part| part.id() == id)
     }
 }
 
@@ -193,6 +215,9 @@ pub struct PartStats {
     pub armor_leggings: Option<Modifier>,
     /// `armor/boots` for this part (the boots-specific armour value).
     pub armor_boots: Option<Modifier>,
+    /// `GearProperties.ARMOR` for this part (the generic armour value the
+    /// elytra folds; the other pieces read their `armor/<piece>` instead).
+    pub armor: Option<Modifier>,
     /// `GearProperties.ARMOR_TOUGHNESS` for this part.
     pub armor_toughness: Option<Modifier>,
 }
@@ -209,6 +234,7 @@ impl PartStats {
             Property::ArmorChestplate => self.armor_chestplate,
             Property::ArmorLeggings => self.armor_leggings,
             Property::ArmorBoots => self.armor_boots,
+            Property::Armor => self.armor,
             Property::ArmorToughness => self.armor_toughness,
         };
         one.into_iter().collect()
@@ -234,6 +260,8 @@ pub enum Property {
     ArmorLeggings,
     /// The boots-specific armour value (`armor/boots`).
     ArmorBoots,
+    /// The generic armour value (`GearProperties.ARMOR`; the elytra's fold).
+    Armor,
     /// Armour toughness.
     ArmorToughness,
 }
@@ -299,6 +327,10 @@ pub struct Material {
     /// What the material gives a `lining` part (traits only for every
     /// material in this table, as in the jar).
     pub lining: PartStats,
+    /// What the material gives a `binding` part (traits only for every
+    /// material in this table, as in the jar — no table material carries a
+    /// `silentgear:binding` section).
+    pub binding: PartStats,
 }
 
 /// The material table, taken from the jar's
@@ -316,10 +348,12 @@ const MATERIALS: [Material; 8] = [
             armor_chestplate: Some(Modifier::average(6.0)),
             armor_leggings: Some(Modifier::average(5.0)),
             armor_boots: Some(Modifier::average(2.0)),
+            armor: Some(Modifier::average(15.0)),
             ..PartStats::DEFAULT
         },
         rod: PartStats::DEFAULT,
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
     },
     Material {
         id: "wood",
@@ -333,10 +367,12 @@ const MATERIALS: [Material; 8] = [
             armor_chestplate: Some(Modifier::average(3.0)),
             armor_leggings: Some(Modifier::average(2.0)),
             armor_boots: Some(Modifier::average(1.0)),
+            armor: Some(Modifier::average(7.0)),
             ..PartStats::DEFAULT
         },
         rod: PartStats::DEFAULT,
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
     },
     Material {
         id: "stone",
@@ -350,6 +386,7 @@ const MATERIALS: [Material; 8] = [
             armor_chestplate: Some(Modifier::average(2.0)),
             armor_leggings: Some(Modifier::average(1.0)),
             armor_boots: Some(Modifier::average(1.0)),
+            armor: Some(Modifier::average(5.0)),
             ..PartStats::DEFAULT
         },
         rod: PartStats {
@@ -357,6 +394,7 @@ const MATERIALS: [Material; 8] = [
             ..PartStats::DEFAULT
         },
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
     },
     Material {
         id: "diamond",
@@ -370,6 +408,7 @@ const MATERIALS: [Material; 8] = [
             armor_chestplate: Some(Modifier::average(8.0)),
             armor_leggings: Some(Modifier::average(6.0)),
             armor_boots: Some(Modifier::average(3.0)),
+            armor: Some(Modifier::average(20.0)),
             armor_toughness: Some(Modifier::average(8.0)),
         },
         rod: PartStats {
@@ -377,6 +416,7 @@ const MATERIALS: [Material; 8] = [
             ..PartStats::DEFAULT
         },
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
     },
     Material {
         id: "gold",
@@ -390,6 +430,7 @@ const MATERIALS: [Material; 8] = [
             armor_chestplate: Some(Modifier::average(5.0)),
             armor_leggings: Some(Modifier::average(3.0)),
             armor_boots: Some(Modifier::average(1.0)),
+            armor: Some(Modifier::average(11.0)),
             ..PartStats::DEFAULT
         },
         rod: PartStats {
@@ -397,6 +438,7 @@ const MATERIALS: [Material; 8] = [
             ..PartStats::DEFAULT
         },
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
     },
     Material {
         id: "flint",
@@ -410,10 +452,12 @@ const MATERIALS: [Material; 8] = [
             armor_chestplate: Some(Modifier::average(2.0)),
             armor_leggings: Some(Modifier::average(1.0)),
             armor_boots: Some(Modifier::average(0.5)),
+            armor: Some(Modifier::average(4.0)),
             ..PartStats::DEFAULT
         },
         rod: PartStats::DEFAULT,
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
     },
     Material {
         id: "leather",
@@ -425,17 +469,20 @@ const MATERIALS: [Material; 8] = [
             armor_chestplate: Some(Modifier::average(3.0)),
             armor_leggings: Some(Modifier::average(2.0)),
             armor_boots: Some(Modifier::average(1.0)),
+            armor: Some(Modifier::average(7.0)),
             ..PartStats::DEFAULT
         },
         rod: PartStats::DEFAULT,
         // The jar's leather lining carries traits only (no numeric fold).
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
     },
     Material {
         id: "netherite",
         main: PartStats::DEFAULT,
         rod: PartStats::DEFAULT,
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
     },
 ];
 
@@ -451,6 +498,7 @@ impl PartStats {
         armor_chestplate: None,
         armor_leggings: None,
         armor_boots: None,
+        armor: None,
         armor_toughness: None,
     };
 }
@@ -516,7 +564,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings and boots (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots and elytra (got {})",
                     stat.join(", ")
                 )
             }
@@ -715,6 +763,57 @@ pub fn assemble_boots(plates: &Material, lining: &Material) -> Result<GearStats,
         BOOTS_DURABILITY_MULTIPLIER,
         Property::ArmorBoots,
     )
+}
+
+/// The elytra's armour-durability multiplier (`GearTypes.ELYTRA`:
+/// `.armorDurabilityMultiplier(25)`; max damage is `25 x folded
+/// armor_durability`, upstream `GearElytraItem.getMaxDamage`).
+pub const ELYTRA_DURABILITY_MULTIPLIER: f32 = 25.0;
+
+/// The elytra wings part's own `armor` modifiers
+/// (`silentgear_parts/elytra_wings.json`: MULTIPLY_BASE -0.65, ADD -3.5 —
+/// folded into the generic armor value by `NumberProperty.compute` order).
+const ELYTRA_WING_ARMOR_MULTIPLY_BASE: f32 = -0.65;
+const ELYTRA_WING_ARMOR_ADD: f32 = -3.5;
+
+/// Assembles the elytra's stat block from its wings (`main`) and binding
+/// parts. This piece does **not** fold on [`assemble_armour`]: upstream
+/// `GearElytraItem` (not `GearArmorItem`) reads the folded **generic**
+/// `armor` property — no material carries an `armor/elytra` key — with the
+/// wings part's own armor modifiers folded in, writes no toughness row, and
+/// builds its durability as 25 x the folded `armor_durability`. The binding
+/// contributes its numeric modifiers to the same fold (none for the
+/// materials in this table — traits only, gap 3).
+pub fn assemble_elytra(wings: &Material, binding: &Material) -> Result<GearStats, AssembleError> {
+    if wings.main == PartStats::DEFAULT {
+        return Err(AssembleError::NotGearMaterial(wings.id.to_owned()));
+    }
+    let modifiers = |property: Property| {
+        let mut all = wings.main.modifiers(property);
+        all.extend(binding.binding.modifiers(property));
+        all
+    };
+    let armor_durability = (ELYTRA_DURABILITY_MULTIPLIER
+        * round_stat(fold(0.0, &modifiers(Property::ArmorDurability))))
+    .round();
+    if armor_durability <= 0.0 {
+        return Err(AssembleError::NoDurability);
+    }
+    let mut armor_modifiers = modifiers(Property::Armor);
+    armor_modifiers.push(Modifier::new(
+        ELYTRA_WING_ARMOR_MULTIPLY_BASE,
+        Operation::MultiplyBase,
+    ));
+    armor_modifiers.push(Modifier::new(ELYTRA_WING_ARMOR_ADD, Operation::Add));
+    Ok(GearStats {
+        durability: armor_durability as u32,
+        harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
+        enchantment_value: round_stat(fold(0.0, &modifiers(Property::EnchantmentValue))).round()
+            as u32,
+        harvest_tier: wings.main.harvest_tier.unwrap_or(HarvestTier::Zero),
+        armor: round_stat(fold(0.0, &armor_modifiers)),
+        armor_toughness: 0.0,
+    })
 }
 
 /// The shared armour fold: plates (`main`) + lining, durability from
@@ -1038,6 +1137,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble chestplate <plates> <lining>  build the chestplate",
         "/silentgear assemble leggings <plates> <lining>  build the leggings",
         "/silentgear assemble boots <plates> <lining>     build the boots",
+        "/silentgear assemble elytra <wings> <binding>     build the elytra",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -1051,6 +1151,18 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
     } else {
         ""
     };
+    if record.gear_type == ELYTRA {
+        // Upstream writes no toughness row for the elytra, so the readout
+        // carries none either.
+        return format!(
+            "durability={}/{} armor={} enchantment_value={} tier={}{broken}",
+            durability.remaining(damage),
+            durability.max(),
+            record.stats.armor,
+            record.stats.enchantment_value,
+            record.stats.harvest_tier.name()
+        );
+    }
     if record.gear_type == HELMET
         || record.gear_type == CHESTPLATE
         || record.gear_type == LEGGINGS
@@ -1083,7 +1195,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings or boots fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots or elytra fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -1100,6 +1212,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == CHESTPLATE
         || record.gear_type == LEGGINGS
         || record.gear_type == BOOTS
+        || record.gear_type == ELYTRA
     {
         return Ok(());
     }
@@ -1118,7 +1231,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// exception: upstream sword-branch mining speeds are the template's fixed
 /// rule speeds (15 / max / 1.5), never the folded harvest speed, so its
 /// factor is 1.0 and the hook leaves a diamond sword's or dagger's speeds
-/// untouched. Armour (helmet, chestplate, leggings, boots) likewise returns 1.0: it has no
+/// untouched. Armour (helmet, chestplate, leggings, boots, elytra) likewise returns 1.0: it has no
 /// mining to rescale.
 pub fn speed_factor(record: &GearRecord) -> f32 {
     if record.gear_type == SWORD
@@ -1127,6 +1240,7 @@ pub fn speed_factor(record: &GearRecord) -> f32 {
         || record.gear_type == CHESTPLATE
         || record.gear_type == LEGGINGS
         || record.gear_type == BOOTS
+        || record.gear_type == ELYTRA
     {
         return 1.0;
     }
@@ -1193,6 +1307,42 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// see `notes.md`), and it is likewise declared from `iron_sword` (26.3
 /// has no vanilla dagger template).
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
+    if record.gear_type == ELYTRA {
+        // Upstream `GearElytraItem.buildAttributes` is not the armour
+        // branch: it reads the folded generic `armor` property and, when it
+        // is > 0, writes one row at slot `chest` with id
+        // `minecraft:armor.chestplate` (ArmorType CHESTPLATE) — no toughness
+        // row, no knockback/magic rows, and no `minecraft:tool`. Durability
+        // rides `minecraft:max_damage` per stack like every gear; the
+        // template's own `glider`/`equippable` components carry the flight.
+        let rows = if record.stats.armor > 0.0 {
+            vec![Value::Compound(vec![
+                ("type".to_owned(), Value::Str("minecraft:armor".to_owned())),
+                (
+                    "id".to_owned(),
+                    Value::Str("minecraft:armor.chestplate".to_owned()),
+                ),
+                (
+                    "amount".to_owned(),
+                    Value::Double(f64::from(record.stats.armor)),
+                ),
+                ("operation".to_owned(), Value::Str("add_value".to_owned())),
+                ("slot".to_owned(), Value::Str("chest".to_owned())),
+            ])]
+        } else {
+            Vec::new()
+        };
+        return vec![
+            (
+                "minecraft:max_damage".to_owned(),
+                Value::Int(i64::from(record.stats.durability)),
+            ),
+            (
+                "minecraft:attribute_modifiers".to_owned(),
+                Value::List(rows),
+            ),
+        ];
+    }
     if record.gear_type == HELMET
         || record.gear_type == CHESTPLATE
         || record.gear_type == LEGGINGS
@@ -2288,6 +2438,89 @@ mod tests {
     #[test]
     fn a_boots_record_round_trips_with_its_lining_part() {
         let record = boots_record("iron", "leather");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    fn elytra_record(wings: &str, binding: &str) -> GearRecord {
+        let stats = assemble_elytra(
+            &material(wings).expect("wings material"),
+            &material(binding).expect("binding material"),
+        )
+        .expect("the elytra assemble");
+        GearRecord {
+            gear_type: ELYTRA.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{wings}")),
+                (PartType::Binding, format!("silentgear:{binding}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn an_elytra_folds_armour_durability_times_twenty_five() {
+        // Jar `silentgear_materials`: iron main armor_durability 15 and
+        // generic armor 15; diamond 33 / 20. The wings part's own armor
+        // modifiers (MULTIPLY_BASE -0.65, ADD -3.5) fold the generic value
+        // to 15 * 0.35 - 3.5 = 1.75 and 20 * 0.35 - 3.5 = 3.5 (no
+        // armor/elytra key exists in any material). Elytra max damage is
+        // 25 * armor_durability (GearTypes.ELYTRA).
+        let iron = elytra_record("iron", "leather");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.stats.durability, 375);
+        assert!((iron.stats.armor - 1.75).abs() < 1e-4, "{iron:?}");
+        assert!((iron.stats.armor_toughness - 0.0).abs() < 1e-4);
+
+        let diamond = elytra_record("diamond", "leather");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 825);
+        assert!((diamond.stats.armor - 3.5).abs() < 1e-4, "{diamond:?}");
+        assert!((diamond.stats.armor_toughness - 0.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn an_elytra_tool_patch_writes_one_chest_armor_row_only() {
+        // GearElytraItem.buildAttributes writes one generic-armor row at
+        // slot chest with id minecraft:armor.chestplate (ArmorType
+        // CHESTPLATE) and no toughness row; no minecraft:tool either.
+        let patch = tool_patch(&elytra_record("diamond", "leather"));
+        let find = |key: &str| {
+            patch
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(find("minecraft:tool"), None);
+        assert_eq!(find("minecraft:max_damage"), Some(&Value::Int(825)));
+
+        let Some(Value::List(rows)) = find("minecraft:attribute_modifiers") else {
+            panic!("the patch carries attribute modifier rows: {patch:?}");
+        };
+        assert_eq!(rows.len(), 1);
+        let row = |index: usize, key: &str| rule_field(&rows[index], key).cloned();
+        assert_eq!(
+            row(0, "type"),
+            Some(Value::Str("minecraft:armor".to_owned()))
+        );
+        assert_eq!(row(0, "amount"), Some(Value::Double(3.5)));
+        assert_eq!(
+            row(0, "id"),
+            Some(Value::Str("minecraft:armor.chestplate".to_owned()))
+        );
+        assert_eq!(row(0, "slot"), Some(Value::Str("chest".to_owned())));
+    }
+
+    #[test]
+    fn an_elytra_is_not_rescaled_by_the_break_speed_hook() {
+        let diamond = elytra_record("diamond", "leather");
+        assert!((speed_factor(&diamond) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 6.0) - 6.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn an_elytra_record_round_trips_with_its_binding_part() {
+        let record = elytra_record("iron", "leather");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
     }

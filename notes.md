@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.11**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.12**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -61,7 +61,13 @@ chestplate). **0.2.11 (the boots, below)**: gap 2's fourth armour piece —
 13 × `armor_durability`, worn `armor/boots` + `armor_toughness` rows
 patched per stack) and is equip-proven in game (worn armor[3]/slot-39
 readback; the same two `blocked(...)` surfaces as the helmet,
-chestplate and leggings); the other
+chestplate and leggings). **0.2.12 (the elytra, below)**: gap 2's
+fifth armour piece — `silentgear:elytra` assembles on its own fold
+(durability = 25 × `armor_durability`, one worn generic-armor row
+patched per stack over the `minecraft:elytra` template) and is
+equip-proven in game (worn armor[1]/slot-37 readback; the same two
+`blocked(...)` surfaces as the helmet, chestplate, leggings and
+boots); the other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -2048,22 +2054,215 @@ worn armor[3]/slot-39 readback. Blocked: the custom magic-armour
 attribute and the pin's equip double-apply (count 2 after equipping).
 Unit 57-61, red-first TDD.
 
+## Eleventh gear: the elytra (0.2.12, 2026-12-12)
+
+Gap 2's fifth armour piece, on its own fold instead of the shared
+armour fold. Evidence: `../_shared/evidence/silentgear/elytra/`
+(`derivation.md`, stated before playing with per-piece verdicts;
+`test-red.log`, `test-green.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`, preserved harness run 1 of the default leg).
+
+**Brief-name discrepancy, resolved from the jar:** the brief names a
+`elytra_wings` + lining assembly; upstream's only elytra gear recipe
+(`recipe/gear/elytra.json`) is wings + a `silentgear:binding` part
+(`GearElytraItem.java:41-44,88-91` required parts MAIN + BINDING).
+There is no with-lining and no wings-only recipe. This slice's command
+therefore consumes `silentgear:binding` as its second part
+(`PartType::Binding`, refusal `carry a silentgear:binding first.`),
+record-only in this port's material table (no table material carries
+a `silentgear:binding` section in the jar), exactly as the lining word
+is for the other four pieces. The jar wins over the brief.
+
+Derivation (jar + upstream source + pin data, in `derivation.md`):
+gear type `silentgear:elytra` (under `armor`), main part item
+**`silentgear:elytra_wings`** (`silentgear_parts/elytra_wings.json`;
+the wings are a compound part of a blueprint + **6 main materials** —
+verified by counting the `silentgear:material` ingredients in
+`recipe/gear/elytra_wings.json`; this port collapses the compound fold
+to the one wings-material word, as every head's and the other plates'
+did). Blueprint `silentgear:elytra_blueprint` (recipe pattern
+`/e/` / `p#p` / `p p`; the `#c:ingots/gold` convention tag is declared
+by this port, as 26.3 ships no `c:` tags).
+
+**Worn-row key gate — answered explicitly:** no material in the jar
+carries an `armor/elytra` key, and the elytra item is not
+`GearArmorItem`: `GearElytraItem.buildAttributes`
+(`GearElytraItem.java:76-86`) reads the folded **generic** `ARMOR`
+property and, when it is > 0, writes **one** row — attribute
+`minecraft:armor`, id **`minecraft:armor.chestplate`** (ArmorType
+CHESTPLATE), slot group **chest**. No toughness, knockback or magic
+row exists for this piece upstream.
+
+**Armour fold verdict:** `GearTypes.ELYTRA` takes durability stat
+`ARMOR_DURABILITY` with multiplier **25** (`GearTypes.java:266-271`);
+durability = 25 × folded generic `armor_durability` (no
+`armor_durability/elytra` key exists for this port's materials).
+The worn armor folds the generic `armor` main value with the wings
+part's own armor modifiers (`MULTIPLY_BASE -0.65`, `ADD -3.5` in
+`elytra_wings.json`, folded in `NumberProperty.compute` order):
+**iron — max damage 25 × 15 = 375, armor 15 × 0.35 − 3.5 = 1.75**;
+**diamond — 25 × 33 = 825, armor 20 × 0.35 − 3.5 = 3.5**. Those folds
+live in `assemble_elytra` (the runtime material table gains the
+generic `armor` field per material, **extending** each existing
+per-material line — iron 15, wood 7, stone 5, diamond 20, gold 11,
+flint 4, leather 7).
+
+**Template/patch verdict:** `silentgear:elytra` is declared from
+`minecraft:elytra` (measured 26.3 `items.json`: `attribute_modifiers`
+empty, `equippable` slot `chest` asset `minecraft:elytra`
+`damage_on_hurt: false`, `glider` component present, `max_damage`
+432). The template carries exactly the per-stack defaults upstream
+writes (`GearElytraItem.java:59-73`), and the pin's glide read is
+item-based (`glider_and_slot` in `item_sync.rs`: item `glider` flag +
+equippable slot, patch aware), so the declared item glides with no
+per-stack flight write. Assembly patches only `minecraft:max_damage`
+(folded durability) and `minecraft:attribute_modifiers` (**one** armor
+row, slot `chest`, id `minecraft:armor.chestplate`; empty list when
+the fold is ≤ 0, mirroring upstream's `armor > 0` guard) — no
+`minecraft:tool`, no toughness row, and `speed_factor` is 1.0 for the
+elytra. Recorded deviations: (a) the template's `glider` is
+unconditional — upstream removes it only on a permanently-broken gear
+(config-gated state this port models for no gear); (b) the worn asset
+stays the template's `minecraft:elytra`, which is also upstream's
+asset (its per-stack rewrite only re-states these defaults plus the
+material equip sound — gap 6); (c) `enchantable` stays the item's
+(folded 14/10 is a readout — gap 7); (d) the gear component's shared
+codec encodes `armor_toughness: 0.0` for the elytra (the applied stat
+is 0 — no toughness row is written; the stats readout omits toughness
+for this piece).
+
+**Blocked surfaces (kept, re-verified):**
+- `blocked(SgAttributes.MAGIC_ARMOR custom attribute registration — no
+  attribute-registration surface is used by this port)`: from the
+  `GearArmorItem` pieces; the elytra writes no such row upstream at
+  all (`GearElytraItem.buildAttributes` has no magic branch), so there
+  is not even a folded value being dropped on this piece.
+- `blocked(pinned equip_use double-apply — client prediction
+  (remote/use_item.rs) and server (use_hand.rs) both swap, so an
+  equipped stack is duplicated in the snapshot, count 2 after
+  equipping)`: re-measured in game at BN. The worn slot-37 readback
+  is proved; hand conservation after an equip is not asserted (the
+  count shape is asserted as the documented pin shape, not hidden).
+
+In-game run at `11cd443` on the launcher-built 0.2.12 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken or
+claimed), parsed values:
+
+- BK: `a silentgear:pickaxe_head is not a silentgear:elytra_wings.`,
+  `a silentgear:sword_blade is not a silentgear:elytra_wings.` and
+  the mirror `a silentgear:elytra_wings is not a
+  silentgear:pickaxe_head.` — verbatim, elytra count 0 (E/I/O/V/
+  AC/AJ/AQ/AV/BA/BF are the other halves, green in the same run).
+- BL: `carry a silentgear:binding first.` (blueprint + wings carried,
+  no binding), elytra count 0.
+- BM0 differential: held vanilla `minecraft:elytra` —
+  `count:1, max_damage:432`, no `silentgear:gear`, no
+  `armor.chestplate` patch rows.
+- BM: `Assembled silentgear:elytra from iron and leather:
+  durability=375/375 armor=1.75 enchantment_value=14 tier=iron`;
+  held patch is one row `amount:1.75d` (armor) at slot `chest` id
+  `minecraft:armor.chestplate`, `max_damage:375`, gear component with
+  parts main iron + binding leather; no toughness row type and no
+  tool-patch keys; inputs consumed.
+- BN: `ctl use-item` → worn `armor[1]` (internal slot 37, ctl slot
+  501) holds the iron elytra with the same 1.75d row + gear component
+  (`"part":"chest","slot":501` parsed); total count reads **2** (the
+  pin duplication above, asserted as the documented shape, not hidden).
+- BO: `Assembled silentgear:elytra from diamond and leather:
+  durability=825/825 armor=3.5 enchantment_value=10 tier=diamond`;
+  held row `amount:3.5d`, single row, `max_damage` 825; equip → worn
+  slot holds diamond (825, 3.5d row, slot 501), count 3 total.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate,
+  leggings and boots legs green in the same run: stone 8/6, obsidian
+  188/timeout-240, oak log 10/8, creaking heart 38/timeout-44, dirt
+  3/2, muddy roots 3/timeout-3, hay 3/2, sculk catalyst 12/timeout-13,
+  pumpkin 20/20, cobweb 8/8, stick control, E/I/O/V/AC/AJ/AQ/AV/BA/BF
+  refusals.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through BN's
+predecessors, then BM expects the diamond armor amount 3.5 →
+`FAIL: the iron elytra's armor row amount is not amount:3.5d
+(iron folds generic armor 15 through the wings modifiers to 1.75): …`
++ `EXIT:1`. (The selftest point moved from the boots armor row BH to
+the elytra armor row BM; BH now always expects 2.0.)
+
+Harness findings (not product defects; log preserved): default run 1
+failed at BM — the held components carried the gear component's own
+codec field `armor_toughness:0.0d`, which the run's absence assertion
+matched, while the patch itself was already exactly one row
+(`e2e-default-run1-toughness-assert.txt`). The assertion now names
+the toughness **row type** (`type:"minecraft:armor_toughness"`),
+which is what upstream never writes; run 2 passed every leg. The
+assertion was not weakened to the component field — the one-row pin
+is also unit-tested (`rows.len() == 1`).
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the in-port compile leases — the red
+test lease and one combined lease for fmt-apply/test/clippy/
+fmt-check/package×2/check/fits; the launcher legs lease themselves
+with `BUILD_LOCAL` unset): unit **65 passed** (was 61; red first:
+`test-red.log` TEST_EXIT:101, 3 errors missing `ELYTRA` /
+`assemble_elytra` / `PartType::Binding`), clippy `-D warnings` EXIT:0,
+`cargo fmt --check` EXIT:0, package ×2 byte-identical (`cmp`
+clean), `check` EXIT:0 (`silentgear 0.2.12`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher
+legs above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.12)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 103,747 | `ef4953d50e1afb08cfb26972fb52b87cf9dac01ad35fde0247342b99481aaf1a` |
+
+177 entries (was 159; +18 elytra files: elytra/elytra_wings/binding/
+elytra_blueprint declarations, item definitions, models, elytra
+textures ×2, blueprint_elytra texture, part/binding texture,
+elytra_blueprint recipe, `c:ingots/gold` tag), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game run above; not published by this slice (the orchestrator
+appends it to the retained MR).
+
+### Changelog (0.2.12)
+
+Fifth armour piece: `silentgear:elytra` assembles from
+`elytra_blueprint` + `elytra_wings` + `binding` (the jar's only elytra
+recipe — binding, not lining) on its own fold — durability = 25 x
+folded `armor_durability` (iron 375, diamond 825), worn generic
+`armor` folded with the wings part's own modifiers (iron 1.75,
+diamond 3.5) written as one chest row at id `minecraft:armor.chestplate`
+with no toughness row, patched per stack over the `minecraft:elytra`
+template (glider + chest equippable from the template), no tool patch,
+no break-speed rescale; the tooltip attaches to the elytra and
+`elytra_wings` joins every gear's cross-refusal list. Proven in game:
+held patch row + gear component read back, vanilla elytra
+differential, and `ctl use-item` equip with the worn armor[1]/slot-37
+readback. Blocked: the custom magic-armour attribute and the pin's
+equip double-apply (count 2 after equipping).
+Unit 61-65, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **armour, fifth piece (the elytra)**: `silentgear:elytra`
-under `armor` (`GearTypes.ELYTRA`, `GearTypes.java:266-271`,
-durability stat `armor_durability`, multiplier **25**), main part
-`elytra_wings` (compound part per `recipe/gear/elytra_wings.json`)
-+ lining, worn at the chest slot. Re-derive first, then assert: the
-jar wings part/recipe shape (wings-only vs with-lining), the armour
-fold per piece (multiplier 25 x folded `armor_durability`; iron
-25 x 15 = **375** expected max damage — but re-derive the worn rows:
-vanilla's elytra carries no armor attribute rows, so the
-`armor/<piece>` key, template choice (`minecraft:elytra`) and the
-equip surface (worn readback at `ctl inventory` armor[1], internal
-slot 37, ctl slot 501 — or `blocked(<symbol>)` per absent surface,
-hand conservation and MAGIC_ARMOR staying blocked) must all be
-proven from the jar and pin before playing. Tier `deep`, as recorded.
+Gap 2 — **seventh tool family (the hammer)**: `silentgear:hammer`
+under `harvest_tool` (`GearTypes.HAMMER`, parent `GearTypes.PICKAXE`,
+`GearTypes.java:122-125`), main part `silentgear:hammer_head` +
+rod (jar recipe `recipe/gear/hammer.json` verified: hammer_head + a
+rod part_type ingredient → `silentgear:hammer`), blueprint
+`silentgear:hammer_blueprint`. Re-derive first, then assert: the
+hammer part/recipe/blueprint shape from the jar (spelling verified
+above, but the blueprint recipe pattern and the compound-part shape
+are not yet read), whether upstream's hammer mining semantics are the
+plain digger drivers or an area-break override (`GearHammerItem` /
+its `createToolProperties` — if it is an override the pin cannot
+express, that leg is `blocked(<symbol>)` with the rest carried), and
+the template choice (`minecraft:iron_pickaxe` if it is a plain
+digger). Then assert in game: cross-gear refusals both ways
+(`hammer_head` refused for the pickaxe and vice versa), iron hammer
+assembles (250/6/14 fold) with held pickaxe patch shape, and the
+break legs the derivation fixes (stone ticks with drop + 1 damage at
+both tiers if the digger drivers hold, or the area-break assertion
+if upstream mines 3x3 and the pin can express it). Tier `deep`, as
+recorded; the armour set (helmet/chestplate/leggings/boots/elytra)
+is complete after this slice.
 
 ## Skills
 
@@ -2109,8 +2308,13 @@ module would otherwise report dead code.
    multiplier 15 over `legging_plates`, worn rows patched per stack;
    the same two `blocked(...)` surfaces there); boots tested (0.2.11,
    above — armour fold at multiplier 13 over `boot_plates`, worn rows
-   patched per stack; the same two `blocked(...)` surfaces there).
-   Remaining: elytra, hammer,
+   patched per stack; the same two `blocked(...)` surfaces there);
+   elytra tested (0.2.12, above — its own fold at multiplier 25 over
+   `elytra_wings` + `binding`, one generic-armor row at
+   `minecraft:armor.chestplate` over the `minecraft:elytra` template;
+   the same two `blocked(...)` surfaces there, MAGIC_ARMOR having no
+   elytra branch upstream at all). The armour set is complete.
+   Remaining: hammer,
    excavator, sickle, shears, bow/crossbow, shield, fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep

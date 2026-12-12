@@ -1,0 +1,19 @@
+{
+  "category": "misc",
+  "key": {
+    "#": "#silentgear:blueprint_paper",
+    "/": "#c:ingots/gold",
+    "e": "minecraft:elytra",
+    "p": "minecraft:phantom_membrane"
+  },
+  "pattern": [
+    "/e/",
+    "p#p",
+    "p p"
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:elytra_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}
