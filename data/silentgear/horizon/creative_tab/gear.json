@@ -27,6 +27,9 @@
     "silentgear:helmet_blueprint",
     "silentgear:chestplate_plates",
     "silentgear:chestplate",
-    "silentgear:chestplate_blueprint"
+    "silentgear:chestplate_blueprint",
+    "silentgear:legging_plates",
+    "silentgear:leggings",
+    "silentgear:leggings_blueprint"
   ]
 }

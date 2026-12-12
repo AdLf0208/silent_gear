@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.9**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.10**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -50,7 +50,13 @@ chestplate, below)**: gap 2's second armour piece —
 `silentgear:chestplate` assembles on the same armour fold (durability =
 16 × `armor_durability`, worn `armor/chestplate` + `armor_toughness` rows
 patched per stack) and is equip-proven in game (worn armor[1]/slot-37
-readback; the same two `blocked(...)` surfaces as the helmet); the other
+readback; the same two `blocked(...)` surfaces as the helmet). **0.2.10 (the
+leggings, below)**: gap 2's third armour piece —
+`silentgear:leggings` assembles on the same armour fold (durability =
+15 × `armor_durability`, worn `armor/leggings` + `armor_toughness` rows
+patched per stack) and is equip-proven in game (worn armor[2]/slot-38
+readback; the same two `blocked(...)` surfaces as the helmet and
+chestplate); the other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -1710,32 +1716,197 @@ the worn armor[1]/slot-37 readback. Blocked: the custom magic-armour
 attribute and the pin's equip double-apply (count 2 after equipping).
 Unit 49→53, red-first TDD.
 
+## Ninth gear: the leggings (0.2.10, 2026-12-12)
+
+Gap 2's third armour piece, on the helmet/chestplate armour fold.
+Evidence: `../_shared/evidence/silentgear/leggings/` (`derivation.md`,
+stated before playing with per-piece verdicts; `test-red.log`,
+`test-green.log`, ladder logs, `e2e-default.log`, `e2e-selftest.log`,
+preserved harness run 1 of the selftest leg).
+
+**Brief-name discrepancy, resolved from the jar:** the brief names the
+main part `leggings_plates`; the jar's part item is
+**`silentgear:legging_plates`** (singular: `silentgear_parts/legging_plates.json`,
+the compound recipe `recipe/gear/legging_plates.json`, both gear recipes
+and the lang key). The jar wins; this slice carries `legging_plates`.
+
+Derivation (jar + upstream source + pin data, in `derivation.md`):
+gear type `silentgear:leggings` (under `armor`), main part item
+**`silentgear:legging_plates`** (`silentgear_parts/legging_plates.json`
+— there is no `leggings_head` and no `leggings_plates` item; the plates
+are a compound part of a blueprint + 7 main materials), lining part
+**`silentgear:lining`** (part type `silentgear:lining` under the
+`armor` parent; traits only in this port's material table). Upstream
+has two gear recipes — plates alone (`gear/leggings.json`) and
+plates + lining (`gear/leggings_with_lining.json`); this slice's
+command follows the with-lining recipe (recorded deviation: the plain
+recipe is not modelled, and the 7-material compound fold collapses to
+the one plates-material word, as every head's and the other plates'
+did). Blueprint `silentgear:leggings_blueprint` (recipe pattern
+`###` / `# #` / `# #`).
+
+**Armour fold verdict:** `GearTypes.LEGGINGS` takes durability stat
+`ARMOR_DURABILITY` with multiplier **15** (`GearTypes.java:254-258`;
+`GearType.getBaseDurability` rounds multiplier × folded value), and
+`GearArmorItem.buildAttributes` writes worn rows from
+`armor/leggings` (the property key's gear-type suffix,
+`PropertyKey.java:135-140`) and the generic `armor_toughness`. Jar
+`main` values fold to: **iron plates — max damage round(15 × 15) =
+225, armor 5, toughness 0** (identical to vanilla's iron leggings);
+**diamond plates — round(15 × 33) = 495, armor 6, toughness 8**
+(the folded generic toughness; vanilla diamond is 2 — the jar number
+is folded, not corrected). Those folds live in `assemble_leggings` on
+the shared `assemble_armour` helper (new `armor_leggings` fields on
+the material table).
+
+**Template/patch verdict:** `silentgear:leggings` is declared from
+`minecraft:iron_leggings` (measured 26.3 `items.json`: max_damage 225,
+armor 5.0 + toughness 0.0 rows at slot `legs`, id
+`minecraft:armor.leggings`, `equippable` slot `legs`). Assembly
+patches only `minecraft:max_damage` (folded durability) and
+`minecraft:attribute_modifiers` (armor + toughness rows, slot `legs`,
+id `minecraft:armor.leggings`) — no `minecraft:tool` (leggings must
+not mine), and `speed_factor` is 1.0 for leggings. Recorded
+deviations: the worn asset stays the iron template's (upstream
+rewrites equippable asset + dyed colour per material,
+`GearArmorItem.java:50-71` — gap 6); enchantable stays the item's 9
+(folded 14/10 is a readout — gap 7).
+
+**Blocked surfaces (kept, re-verified):**
+- `blocked(SgAttributes.MAGIC_ARMOR custom attribute registration — no
+  attribute-registration surface is used by this port)`: upstream adds
+  folded magic armour (iron 6, diamond 4) onto its custom attribute;
+  not applied, not claimed. Knockback resistance folds to 0 in the
+  proved legs, so its branch never fires.
+- `blocked(pinned equip_use double-apply — client prediction
+  (remote/use_item.rs) and server (use_hand.rs) both swap, so an
+  equipped stack is duplicated in the snapshot, count 2 after
+  equipping)`: re-measured in game at BD. The worn slot-38 readback
+  is proved; hand conservation after an equip is not asserted (the
+  count shape is asserted as the documented pin shape, not hidden).
+
+In-game run at `11cd443` on the launcher-built 0.2.10 game
+(`e2e-default.log`, PASS + `EXIT:0`, first run; headless, no
+screenshot taken or claimed), parsed values:
+
+- BA: `a silentgear:pickaxe_head is not a silentgear:legging_plates.`,
+  `a silentgear:sword_blade is not a silentgear:legging_plates.` and
+  the mirror `a silentgear:legging_plates is not a
+  silentgear:pickaxe_head.` — verbatim, leggings count 0 (E/I/O/V/
+  AC/AJ/AQ/AV are the other halves, green in the same run).
+- BB: `carry a silentgear:lining first.` (blueprint + plates carried,
+  no lining), leggings count 0.
+- BC0 differential: held vanilla `minecraft:iron_leggings` —
+  `count:1, max_damage:225`, no `silentgear:gear`, no
+  `armor.leggings` patch rows.
+- BC: `Assembled silentgear:leggings from iron and leather:
+  durability=225/225 armor=5 armor_toughness=0 enchantment_value=14
+  tier=iron`; held patch rows `amount:5.0d` (armor) and `amount:0.0d`
+  (toughness), both `slot:"legs"`, `max_damage:225`, gear component
+  with parts main iron + lining leather; no tool-patch keys; inputs
+  consumed.
+- BD: `ctl use-item` → worn `armor[2]` (internal slot 38, ctl slot
+  502) holds the iron leggings with the same 5.0d/0.0d rows + gear
+  component (`"part":"legs","slot":502` parsed); total count reads
+  **2** (the pin duplication above, asserted as the documented
+  shape, not hidden).
+- BE: `Assembled silentgear:leggings from diamond and leather:
+  durability=495/495 armor=6 armor_toughness=8 enchantment_value=10
+  tier=diamond`; held rows `amount:6.0d` / `amount:8.0d`,
+  `max_damage` 495; vanilla `minecraft:diamond_leggings` held as
+  differential (495, no gear component — its item-default toughness
+  2 is not in the patch snapshot, so the SG 8.0d patch row is the
+  differential); equip → worn slot holds diamond (495, 8.0d row,
+  slot 502), count 3 total.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet and chestplate
+  legs green in the same run: stone 8/6, obsidian 188/timeout-240,
+  oak log 10/8, creaking heart 38/timeout-44, dirt 3/2, muddy roots
+  3/timeout-3, hay 3/2, sculk catalyst 12/timeout-13, pumpkin 20/20,
+  cobweb 8/8, stick control, E/I/O/V/AC/AJ/AQ/AV refusals.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through BD's
+predecessors, then BC expects the diamond armor amount 6.0 →
+`FAIL: the iron leggings' armor row amount is not amount:6.0d
+(iron folds armor/leggings 5.0): …` + `EXIT:1`. (The selftest point
+moved from the chestplate armor row AX to the leggings armor row BC;
+AX now always expects 6.0.)
+
+Harness findings (not product defects; logs preserved): selftest
+run 1 failed at AX instead of BC — the chestplate phase still carried
+its own SELFTEST inversion, which this slice removes (preserved as
+`e2e-selftest-run1-chestplateax.txt`); run 2 failed at BC as designed.
+The first ladder run also caught a build-time slip in this slice's
+material-table edit (iron's `armor_chestplate` line replaced instead
+of extended; the chestplate fold test failed 56 passed / 1 failed);
+fixed and re-run green. Assertions were never weakened.
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the in-port compile leases — the red
+test lease and one combined lease for fmt-apply/test/clippy/
+fmt-check/package×2/check/fits; the launcher legs lease themselves
+with `BUILD_LOCAL` unset): unit **57 passed** (was 53; red first:
+`test-red.log` TEST_EXIT:101, 2 errors missing `LEGGINGS` /
+`assemble_leggings`), clippy `-D warnings` EXIT:0, `cargo fmt
+--check` EXIT:0, package ×2 byte-identical (`cmp` clean), `check`
+EXIT:0 (`silentgear 0.2.10`), `fits` EXIT:0 (`11cd443  made for`),
+`verify-sdk-package.py` 1/1 EXIT:0, launcher legs above EXIT:0 /
+SELFTEST EXIT:1.
+
+### Package (0.2.10)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 92,579 | `1e2542e6988f0aad7181d44f5ec86d565c372d304c98671ead7cd6ec9e2f8045` |
+
+146 entries (was 133; +13 leggings files), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game run above; not published by this slice (the orchestrator
+appends it to the retained MR).
+
+### Changelog (0.2.10)
+
+Third armour piece: `silentgear:leggings` assembles from
+`leggings_blueprint` + `legging_plates` (the jar's singular part
+item) + `lining` on the armour fold — durability = 15 × folded
+`armor_durability` (iron 225, diamond 495), worn `armor/leggings` +
+`armor_toughness` rows (iron 5/0, diamond 6/8) patched per stack at
+slot legs over the `minecraft:iron_leggings` template, no tool
+patch, no break-speed rescale; the tooltip attaches to the leggings
+and `legging_plates` joins every gear's cross-refusal list. Proven
+in game: held patch rows + gear component read back, vanilla
+iron/diamond leggings differentials, and `ctl use-item` equip with
+the worn armor[2]/slot-38 readback. Blocked: the custom magic-armour
+attribute and the pin's equip double-apply (count 2 after equipping).
+Unit 53→57, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **armour, third piece (the leggings)**: the next piece in
-gap 2's remaining armour list after the chestplate
-(`silentgear:leggings` under `armor`; `GearArmorItem`, durability
-stat `armor_durability`, multiplier **15** per
-`GearTypes.LEGGINGS` (`GearTypes.java:254-258`), parts
-`leggings_plates` (main) + lining, worn rows at slot `legs`). Assertion
-to re-derive before playing: assemble an iron leggings declared from
-`minecraft:iron_leggings` (expected fold from the jar
-`armor/leggings` values: iron 15 × 15 = **225** max damage,
-`armor/leggings` 5, toughness 0 — vanilla's numbers; diamond 33 × 15
-= **495**, `armor/leggings` 6, toughness 8 folded), read back held
+Gap 2 — **armour, fourth piece (the boots)**: the next piece in
+gap 2's remaining armour list after the leggings
+(`silentgear:boots` under `armor`; `GearArmorItem`, durability
+stat `armor_durability`, multiplier **13** per
+`GearTypes.BOOTS` (`GearTypes.java:260-265`), parts
+`boot_plates` (main; compound of a blueprint + 4 main materials per
+`recipe/gear/boot_plates.json`) + lining, worn rows at slot `feet`).
+Assertion to re-derive before playing: assemble iron boots declared
+from `minecraft:iron_boots` (expected fold from the jar
+`armor/boots` values: iron 13 × 15 = **195** max damage,
+`armor/boots` 2, toughness 0 — vanilla's numbers; diamond 13 × 33
+= **429**, `armor/boots` 3, toughness 8 folded), read back held
 patch rows + gear component, equip and assert the worn readback at
-`ctl inventory` armor[2] (internal slot 38, ctl slot 502) — or record
-`blocked(<symbol>)` per absent surface as the helmet/chestplate slices
-did. Tier `deep`, as recorded. Re-derive first: the jar
-leggings_plates part and recipe shape (plates-only vs with-lining,
-blueprint pattern), the armour fold per piece (multiplier per
-`GearTypes.LEGGINGS`, `armor/leggings` material values), template
-choice, and the equip surface (worn readback only — hand conservation
-stays blocked at this pin, with the MAGIC_ARMOR custom attribute).
+`ctl inventory` armor[3] (internal slot 39, ctl slot 503) — or record
+`blocked(<symbol>)` per absent surface as the helmet/chestplate/
+leggings slices did. Tier `deep`, as recorded. Re-derive first: the
+jar boot_plates part and recipe shape (plates-only vs with-lining,
+blueprint pattern `# #`/`# #`), the armour fold per piece
+(multiplier per `GearTypes.BOOTS`, `armor/boots` material values),
+template choice, and the equip surface (worn readback only — hand
+conservation stays blocked at this pin, with the MAGIC_ARMOR custom
+attribute).
 
 ## Skills
 
-Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-port
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
 
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` were run before
 hand-back (see the ladder above); `#[expect(…, reason = "…")]` is used only where the injected
@@ -1773,7 +1944,10 @@ module would otherwise report dead code.
    registration ...)` and the pin's equip double-apply `blocked(...)`
    there); chestplate tested (0.2.9, above — armour fold at multiplier
    16, worn rows patched per stack; the same two `blocked(...)`
-   surfaces there). Remaining: leggings, boots and elytra, hammer,
+   surfaces there); leggings tested (0.2.10, above — armour fold at
+   multiplier 15 over `legging_plates`, worn rows patched per stack;
+   the same two `blocked(...)` surfaces there). Remaining: boots and
+   elytra, hammer,
    excavator, sickle, shears, bow/crossbow, shield, fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep

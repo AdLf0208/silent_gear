@@ -196,12 +196,39 @@
 #     the chest slot (worn readback asserted; hand contents not
 #     conserved, as AY).
 #     Derivation: evidence/silentgear/chestplate/derivation.md.
+#  BA. cross-gear refusals, leggings half: a pickaxe head and a sword
+#     blade on the leggings blueprint are refused by name
+#     (`... is not a silentgear:legging_plates.` — the jar's part item is
+#     singular `legging_plates`), and legging_plates on the pickaxe
+#     blueprint is refused the mirror way; no leggings appear.
+#  BB. lining refusal: leggings blueprint + legging_plates with no
+#     lining item is refused (`carry a silentgear:lining first.`).
+#  BC. iron leggings: leggings blueprint + legging_plates + lining
+#     assembles `silentgear:leggings` from iron plates and a leather
+#     lining (durability 225 = 15 x iron armor_durability 15,
+#     armor/leggings 5, toughness 0); held patch carries max_damage
+#     225 plus the two worn attribute rows at slot legs and the gear
+#     component. A vanilla minecraft:iron_leggings is held first as
+#     the differential (no gear component, no patch rows).
+#  BD. equip: `ctl use-item` on the held iron leggings puts them in
+#     the legs slot; `ctl inventory` readback parses armor[2]
+#     (internal slot 38) carrying the same patch + gear component.
+#     (The hand copy is not conserved at this pin — equip_use
+#     double-applies, count 2 after equipping; recorded blocked(...)
+#     in notes.md.)
+#  BE. diamond leggings: assembles 495/6/8 (15 x 33,
+#     armor/leggings 6, generic armor_toughness 8 folded from the
+#     jar); vanilla minecraft:diamond_leggings held as differential
+#     (item defaults 6/2, no gear component); equip puts diamond in
+#     the legs slot (worn readback asserted; hand contents not
+#     conserved, as BD).
+#     Derivation: evidence/silentgear/leggings/derivation.md.
 #
-# SELFTEST=1 inverts the iron chestplate's held armor-row expectation
-# (phase AX expects the diamond amount 8.0 instead of iron's 6.0), so
-# the run must exit 1 at phase AX, after every pickaxe … helmet leg has
-# passed; that proves the chestplate patch assertion can fail. (Phase
-# AS's expectation is no longer inverted; it was the helmet slice's
+# SELFTEST=1 inverts the iron leggings' held armor-row expectation
+# (phase BC expects the diamond amount 6.0 instead of iron's 5.0), so
+# the run must exit 1 at phase BC, after every pickaxe … chestplate leg
+# has passed; that proves the leggings patch assertion can fail. (Phase
+# AX's expectation is no longer inverted; it was the chestplate slice's
 # selftest point.)
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
@@ -1931,7 +1958,6 @@ jq -e '((.components // "") | contains("minecraft:max_damage\":240"))' <<<"$held
 jq -e '((.components // "") | contains("mineable") | not) and ((.components // "") | contains("incorrect_for") | not)' <<<"$held_cz" >/dev/null \
     || fail "the iron chestplate carries a tool patch it must not have: $held_cz"
 expected_iron_cz_armor_amount="amount:6.0d"
-if [ "$SELFTEST" = 1 ]; then expected_iron_cz_armor_amount="amount:8.0d"; fi
 jq -r '.components // ""' <<<"$held_cz" | grep -q "minecraft:armor.chestplate" \
     || fail "the iron chestplate carries no armor.chestplate attribute rows: $held_cz"
 jq -r '.components // ""' <<<"$held_cz" | grep -q "$expected_iron_cz_armor_amount" \
@@ -2032,4 +2058,219 @@ echo "  chestplate count after swap-equip: $(count silentgear:chestplate)"
 jq -e '.item == "silentgear:chestplate"' <<<"$chest1" >/dev/null \
     || fail "slot 37 lost the chestplate after the swap-equip: $chest1"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn"
+echo "== BA. controls: pickaxe head and sword blade are refused for the leggings; legging_plates refused for the pickaxe =="
+ctl command "gamemode creative" >/dev/null
+# The eight gear legs are done; start the leggings legs from an empty
+# inventory so every give lands in the hotbar (the helmet slice's run-1
+# finding).
+ctl command "clear @s" >/dev/null
+ctl command "clear @s silentgear:leggings" >/dev/null
+ctl command "clear @s silentgear:leggings_blueprint" >/dev/null
+ctl command "clear @s silentgear:legging_plates" >/dev/null
+ctl command "clear @s silentgear:lining" >/dev/null
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl command "clear @s silentgear:sword_blade" >/dev/null
+ctl command "clear @s silentgear:pickaxe_blueprint" >/dev/null
+ctl wait 4
+ctl give silentgear:leggings_blueprint 1 >/dev/null
+ctl give silentgear:lining 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl wait 4
+say "silentgear assemble leggings iron leather"
+wrong_pick_lg=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:legging_plates" | head -1 || true)
+echo "  refusal: $wrong_pick_lg"
+case "$wrong_pick_lg" in
+    *"a silentgear:pickaxe_head is not a silentgear:legging_plates."*) ;;
+    *) fail "a pickaxe head was not refused as legging plates: $wrong_pick_lg" ;;
+esac
+[ "$(count silentgear:leggings)" = 0 ] || fail "the wrong-head assembly added leggings"
+ctl command "clear @s silentgear:pickaxe_head" >/dev/null
+ctl give silentgear:sword_blade 1 >/dev/null
+ctl wait 4
+say "silentgear assemble leggings iron leather"
+wrong_sword_lg=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:legging_plates" | head -1 || true)
+echo "  refusal: $wrong_sword_lg"
+case "$wrong_sword_lg" in
+    *"a silentgear:sword_blade is not a silentgear:legging_plates."*) ;;
+    *) fail "a sword blade was not refused as legging plates: $wrong_sword_lg" ;;
+esac
+[ "$(count silentgear:leggings)" = 0 ] || fail "the wrong-blade assembly added leggings"
+ctl command "clear @s silentgear:sword_blade" >/dev/null
+ctl give silentgear:legging_plates 1 >/dev/null
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe iron wood"
+wrong_plates_pick_lg=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:pickaxe_head" | head -1 || true)
+echo "  refusal: $wrong_plates_pick_lg"
+case "$wrong_plates_pick_lg" in
+    *"a silentgear:legging_plates is not a silentgear:pickaxe_head."*) ;;
+    *) fail "legging plates were not refused as a pickaxe head: $wrong_plates_pick_lg" ;;
+esac
+[ "$(count silentgear:leggings)" = 0 ] || fail "the mirror refusal added leggings"
+ctl command "clear @s silentgear:pickaxe_blueprint" >/dev/null
+ctl wait 4
+
+echo "== BB. without a lining the leggings assembly is refused =="
+# Blueprint and plates are still carried; the lining is cleared.
+ctl command "clear @s silentgear:lining" >/dev/null
+ctl wait 4
+say "silentgear assemble leggings iron leather"
+no_lining_lg=$(ctl messages 10 | jq -r '.chat[]' | grep -i "carry a silentgear:lining first" | head -1 || true)
+echo "  refusal: $no_lining_lg"
+[ -n "$no_lining_lg" ] || fail "leggings with no lining were not refused for the lining"
+[ "$(count silentgear:leggings)" = 0 ] || fail "the lining refusal still built leggings"
+ctl give silentgear:lining 1 >/dev/null
+ctl wait 4
+
+echo "== BC0. differential: vanilla iron leggings carry no gear component or patch rows =="
+ctl command "clear @s minecraft:iron_leggings" >/dev/null
+ctl give minecraft:iron_leggings 1 >/dev/null
+ctl wait 4
+[ "$(count minecraft:iron_leggings)" = 1 ] || fail "the vanilla iron leggings give did not land exactly one"
+vislot=$(ctl inventory | jq -r '[.hotbar[] | select(.item == "minecraft:iron_leggings") | .slot][0] // empty')
+echo "  vanilla iron leggings hotbar slot: ${vislot:-none}"
+[ -n "$vislot" ] || fail "the vanilla iron leggings are not in the hotbar"
+ctl select $((vislot + 1)) >/dev/null
+ctl wait 4
+held_vanilla_iron_lg=$(held)
+echo "  held (vanilla iron leggings): $held_vanilla_iron_lg"
+jq -e '.item == "minecraft:iron_leggings" and (.max_damage == 225)' <<<"$held_vanilla_iron_lg" >/dev/null \
+    || fail "the vanilla iron leggings differential is wrong: $held_vanilla_iron_lg"
+jq -e '((.components // "") | contains("silentgear:gear") | not)' <<<"$held_vanilla_iron_lg" >/dev/null \
+    || fail "the vanilla iron leggings carry a gear component: $held_vanilla_iron_lg"
+jq -e '((.components // "") | contains("armor.leggings") | not)' <<<"$held_vanilla_iron_lg" >/dev/null \
+    || fail "the vanilla iron leggings carry attribute patch rows: $held_vanilla_iron_lg"
+ctl command "clear @s minecraft:iron_leggings" >/dev/null
+ctl wait 4
+
+echo "== BC. legging_plates + lining assemble the iron leggings (225, armor 5, toughness 0) =="
+say "silentgear assemble leggings iron leather"
+built_lg=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:leggings from iron and leather: durability=225/225 armor=5 armor_toughness=0 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_lg"
+[ -n "$built_lg" ] || fail "the iron leggings assembly gave no line (refused?)"
+[ "$(count silentgear:leggings)" = 1 ] || fail "the iron leggings assembly did not give exactly one leggings"
+[ "$(count silentgear:legging_plates)" = 0 ] || fail "the legging plates were not consumed"
+[ "$(count silentgear:lining)" = 0 ] || fail "the lining was not consumed (leggings)"
+[ "$(count silentgear:leggings_blueprint)" = 0 ] || fail "the leggings blueprint was not consumed"
+
+inv=$(ctl inventory)
+lgslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:leggings") | select((.components // "") | contains("durability:225")) | .slot][0] // empty' <<<"$inv")
+echo "  iron leggings hotbar slot: ${lgslot:-none}"
+[ -n "$lgslot" ] || fail "the iron leggings are not in the hotbar: $inv"
+ctl select $((lgslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+lgline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=225/225 armor=5 armor_toughness=0 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  stats (iron leggings): $lgline"
+[ -n "$lgline" ] || fail "the iron leggings stat block read back wrong"
+held_lg=$(held)
+echo "  held (iron leggings): $held_lg"
+jq -e '.item == "silentgear:leggings" and ((.components // "") | contains("gear_type:\"silentgear:leggings\"") and contains("part:\"silentgear:lining\""))' <<<"$held_lg" >/dev/null \
+    || fail "the iron leggings' gear component is wrong: $held_lg"
+jq -e '((.components // "") | contains("minecraft:max_damage\":225"))' <<<"$held_lg" >/dev/null \
+    || fail "the iron leggings' max_damage patch is not 225: $held_lg"
+jq -e '((.components // "") | contains("mineable") | not) and ((.components // "") | contains("incorrect_for") | not)' <<<"$held_lg" >/dev/null \
+    || fail "the iron leggings carry a tool patch they must not have: $held_lg"
+expected_iron_lg_armor_amount="amount:5.0d"
+if [ "$SELFTEST" = 1 ]; then expected_iron_lg_armor_amount="amount:6.0d"; fi
+jq -r '.components // ""' <<<"$held_lg" | grep -q "minecraft:armor.leggings" \
+    || fail "the iron leggings carry no armor.leggings attribute rows: $held_lg"
+jq -r '.components // ""' <<<"$held_lg" | grep -q "$expected_iron_lg_armor_amount" \
+    || fail "the iron leggings' armor row amount is not $expected_iron_lg_armor_amount (iron folds armor/leggings 5.0): $held_lg"
+jq -r '.components // ""' <<<"$held_lg" | grep -q "amount:0.0d" \
+    || fail "the iron leggings' toughness row amount is not 0.0d: $held_lg"
+jq -r '.components // ""' <<<"$held_lg" | grep -q 'slot:"legs"' \
+    || fail "the iron leggings' attribute rows are not slot legs: $held_lg"
+
+echo "== BD. equipping the iron leggings: use-item swaps them into the legs slot =="
+ctl select $((lgslot + 1)) >/dev/null
+ctl wait 4
+ctl use-item >/dev/null
+ctl wait 10
+inv=$(ctl inventory)
+legs2=$(jq -c '.armor[2]' <<<"$inv")
+echo "  worn legs slot (iron leggings): $legs2"
+jq -e '.item == "silentgear:leggings"' <<<"$legs2" >/dev/null \
+    || fail "slot 38 (armor[2]) does not hold the iron leggings after use-item: $legs2"
+jq -e '((.components // "") | contains("gear_type:\"silentgear:leggings\"") and contains("durability:225"))' <<<"$legs2" >/dev/null \
+    || fail "the worn iron leggings lost their gear component: $legs2"
+jq -r '.components // ""' <<<"$legs2" | grep -q "amount:5.0d" \
+    || fail "the worn iron leggings' armor row amount is not 5.0d: $legs2"
+held_after_equip_lg=$(held)
+echo "  held after equip: $held_after_equip_lg"
+echo "  leggings count after equip: $(count silentgear:leggings)"
+# Pin finding (helmet/chestplate slices): equipping counts 2 afterwards —
+# the client predicts the swap (remote/use_item.rs equip_use) and the
+# server applies it again (use_hand.rs equip_use), so the worn copy
+# and the hand copy coexist in the snapshot. The worn slot-38
+# readback above is the assertion this slice owns; hand conservation
+# is recorded blocked(...) in notes.md, not asserted here.
+[ "$(count silentgear:leggings)" = 2 ] \
+    || fail "the pin equip duplication changed shape (count $(count silentgear:leggings), expected the documented 2)"
+
+echo "== BE. diamond leggings (495, armor 6, toughness 8), vanilla differential, equip swap =="
+ctl give silentgear:leggings_blueprint 1 >/dev/null
+ctl give silentgear:legging_plates 1 >/dev/null
+ctl give silentgear:lining 1 >/dev/null
+ctl wait 4
+leggings_before=$(count silentgear:leggings)
+say "silentgear assemble leggings diamond leather"
+built_dlg=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:leggings from diamond and leather: durability=495/495 armor=6 armor_toughness=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_dlg"
+[ -n "$built_dlg" ] || fail "the diamond leggings assembly gave no line (refused?)"
+[ "$(count silentgear:leggings)" = $((leggings_before + 1)) ] || fail "the diamond leggings assembly did not add exactly one leggings (before $leggings_before, now $(count silentgear:leggings))"
+
+inv=$(ctl inventory)
+dlgsslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:leggings") | select((.components // "") | contains("durability:495")) | .slot][0] // empty' <<<"$inv")
+echo "  diamond leggings hotbar slot: ${dlgsslot:-none}"
+[ -n "$dlgsslot" ] || fail "the diamond leggings are not in the hotbar: $inv"
+ctl select $((dlgsslot + 1)) >/dev/null
+ctl wait 4
+held_dlg=$(held)
+echo "  held (diamond leggings): $held_dlg"
+jq -e '.max_damage == 495' <<<"$held_dlg" >/dev/null \
+    || fail "the diamond leggings' max_damage is not the folded 495: $held_dlg"
+jq -r '.components // ""' <<<"$held_dlg" | grep -q "amount:6.0d" \
+    || fail "the diamond leggings' armor row amount is not 6.0d: $held_dlg"
+jq -r '.components // ""' <<<"$held_dlg" | grep -q "amount:8.0d" \
+    || fail "the diamond leggings' toughness row amount is not 8.0d (jar armor_toughness): $held_dlg"
+
+ctl command "clear @s minecraft:diamond_leggings" >/dev/null
+ctl give minecraft:diamond_leggings 1 >/dev/null
+ctl wait 4
+[ "$(count minecraft:diamond_leggings)" = 1 ] || fail "the vanilla diamond leggings give did not land exactly one"
+vdlgsslot=$(ctl inventory | jq -r '[.hotbar[] | select(.item == "minecraft:diamond_leggings") | .slot][0] // empty')
+echo "  vanilla diamond leggings hotbar slot: ${vdlgsslot:-none}"
+[ -n "$vdlgsslot" ] || fail "the vanilla diamond leggings are not in the hotbar"
+ctl select $((vdlgsslot + 1)) >/dev/null
+ctl wait 4
+held_vanilla_diamond_lg=$(held)
+echo "  held (vanilla diamond leggings): $held_vanilla_diamond_lg"
+jq -e '.item == "minecraft:diamond_leggings" and (.max_damage == 495)' <<<"$held_vanilla_diamond_lg" >/dev/null \
+    || fail "the vanilla diamond leggings differential is wrong: $held_vanilla_diamond_lg"
+jq -e '((.components // "") | contains("silentgear:gear") | not)' <<<"$held_vanilla_diamond_lg" >/dev/null \
+    || fail "the vanilla diamond leggings carry a gear component: $held_vanilla_diamond_lg"
+ctl command "clear @s minecraft:diamond_leggings" >/dev/null
+ctl wait 4
+
+ctl select $((dlgsslot + 1)) >/dev/null
+ctl wait 4
+ctl use-item >/dev/null
+ctl wait 10
+inv=$(ctl inventory)
+legs2=$(jq -c '.armor[2]' <<<"$inv")
+echo "  worn legs slot (diamond leggings): $legs2"
+jq -e '.item == "silentgear:leggings" and ((.components // "") | contains("durability:495"))' <<<"$legs2" >/dev/null \
+    || fail "slot 38 does not hold the diamond leggings after the swap-equip: $legs2"
+jq -r '.components // ""' <<<"$legs2" | grep -q "amount:8.0d" \
+    || fail "the worn diamond leggings' toughness row amount is not 8.0d: $legs2"
+held_swapped_lg=$(held)
+echo "  held after swap-equip: $held_swapped_lg"
+echo "  leggings count after swap-equip: $(count silentgear:leggings)"
+# Same pin double-apply as BD: the worn diamond readback above is the
+# assertion; hand contents after an equip are not conserved at this pin
+# (blocked(...) in notes.md), so no hand assertion is made here.
+jq -e '.item == "silentgear:leggings"' <<<"$legs2" >/dev/null \
+    || fail "slot 38 lost the leggings after the swap-equip: $legs2"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the leggings by name (silentgear:legging_plates), legging_plates was refused for the pickaxe, and a missing lining was refused; an iron leggings assembled from iron plates + leather lining (225 = 15x15, armor 5, toughness 0, legs attribute rows + gear component, vanilla iron leggings differential without either) and equipped into armor[2]/slot 38 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond leggings assembled (495 = 15x33, armor 6, toughness 8 folded, vanilla diamond differential) and equipped into armor[2] with its patch read back worn"
