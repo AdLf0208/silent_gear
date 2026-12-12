@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.10**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.11**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -56,7 +56,12 @@ leggings, below)**: gap 2's third armour piece —
 15 × `armor_durability`, worn `armor/leggings` + `armor_toughness` rows
 patched per stack) and is equip-proven in game (worn armor[2]/slot-38
 readback; the same two `blocked(...)` surfaces as the helmet and
-chestplate); the other
+chestplate). **0.2.11 (the boots, below)**: gap 2's fourth armour piece —
+`silentgear:boots` assembles on the same armour fold (durability =
+13 × `armor_durability`, worn `armor/boots` + `armor_toughness` rows
+patched per stack) and is equip-proven in game (worn armor[3]/slot-39
+readback; the same two `blocked(...)` surfaces as the helmet,
+chestplate and leggings); the other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -1879,30 +1884,186 @@ the worn armor[2]/slot-38 readback. Blocked: the custom magic-armour
 attribute and the pin's equip double-apply (count 2 after equipping).
 Unit 53→57, red-first TDD.
 
+## Tenth gear: the boots (0.2.11, 2026-12-12)
+
+Gap 2's fourth armour piece, on the helmet/chestplate/leggings armour
+fold. Evidence: `../_shared/evidence/silentgear/boots/` (`derivation.md`,
+stated before playing with per-piece verdicts; `test-red.log`,
+`test-green.log`, ladder logs, `e2e-default.log`, `e2e-selftest.log`,
+preserved harness run 1 of the default leg).
+
+**Spelling verified from the jar (the brief name was correct):** the
+main part item is **`silentgear:boot_plates`** (singular "boot":
+`silentgear_parts/boot_plates.json`, the compound recipe
+`recipe/gear/boot_plates.json`, both gear recipes and the lang key).
+There is no `boots_plates` or `boots_head` item; the gear type/item
+`silentgear:boots` is plural, as the brief says.
+
+Derivation (jar + upstream source + pin data, in `derivation.md`):
+gear type `silentgear:boots` (under `armor`), main part item
+**`silentgear:boot_plates`** (`silentgear_parts/boot_plates.json`
+— there is no `boots_head` item; the plates are a compound part
+of a blueprint + 4 main materials), lining part
+**`silentgear:lining`** (part type `silentgear:lining` under the
+`armor` parent; traits only in this port's material table). Upstream
+has two gear recipes — plates alone (`gear/boots.json`) and
+plates + lining (`gear/boots_with_lining.json`); this slice's
+command follows the with-lining recipe (recorded deviation: the plain
+recipe is not modelled, and the 4-material compound fold collapses to
+the one plates-material word, as every head's and the other plates'
+did). Blueprint `silentgear:boots_blueprint` (recipe pattern
+`# #` / `# #`).
+
+**Armour fold verdict:** `GearTypes.BOOTS` takes durability stat
+`ARMOR_DURABILITY` with multiplier **13** (`GearTypes.java:260-265`;
+`GearType.getBaseDurability` rounds multiplier × folded value), and
+`GearArmorItem.buildAttributes` writes worn rows from
+`armor/boots` (the property key's gear-type suffix,
+`PropertyKey.java:135-140`) and the generic `armor_toughness`. Jar
+`main` values fold to: **iron plates — max damage round(13 × 15) =
+195, armor 2, toughness 0** (identical to vanilla's iron boots);
+**diamond plates — round(13 × 33) = 429, armor 3, toughness 8**
+(the folded generic toughness; vanilla diamond boots are 2 — the jar
+number is folded, not corrected). Those folds live in
+`assemble_boots` on the shared `assemble_armour` helper (new
+`armor_boots` fields on the material table, **extending** each
+per-material line — the leggings slice's slip lesson; this slice's
+first material edit duplicated wood's line and dropped flint's/leather's,
+caught by reading the table back and fixed before the ladder).
+
+**Template/patch verdict:** `silentgear:boots` is declared from
+`minecraft:iron_boots` (measured 26.3 `items.json`: max_damage 195,
+armor 2.0 + toughness 0.0 rows at slot `feet`, id
+`minecraft:armor.boots`, `equippable` slot `feet`). Assembly
+patches only `minecraft:max_damage` (folded durability) and
+`minecraft:attribute_modifiers` (armor + toughness rows, slot `feet`,
+id `minecraft:armor.boots`) — no `minecraft:tool` (boots must not
+mine), and `speed_factor` is 1.0 for boots. Recorded deviations: the
+worn asset stays the iron template's (upstream rewrites equippable
+asset + dyed colour per material, `GearArmorItem.java:50-71` — gap 6);
+enchantable stays the item's 9 (folded 14/10 is a readout — gap 7).
+
+**Blocked surfaces (kept, re-verified):**
+- `blocked(SgAttributes.MAGIC_ARMOR custom attribute registration — no
+  attribute-registration surface is used by this port)`: upstream adds
+  folded magic armour (iron 6, diamond 4) onto its custom attribute;
+  not applied, not claimed. Knockback resistance folds to 0 in the
+  proved legs, so its branch never fires.
+- `blocked(pinned equip_use double-apply — client prediction
+  (remote/use_item.rs) and server (use_hand.rs) both swap, so an
+  equipped stack is duplicated in the snapshot, count 2 after
+  equipping)`: re-measured in game at BI. The worn slot-39 readback
+  is proved; hand conservation after an equip is not asserted (the
+  count shape is asserted as the documented pin shape, not hidden).
+
+In-game run at `11cd443` on the launcher-built 0.2.11 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken or
+claimed), parsed values:
+
+- BF: `a silentgear:pickaxe_head is not a silentgear:boot_plates.`,
+  `a silentgear:sword_blade is not a silentgear:boot_plates.` and
+  the mirror `a silentgear:boot_plates is not a
+  silentgear:pickaxe_head.` — verbatim, boots count 0 (E/I/O/V/
+  AC/AJ/AQ/AV/BA are the other halves, green in the same run).
+- BG: `carry a silentgear:lining first.` (blueprint + plates carried,
+  no lining), boots count 0.
+- BH0 differential: held vanilla `minecraft:iron_boots` —
+  `count:1, max_damage:195`, no `silentgear:gear`, no
+  `armor.boots` patch rows.
+- BH: `Assembled silentgear:boots from iron and leather:
+  durability=195/195 armor=2 armor_toughness=0 enchantment_value=14
+  tier=iron`; held patch rows `amount:2.0d` (armor) and `amount:0.0d`
+  (toughness), both `slot:"feet"`, `max_damage:195`, gear component
+  with parts main iron + lining leather; no tool-patch keys; inputs
+  consumed.
+- BI: `ctl use-item` → worn `armor[3]` (internal slot 39, ctl slot
+  503) holds the iron boots with the same 2.0d/0.0d rows + gear
+  component (`"part":"feet","slot":503` parsed); total count reads
+  **2** (the pin duplication above, asserted as the documented
+  shape, not hidden).
+- BJ: `Assembled silentgear:boots from diamond and leather:
+  durability=429/429 armor=3 armor_toughness=8 enchantment_value=10
+  tier=diamond`; held rows `amount:3.0d` / `amount:8.0d`,
+  `max_damage` 429; vanilla `minecraft:diamond_boots` held as
+  differential (429, no gear component — its item-default toughness
+  2 is not in the patch snapshot, so the SG 8.0d patch row is the
+  differential); equip → worn slot holds diamond (429, 8.0d row,
+  slot 503), count 3 total.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate and
+  leggings legs green in the same run: stone 8/6, obsidian
+  188/timeout-240, oak log 10/8, creaking heart 38/timeout-44, dirt
+  3/2, muddy roots 3/timeout-3, hay 3/2, sculk catalyst 12/timeout-13,
+  pumpkin 20/20, cobweb 8/8, stick control, E/I/O/V/AC/AJ/AQ/AV/BA
+  refusals.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through BI's
+predecessors, then BH expects the diamond armor amount 3.0 →
+`FAIL: the iron boots' armor row amount is not amount:3.0d
+(iron folds armor/boots 2.0): …` + `EXIT:1`. (The selftest point
+moved from the leggings armor row BC to the boots armor row BH;
+BC now always expects 5.0.)
+
+Harness findings (not product defects; logs preserved): default
+run 1 died at the shovel gate R — the iron 4th tick beat the shared
+3-tick budget (`e2e-default-run1-shovelgate.txt`), the documented
+phase-sensitive flake from the shovel/hoe slices; the rerun (run 2,
+preserved as `e2e-default.log`) PASSED with every leg green. The
+assertion was never weakened.
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the in-port compile leases — the red
+test lease and one combined lease for fmt-apply/test/clippy/
+fmt-check/package×2/check/fits; the launcher legs lease themselves
+with `BUILD_LOCAL` unset): unit **61 passed** (was 57; red first:
+`test-red.log` TEST_EXIT:101, 2 errors missing `BOOTS` /
+`assemble_boots`), clippy `-D warnings` EXIT:0, `cargo fmt
+--check` EXIT:0, package ×2 byte-identical (`cmp` clean), `check`
+EXIT:0 (`silentgear 0.2.11`), `fits` EXIT:0 (`11cd443  made for`),
+`verify-sdk-package.py` 1/1 EXIT:0, launcher legs above EXIT:0 /
+SELFTEST EXIT:1.
+
+### Package (0.2.11)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 96,943 | `ed82e49c1c599d2d3947c20c2735c24090e6b1510f75184a6782f7732302484f` |
+
+159 entries (was 146; +13 boots files), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game run above; not published by this slice (the orchestrator
+appends it to the retained MR).
+
+### Changelog (0.2.11)
+
+Fourth armour piece: `silentgear:boots` assembles from
+`boots_blueprint` + `boot_plates` + `lining` on the armour fold —
+durability = 13 x folded `armor_durability` (iron 195, diamond 429),
+worn `armor/boots` + `armor_toughness` rows (iron 2/0, diamond 3/8)
+patched per stack at slot feet over the `minecraft:iron_boots`
+template, no tool patch, no break-speed rescale; the tooltip attaches
+to the boots and `boot_plates` joins every gear's cross-refusal list.
+Proven in game: held patch rows + gear component read back, vanilla
+iron/diamond boots differentials, and `ctl use-item` equip with the
+worn armor[3]/slot-39 readback. Blocked: the custom magic-armour
+attribute and the pin's equip double-apply (count 2 after equipping).
+Unit 57-61, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **armour, fourth piece (the boots)**: the next piece in
-gap 2's remaining armour list after the leggings
-(`silentgear:boots` under `armor`; `GearArmorItem`, durability
-stat `armor_durability`, multiplier **13** per
-`GearTypes.BOOTS` (`GearTypes.java:260-265`), parts
-`boot_plates` (main; compound of a blueprint + 4 main materials per
-`recipe/gear/boot_plates.json`) + lining, worn rows at slot `feet`).
-Assertion to re-derive before playing: assemble iron boots declared
-from `minecraft:iron_boots` (expected fold from the jar
-`armor/boots` values: iron 13 × 15 = **195** max damage,
-`armor/boots` 2, toughness 0 — vanilla's numbers; diamond 13 × 33
-= **429**, `armor/boots` 3, toughness 8 folded), read back held
-patch rows + gear component, equip and assert the worn readback at
-`ctl inventory` armor[3] (internal slot 39, ctl slot 503) — or record
-`blocked(<symbol>)` per absent surface as the helmet/chestplate/
-leggings slices did. Tier `deep`, as recorded. Re-derive first: the
-jar boot_plates part and recipe shape (plates-only vs with-lining,
-blueprint pattern `# #`/`# #`), the armour fold per piece
-(multiplier per `GearTypes.BOOTS`, `armor/boots` material values),
-template choice, and the equip surface (worn readback only — hand
-conservation stays blocked at this pin, with the MAGIC_ARMOR custom
-attribute).
+Gap 2 — **armour, fifth piece (the elytra)**: `silentgear:elytra`
+under `armor` (`GearTypes.ELYTRA`, `GearTypes.java:266-271`,
+durability stat `armor_durability`, multiplier **25**), main part
+`elytra_wings` (compound part per `recipe/gear/elytra_wings.json`)
++ lining, worn at the chest slot. Re-derive first, then assert: the
+jar wings part/recipe shape (wings-only vs with-lining), the armour
+fold per piece (multiplier 25 x folded `armor_durability`; iron
+25 x 15 = **375** expected max damage — but re-derive the worn rows:
+vanilla's elytra carries no armor attribute rows, so the
+`armor/<piece>` key, template choice (`minecraft:elytra`) and the
+equip surface (worn readback at `ctl inventory` armor[1], internal
+slot 37, ctl slot 501 — or `blocked(<symbol>)` per absent surface,
+hand conservation and MAGIC_ARMOR staying blocked) must all be
+proven from the jar and pin before playing. Tier `deep`, as recorded.
 
 ## Skills
 
@@ -1946,8 +2107,10 @@ module would otherwise report dead code.
    16, worn rows patched per stack; the same two `blocked(...)`
    surfaces there); leggings tested (0.2.10, above — armour fold at
    multiplier 15 over `legging_plates`, worn rows patched per stack;
-   the same two `blocked(...)` surfaces there). Remaining: boots and
-   elytra, hammer,
+   the same two `blocked(...)` surfaces there); boots tested (0.2.11,
+   above — armour fold at multiplier 13 over `boot_plates`, worn rows
+   patched per stack; the same two `blocked(...)` surfaces there).
+   Remaining: elytra, hammer,
    excavator, sickle, shears, bow/crossbow, shield, fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep

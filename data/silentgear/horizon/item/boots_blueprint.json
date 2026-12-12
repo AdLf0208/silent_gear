@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:stick",
+  "components": {
+    "minecraft:item_name": {
+      "translate": "item.silentgear.boots_blueprint"
+    }
+  }
+}

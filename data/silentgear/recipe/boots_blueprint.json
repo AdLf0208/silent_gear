@@ -1,0 +1,16 @@
+{
+  "category": "misc",
+  "group": "silentgear:blueprints/boots",
+  "key": {
+    "#": "#silentgear:blueprint_paper"
+  },
+  "pattern": [
+    "# #",
+    "# #"
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:boots_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}

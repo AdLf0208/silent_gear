@@ -30,6 +30,9 @@
     "silentgear:chestplate_blueprint",
     "silentgear:legging_plates",
     "silentgear:leggings",
-    "silentgear:leggings_blueprint"
+    "silentgear:leggings_blueprint",
+    "silentgear:boot_plates",
+    "silentgear:boots",
+    "silentgear:boots_blueprint"
   ]
 }

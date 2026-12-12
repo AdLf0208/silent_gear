@@ -1,0 +1,7 @@
+{
+  "template": "minecraft:iron_boots",
+  "components": {
+    "minecraft:item_model": "silentgear:boots",
+    "minecraft:item_name": { "translate": "item.silentgear.boots" }
+  }
+}
