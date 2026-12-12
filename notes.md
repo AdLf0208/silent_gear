@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.14**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.16**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -84,7 +84,13 @@ modifiers: iron 250/6/14, diamond 1561/8/10) over this mod's own
 `#silentgear:mineable/sickle` tag, and breaks same-block plant
 neighbours in a horizontal ±4 plane in game (upstream
 `BreakEventHandler`, not `IAoeTool`); the right-click area harvest is
-`blocked(...)` there. The other
+`blocked(...)` there. **0.2.16 (the shears, below)**: gap 2's tenth
+tool family — `silentgear:shears` assembles from a `shear_blades` +
+rod on its own shears-branch rules (the vanilla shears rules scaled
+by folded/6, written by the patch itself) with a durability-only
+fold modifier (iron 238/6/14, diamond 1486/8/10) over the
+`minecraft:shears` template, and breaks single blocks in game; the
+`can_shear` loot gate is `blocked(...)` there. The other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -2723,30 +2729,198 @@ centre in 1 tick with 9 wear. The right-click area harvest is
 recorded `blocked(loot-table sampling ...)`. Unit 74-80, red-first
 TDD.
 
+## Fifteenth gear: the shears (0.2.16, 2026-12-12)
+
+Gap 2's tenth tool family, on its own shears-branch drivers (neither
+the digger route, nor the sword branch, nor either area route).
+Evidence: `../_shared/evidence/silentgear/shears/` (`derivation.md`,
+stated before playing; `test-red.log`, `test-green.log`, ladder logs,
+`e2e-default.log`, `e2e-selftest.log`, plus preserved harness-failure
+runs).
+
+**Fold verdict: a fourth shape — durability MULTIPLY_BASE −0.048
+only, derived from the jar.** `shear_blades.json`'s own properties
+are attack ADD 4.0 (not driven, as every gear), `repair_efficiency`
+1.25 (readout only) and durability MULTIPLY_BASE −0.048; there is no
+harvest_speed or enchantment_value modifier. Unlike the hammer and
+excavator heads (1.0/−0.5/−0.5) and the sickle blade (none), the
+blades carry only the durability one. Folds: **iron 238/6/14/iron,
+diamond 1486/8/10/diamond** (`assemble_shears` appending only that
+modifier; the material table is untouched). Iron 238 is exactly
+vanilla shears' durability.
+
+Derivation (jar + `javap` on the jar classes + upstream source, in
+`derivation.md`): gear type `silentgear:shears` (directly under
+`harvest_tool`), main part item **`silentgear:shear_blades`**
+(compound recipe `recipe/gear/shears_head.json` = blueprint + **2**
+main materials, counted in the jar; collapsed to the one
+blades-material word as every prior slice — gap 4). Gear recipe
+`recipe/gear/shears.json` = shear_blades + rod part_type. Blueprint
+`silentgear:shears_blueprint` (recipe pattern ` #`/`#/` — the jar's,
+unlike every prior blueprint).
+
+**Drivers verdict: the shears' own rules, no area, no tier gate.**
+Jar `GearShearsItem extends ShearsItem implements GearTool` — not a
+`GearDiggerTool`, so no incorrect-blocks rule and no mineable tag;
+not `IAoeTool` and not `BreakEventHandler`, so single blocks only.
+Its `createToolProperties` (jar bytecode, upstream lines 51-67)
+mimics vanilla shears scaled by folded/6: cobweb mines-and-drops at
+15×adj, leaves override at 15×adj, wool at 5×adj, vine+glow lichen
+at 2×adj, default mining speed 1.0, wear 1. Template:
+`minecraft:shears` (26.3's shears item; there is no
+`minecraft:iron_shears` id — its own components are max_damage 238
+and the same four rules unscaled). The assembly patch replaces
+`minecraft:max_damage` and `minecraft:tool` with those scaled rules
+(26.3's `shears_*_breaking_speed` tags name the same sets);
+`default_mining_speed` 1.0 is written unscaled, and `speed_factor`
+returns 1.0 for the shears so the hook never rescales them (a
+digger-style rescale would double-apply on ruled blocks and wrongly
+scale the off-rule default). Enchantable stays the template's
+(absent — gap 7). Recorded deviation: wear is patch-fixed at 1;
+upstream's fire-tag refinement (`getDamageOnBlockBreak` → the
+`GearTool` default, wear 0 on fire-tag leaves) is not modelled.
+
+**Shear-gated loot: `blocked(minecraft:tool/can_shear exact
+minecraft:shears match_tool for silentgear:shears)`.** 26.3's
+`can_shear` predicate matches the exact item id `minecraft:shears`,
+which a `silentgear:shears` stack never satisfies at this pin, and
+the SDK has no per-item loot-predicate surface to widen it. So glow
+lichen and vine drop nothing, cobweb drops string (the loot table's
+non-shear alternative, not the cobweb item) and leaves fall to the
+sapling/stick pools; the legs assert those alternatives as correct,
+never as missing. Sheep shearing (`interactLivingEntity`) rides the
+same blocked row and is not exercised. Armour-scope `blocked(...)`
+rows do not apply to this tool piece and stand unchanged.
+
+In-game run at `11cd443` on the launcher-built 0.2.16 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken or
+claimed), parsed values:
+
+- CO: `a silentgear:sickle_blade is not a silentgear:shear_blades.`,
+  `a silentgear:excavator_head is not a silentgear:shear_blades.` and
+  the mirrors `a silentgear:shear_blades is not a
+  silentgear:sickle_blade.` / `...excavator_head.` — verbatim,
+  shears, sickle and excavator counts 0 (all prior refusal halves
+  green in the same run).
+- CP: `carry a silentgear:rod first.`, shears count 0.
+- CQ differential: held vanilla `minecraft:shears` — `count:1,
+  max_damage:238`, no `silentgear:gear` (the chosen template).
+- CR: `Assembled silentgear:shears from iron and wood:
+  durability=238/238 harvest_speed=6 enchantment_value=14 tier=iron`;
+  held `max_damage:238`, patch carries cobweb (correct, 15.0f),
+  `#minecraft:shears_extreme_breaking_speed` (15.0f),
+  `#minecraft:shears_major_breaking_speed` (5.0f) and
+  `#minecraft:shears_minor_breaking_speed` (2.0f), gear component
+  with `durability:238`, `harvest_speed:6.0d`; inputs consumed.
+- CS: iron shears vs cobweb **`ticks:8`**, wear 0->1, drop
+  `{"minecraft:string":1}` (the can_shear alternative — asserted
+  as the pin-correct outcome, not the cobweb item).
+- CT: iron shears vs white wool **`ticks:5`**, wear 1->2, drop
+  `{"minecraft:white_wool":1}`.
+- CU: iron shears vs isolated glow lichen **`ticks:3`**, wear 2->3,
+  no drop; then a glow-lichen row: centre **`ticks:3`**, centre air,
+  neighbours at x=2/x=4 intact, damage 3->4 (no plant plane).
+- CV: iron shears vs stone (off-rule) timeout intact in the 16-tick
+  budget at the unscaled default speed 1.0, no drop, damage
+  unchanged at 4.
+- CW: `Assembled silentgear:shears from diamond and wood:
+  durability=1486/1486 harvest_speed=8 enchantment_value=10
+  tier=diamond`; held `max_damage:1486`, patch speeds
+  20.0/20.0/6.666667 (x4/3).
+- CX: diamond shears cobweb **`ticks:6`** + string, wool
+  **`ticks:4`** + wool, glow lichen **`ticks:3`** no drop, wear
+  0->1->2->3.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate,
+  leggings, boots, elytra, hammer, excavator and sickle legs green
+  in the same run (incl. hammer area legs stone 10/15/20/8/12,
+  excavator CB/CE/CF and sickle CL/CN).
+
+Harness findings (not product defects; logs preserved in the
+evidence dir, assertions never weakened): runs 1/2 played a stale
+launcher game (run without `--rebuild` reuses the previous build —
+probe preserved as `probe-stalegame.txt`); run 3 read the wool in
+10 ticks because the sacrificial-stone burn at (5,101,0) is occluded
+by the pickaxe legs' leftover obsidian at (2,101,0) and consumed no
+destroy delay (the shears legs now burn on the visible stone at
+(3,101,3), the sword legs' proven burn cell); runs 4/6 died at game
+launch under box contention (load 16, exit 3/no FAIL) and runs 1/5/7
+flaked on the known pre-existing shovel-gate and excavator
+ground-count tick races.
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the in-port compile leases — the red
+test lease and combined leases for fmt-apply/test/clippy/
+fmt-check/package x2/check/fits; the launcher legs lease themselves
+with `BUILD_LOCAL` unset): unit **85 passed** (was 80; red first:
+`test-red.log`, 8 missing-feature errors
+`SHEARS`/`SHEAR_BLADES`/`SHEARS_BLUEPRINT`/`assemble_shears`),
+clippy `-D warnings` EXIT:0, `cargo fmt --check` EXIT:0, package x2
+byte-identical (`cmp` clean), `check` EXIT:0 (`silentgear 0.2.16`),
+`fits` EXIT:0 (`11cd443  made for`), `verify-sdk-package.py` 1/1
+EXIT:0, launcher legs above EXIT:0 / SELFTEST EXIT:1.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through CQ,
+then CR expects the plain fold's durability 250 ->
+`FAIL: the iron shears stat block read back wrong (expected
+durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron:
+the shear blades carry durability MULTIPLY_BASE -0.048 only, so iron
+folds to 238, not the plain 250)` + `EXIT:1`. (The selftest point
+moved from the sickle fold CI to the shears fold CR; CI now always
+expects 6.)
+
+### Package (0.2.16)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 134,078 | `e1ba6b24370499324a23ad914fa550e50b5bf34f2a16deda51d0e043fd1cbfb1` |
+
+230 entries (was 217; +13 shears files), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game run above; not published by this slice (the orchestrator
+appends it to the retained PR).
+
+### Changelog (0.2.16)
+
+Tenth tool family: `silentgear:shears` assembles from
+`shears_blueprint` + `shear_blades` + rod on its own shears-branch
+drivers (the vanilla shears rules scaled by folded/6, carried by the
+assembly patch itself; no digger tier rule, no area) with the blades
+part's own durability modifier only (MULTIPLY_BASE -0.048: iron
+238/6/14, diamond 1486/8/10 — a fourth fold shape, verified from the
+jar, neither the hammer fold nor the plain fold) over the
+`minecraft:shears` template. Proven in game: cobweb in exactly 8
+ticks (iron) / 6 (diamond) with the string drop, white wool in
+exactly 5 / 4 ticks with its drop, glow lichen in exactly 3 / 3
+ticks with no drop and no plant plane (a row keeps its neighbours),
+and off-rule stone timing out intact at the unscaled default speed.
+The shear-gated loot (`can_shear` exact-id match) is recorded
+`blocked(...)`. Unit 80-85, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **tenth tool family (the shears)**: `silentgear:shears`
-under `harvest_tool` (`GearTypes.SHEARS`, parent
-`GearTypes.HARVEST_TOOL`, upstream `GearTypes.java` beside the
-sickle's), main part item from the jar (`silentgear_parts/shears*.json`
-— derive the exact part spelling first; it may be blade-like or a
-plates pair) + rod, blueprint `silentgear:shears_blueprint`.
-Re-derive first from the jar: the part's own fold modifiers (verify
-before coding — three different answers across hammer, excavator and
-sickle), the `GearShearsItem` class and its drivers (digger or
-sword-branch tool rules, which mineable tag `getToolBlockSet` names,
-and whether it inherits the sickle's `BreakEventHandler` plant plane
-or mines single blocks), and the template choice (26.3 has the
-`minecraft:iron_shears` template — state what the patch overrides and
-the deviation explicitly). Then assert in game: cross-gear refusals
-both ways vs the nearest parts (sickle_blade and the hoe head per the
-derivation, counts unchanged), iron shears assemble with held patch
-rows and gear component exact per the derivation, and the break legs
-the derivation fixes (isolated block ticks + drop + damage at both
-tiers; a plant-plane leg only if it carries one). Tier `deep`, as
-recorded; the armour set (helmet/chestplate/leggings/boots/elytra) is
-complete, and the digger / IAoeTool / BreakEventHandler routes are
-all proven machinery now.
+Gap 2 — **eleventh tool family (the bow)**: `silentgear:bow`
+(the jar's `GearTypes.BOW` beside the shears'), main part item from
+the jar (`silentgear_parts/bow*.json` — derive the exact part
+spellings first; a bow's limbs/string parts may not collapse to one
+head + rod) + rod/string parts per the jar gear recipe, blueprint
+`silentgear:bow_blueprint`. Re-derive first from the jar: the
+parts' own fold modifiers (verify before coding — four different
+answers now across hammer, excavator, sickle and shears), the
+`GearBowItem` class and its drivers (ranged-damage/draw properties
+instead of harvest ones, whether it reads folded speed/tier at all,
+and what `createToolProperties` or its ranged equivalent writes),
+and the template choice (26.3 `minecraft:bow` — state what the
+patch overrides). Then assert in game: cross-gear refusals both
+ways vs the nearest parts per the derivation (counts unchanged),
+iron bow assembles with held patch rows and gear component exact
+per the derivation, and a shot leg the derivation fixes (draw and
+release with an arrow, assert the spawned arrow entity and a target
+block/entity outcome read back through `ctl`, at both tiers'
+derived values). Tier `deep`, as recorded; the armour set is
+complete, and the digger / sword-branch / IAoeTool /
+BreakEventHandler / shears-branch routes are all proven machinery
+now — the bow is the first ranged family, so its drivers are the
+new derivation, not an inheritance.
 
 ## Skills
 
@@ -2810,10 +2984,15 @@ module would otherwise report dead code.
    modifiers, verified from the jar), plus the `BreakEventHandler`
    horizontal ±4 plant plane proven in game; the right-click area
    harvest is `blocked(loot-table sampling for an arbitrary block
-   state from an item use hook)` there).
+   state from an item use hook)` there);
+   shears tested (0.2.16, above — its own shears-branch drivers on
+   the `minecraft:shears` template with the blades' durability-only
+   fold modifier, verified from the jar; `blocked(minecraft:tool/
+   can_shear exact minecraft:shears match_tool for
+   silentgear:shears)` for shear-gated drops there).
    The armour set is complete.
    Remaining:
-   shears, bow/crossbow, shield, fishing rod,
+   bow/crossbow, shield, fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger

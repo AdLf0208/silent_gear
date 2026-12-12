@@ -46,6 +46,9 @@
     "silentgear:excavator_blueprint",
     "silentgear:sickle_blade",
     "silentgear:sickle",
-    "silentgear:sickle_blueprint"
+    "silentgear:sickle_blueprint",
+    "silentgear:shear_blades",
+    "silentgear:shears",
+    "silentgear:shears_blueprint"
   ]
 }

@@ -33,7 +33,10 @@
 // same area-break rules, and the sickle slice `silentgear:sickle` from
 // `silentgear:sickle_blade` + rod on the digger drivers with no blade
 // fold modifiers and its own horizontal plant-break rule (see
-// [`assemble_sickle`] and [`sickle_extra_is_target`]). The
+// [`assemble_sickle`] and [`sickle_extra_is_target`]), and the
+// shears slice `silentgear:shears` from `silentgear:shear_blades` +
+// rod on its own shears-branch tool rules (see [`assemble_shears`]
+// and [`tool_patch`]). The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
@@ -73,6 +76,9 @@ pub const EXCAVATOR: &str = "silentgear:excavator";
 /// The ninth tool family (jar gear type `silentgear:sickle`, directly
 /// under `harvest_tool`).
 pub const SICKLE: &str = "silentgear:sickle";
+/// The tenth tool family (jar gear type `silentgear:shears`, directly
+/// under `harvest_tool`).
+pub const SHEARS: &str = "silentgear:shears";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -101,6 +107,8 @@ pub const HAMMER_BLUEPRINT: &str = "silentgear:hammer_blueprint";
 pub const EXCAVATOR_BLUEPRINT: &str = "silentgear:excavator_blueprint";
 /// The sickle's reusable template (`silentgear:sickle_blueprint`).
 pub const SICKLE_BLUEPRINT: &str = "silentgear:sickle_blueprint";
+/// The shears' reusable template (`silentgear:shears_blueprint`).
+pub const SHEARS_BLUEPRINT: &str = "silentgear:shears_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -150,6 +158,10 @@ pub const EXCAVATOR_HEAD: &str = "silentgear:excavator_head";
 /// is `sickle_blade`; `sickle_head` is only the compound-part recipe's
 /// name).
 pub const SICKLE_BLADE: &str = "silentgear:sickle_blade";
+/// A pair of shear blades: the `main` part the shears need (the jar's
+/// part item is `shear_blades`; `shears_head` is only the
+/// compound-part recipe's name).
+pub const SHEAR_BLADES: &str = "silentgear:shear_blades";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -600,7 +612,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator and sickle (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle and shears (got {})",
                     stat.join(", ")
                 )
             }
@@ -925,6 +937,50 @@ pub fn assemble_excavator(head: &Material, rod: &Material) -> Result<GearStats, 
 /// diamond 1561/8/10/diamond (verified from the jar for this slice).
 pub fn assemble_sickle(head: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
     assemble(&[(PartType::Main, *head), (PartType::Rod, *rod)])
+}
+
+/// The shear blades part's own `durability` modifier
+/// (`silentgear_parts/shear_blades.json`: MULTIPLY_BASE −0.048 — the
+/// folded durability is 95.2% of the material's, which is what makes
+/// iron shear blades fold to vanilla shears' 238). It is the part's
+/// only fold modifier on the driven stats (its attack-speed ADD and
+/// repair efficiency are not driven, as for every gear).
+const SHEAR_BLADES_DURABILITY_MULTIPLY_BASE: f32 = -0.048;
+
+/// Assembles the shears' stat block from its blades (`main`) and rod
+/// parts. The folds are the plain harvest folds with the blades
+/// part's own durability modifier appended: iron 238/6/14/iron,
+/// diamond 1486/8/10/diamond (verified from the jar for this slice —
+/// unlike the hammer/excavator heads, the blades carry no
+/// harvest-speed or enchantment modifiers, and unlike the sickle
+/// blade they do carry the durability one).
+pub fn assemble_shears(head: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
+    if head.main == PartStats::DEFAULT {
+        return Err(AssembleError::NotGearMaterial(head.id.to_owned()));
+    }
+    let modifiers = |property: Property| {
+        let mut all = head.main.modifiers(property);
+        all.extend(rod.rod.modifiers(property));
+        all
+    };
+    let mut durability_modifiers = modifiers(Property::Durability);
+    durability_modifiers.push(Modifier::new(
+        SHEAR_BLADES_DURABILITY_MULTIPLY_BASE,
+        Operation::MultiplyBase,
+    ));
+    let durability = round_stat(fold(0.0, &durability_modifiers)).round();
+    if durability <= 0.0 {
+        return Err(AssembleError::NoDurability);
+    }
+    Ok(GearStats {
+        durability: durability as u32,
+        harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
+        enchantment_value: round_stat(fold(0.0, &modifiers(Property::EnchantmentValue))).round()
+            as u32,
+        harvest_tier: head.main.harvest_tier.unwrap_or(HarvestTier::Zero),
+        armor: 0.0,
+        armor_toughness: 0.0,
+    })
 }
 
 /// The shared `IAoeTool` digger fold (hammer and excavator): the head
@@ -1300,6 +1356,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble hammer <head> <rod>      build the hammer",
         "/silentgear assemble excavator <head> <rod>   build the excavator",
         "/silentgear assemble sickle <head> <rod>      build the sickle",
+        "/silentgear assemble shears <head> <rod>      build the shears",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -1357,7 +1414,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator or sickle fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle or shears fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -1378,6 +1435,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == HAMMER
         || record.gear_type == EXCAVATOR
         || record.gear_type == SICKLE
+        || record.gear_type == SHEARS
     {
         return Ok(());
     }
@@ -1396,11 +1454,16 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// exception: upstream sword-branch mining speeds are the template's fixed
 /// rule speeds (15 / max / 1.5), never the folded harvest speed, so its
 /// factor is 1.0 and the hook leaves a diamond sword's or dagger's speeds
-/// untouched. Armour (helmet, chestplate, leggings, boots, elytra) likewise returns 1.0: it has no
+/// untouched. The shears likewise return 1.0: upstream scales their
+/// rule speeds by folded/6 inside the tool patch itself (see
+/// [`tool_patch`]), so a hook rescale would double-apply on ruled
+/// blocks and wrongly scale the unscaled 1.0 default speed off-rule.
+/// Armour (helmet, chestplate, leggings, boots, elytra) likewise returns 1.0: it has no
 /// mining to rescale.
 pub fn speed_factor(record: &GearRecord) -> f32 {
     if record.gear_type == SWORD
         || record.gear_type == DAGGER
+        || record.gear_type == SHEARS
         || record.gear_type == HELMET
         || record.gear_type == CHESTPLATE
         || record.gear_type == LEGGINGS
@@ -1567,6 +1630,16 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// `hurtEnemy`'s invulnerability-time cut, is `blocked(...)` at this pin —
 /// see `notes.md`), and it is likewise declared from `iron_sword` (26.3
 /// has no vanilla dagger template).
+///
+/// The **shears** take a third branch: `GearShearsItem extends
+/// ShearsItem` (not a `GearDiggerTool`, not the sword branch) and
+/// writes its own rules — cobweb mines-and-drops, leaves/wool/
+/// vine+glow-lichen speed overrides — at 15/15/5/2 scaled by the
+/// folded harvest speed over 6, with default mining speed 1.0 and
+/// wear 1, and no tier rule. The patch therefore carries the scaled
+/// speeds itself (26.3's `shears_*_breaking_speed` tags name the same
+/// sets its own shears template uses) and [`speed_factor`] leaves the
+/// shears unrescaled.
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
     if record.gear_type == ELYTRA {
         // Upstream `GearElytraItem.buildAttributes` is not the armour
@@ -1654,6 +1727,51 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
             "minecraft:max_damage".to_owned(),
             Value::Int(i64::from(record.stats.durability)),
         )];
+    }
+    if record.gear_type == SHEARS {
+        // `GearShearsItem.createToolProperties`: the vanilla shears
+        // rules at 15/15/5/2 scaled by harvest/6 (the raw speed is
+        // clamped to >= 0.1 first upstream), default mining speed 1.0
+        // unscaled, wear 1. `overrideSpeed` rules carry no
+        // correct_for_drops field upstream, so none is written here;
+        // only the cobweb rule mines-and-drops.
+        let raw = record.stats.harvest_speed;
+        let adjusted = if raw.is_finite() && raw >= 0.1 {
+            raw / 6.0
+        } else {
+            0.1 / 6.0
+        };
+        let rule = |blocks: &str, correct: Option<i64>, base_speed: f32| {
+            let mut pairs = vec![("blocks".to_owned(), Value::Str(blocks.to_owned()))];
+            if let Some(correct) = correct {
+                pairs.push(("correct_for_drops".to_owned(), Value::Int(correct)));
+            }
+            pairs.push((
+                "speed".to_owned(),
+                Value::Double(f64::from(base_speed * adjusted)),
+            ));
+            Value::Compound(pairs)
+        };
+        let rules = vec![
+            rule("minecraft:cobweb", Some(1), 15.0),
+            rule("#minecraft:shears_extreme_breaking_speed", None, 15.0),
+            rule("#minecraft:shears_major_breaking_speed", None, 5.0),
+            rule("#minecraft:shears_minor_breaking_speed", None, 2.0),
+        ];
+        return vec![
+            (
+                "minecraft:max_damage".to_owned(),
+                Value::Int(i64::from(record.stats.durability)),
+            ),
+            (
+                "minecraft:tool".to_owned(),
+                Value::Compound(vec![
+                    ("rules".to_owned(), Value::List(rules)),
+                    ("default_mining_speed".to_owned(), Value::Double(1.0)),
+                    ("damage_per_block".to_owned(), Value::Int(1)),
+                ]),
+            ),
+        ];
     }
     let mineable_tag = match record.gear_type.as_str() {
         AXE => "#minecraft:mineable/axe",
@@ -3135,6 +3253,133 @@ mod tests {
     #[test]
     fn a_sickle_record_round_trips() {
         let record = sickle_record("iron", "wood");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    fn shears_record(head: &str, rod: &str) -> GearRecord {
+        let stats = assemble_shears(
+            &material(head).expect("shear blades material"),
+            &material(rod).expect("shears rod material"),
+        )
+        .expect("the shears assemble");
+        GearRecord {
+            gear_type: SHEARS.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{head}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn shears_fold_with_the_blades_durability_modifier_only() {
+        // Jar `silentgear_parts/shear_blades.json`: durability
+        // MULTIPLY_BASE -0.048 only (attack ADD and repair efficiency
+        // are not driven) — a fourth fold shape, neither the
+        // hammer/excavator halving fold nor the sickle's plain fold:
+        // iron 238/6/14, diamond 1486/8/10.
+        let iron = shears_record("iron", "wood");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.gear_type, SHEARS);
+        assert_eq!(iron.stats.durability, 238);
+        assert!((iron.stats.harvest_speed - 6.0).abs() < 1e-4);
+        assert_eq!(iron.stats.enchantment_value, 14);
+        assert_eq!(iron.stats.harvest_tier, HarvestTier::Iron);
+
+        let diamond = shears_record("diamond", "wood");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 1486);
+        assert!((diamond.stats.harvest_speed - 8.0).abs() < 1e-4);
+        assert_eq!(diamond.stats.enchantment_value, 10);
+        assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+    }
+
+    #[test]
+    fn a_shears_tool_patch_carries_the_scaled_shears_rules() {
+        // `GearShearsItem.createToolProperties` (jar): cobweb
+        // mines-and-drops plus leaves/wool/vine+glow-lichen speed
+        // overrides at 15/15/5/2 x (folded speed / 6), default mining
+        // speed 1.0, wear 1 — no tier incorrect rule, no digger tag.
+        // Diamond adj is 8/6, so iron's 15/15/5/2 become 20/20/6.667/2.667.
+        let patch = tool_patch(&shears_record("diamond", "wood"));
+        let find = |key: &str| {
+            patch
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(find("minecraft:max_damage"), Some(&Value::Int(1486)));
+
+        let Some(Value::Compound(tool)) = find("minecraft:tool") else {
+            panic!("the patch carries a minecraft:tool compound");
+        };
+        let field = |key: &str| tool.iter().find(|(name, _)| name == key).map(|(_, v)| v);
+        assert_eq!(field("damage_per_block"), Some(&Value::Int(1)));
+        assert_eq!(field("default_mining_speed"), Some(&Value::Double(1.0)));
+
+        let Some(Value::List(rules)) = field("rules") else {
+            panic!("the tool compound carries rules");
+        };
+        assert_eq!(rules.len(), 4);
+        assert_eq!(
+            rule_field(&rules[0], "blocks"),
+            Some(&Value::Str("minecraft:cobweb".to_owned()))
+        );
+        assert_eq!(
+            rule_field(&rules[0], "correct_for_drops"),
+            Some(&Value::Int(1))
+        );
+        // The 26.3 extreme tag is exactly the leaves set upstream names.
+        assert_eq!(
+            rule_field(&rules[1], "blocks"),
+            Some(&Value::Str(
+                "#minecraft:shears_extreme_breaking_speed".to_owned()
+            ))
+        );
+        // overrideSpeed rules carry no correct_for_drops field.
+        assert_eq!(rule_field(&rules[1], "correct_for_drops"), None);
+        assert_eq!(
+            rule_field(&rules[2], "blocks"),
+            Some(&Value::Str(
+                "#minecraft:shears_major_breaking_speed".to_owned()
+            ))
+        );
+        assert_eq!(rule_field(&rules[2], "correct_for_drops"), None);
+        assert_eq!(
+            rule_field(&rules[3], "blocks"),
+            Some(&Value::Str(
+                "#minecraft:shears_minor_breaking_speed".to_owned()
+            ))
+        );
+        assert_eq!(rule_field(&rules[3], "correct_for_drops"), None);
+        for (rule, want) in [(0, 20.0f64), (1, 20.0), (2, 20.0 / 3.0), (3, 8.0 / 3.0)] {
+            let Some(&Value::Double(speed)) = rule_field(&rules[rule], "speed") else {
+                panic!("rule {rule} carries a speed");
+            };
+            assert!(
+                (speed - want).abs() < 1e-4,
+                "rule {rule} speed was {speed}, expected {want} (15/15/5/2 x 8/6)"
+            );
+        }
+    }
+
+    #[test]
+    fn shears_are_not_rescaled_and_are_not_an_area_tool() {
+        // The patch carries the scaled speeds (adj = folded/6), so the
+        // break-speed hook leaves the shears at factor 1.0 at every
+        // tier (the sword-branch exception), and the shears implement
+        // neither IAoeTool nor BreakEventHandler (jar javap).
+        let diamond = shears_record("diamond", "wood");
+        assert!((speed_factor(&diamond) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 20.0) - 20.0).abs() < 1e-4);
+        assert!(!is_area_tool(SHEARS));
+    }
+
+    #[test]
+    fn a_shears_record_round_trips() {
+        let record = shears_record("iron", "wood");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
     }

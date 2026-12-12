@@ -1,0 +1,7 @@
+{
+  "template": "minecraft:shears",
+  "components": {
+    "minecraft:item_model": "silentgear:shears",
+    "minecraft:item_name": { "translate": "item.silentgear.shears" }
+  }
+}

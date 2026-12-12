@@ -1,0 +1,17 @@
+{
+  "category": "misc",
+  "group": "silentgear:blueprints/shears",
+  "key": {
+    "#": "#silentgear:blueprint_paper",
+    "/": "#c:rods/wooden"
+  },
+  "pattern": [
+    " #",
+    "#/"
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:shears_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}

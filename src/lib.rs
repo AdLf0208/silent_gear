@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,7 +11,7 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator and sickle (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle and shears (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks, and a sickle's same-block plant neighbours, as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
@@ -34,6 +34,10 @@
 //! the plain fold (its blade carries no fold modifiers), no `IAoeTool`
 //! boost, and `player_destroyed_block` breaking its same-block plant
 //! neighbours in the horizontal ±4 plane (upstream `BreakEventHandler`).
+//! The shears take a third branch (`GearShearsItem extends ShearsItem`):
+//! their patch carries the vanilla shears rules scaled by folded/6
+//! themselves, so the hook does not rescale them, and they break single
+//! blocks (neither `IAoeTool` nor `BreakEventHandler`).
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
@@ -51,12 +55,13 @@ use runtime::{
     DAGGER_BLUEPRINT, ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS, EXCAVATOR, EXCAVATOR_BLUEPRINT,
     EXCAVATOR_HEAD, GearRecord, HAMMER, HAMMER_BLUEPRINT, HAMMER_HEAD, HEAD, HELMET,
     HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS,
-    LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD,
-    SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE,
-    SWORD_BLUEPRINT, Value, aoe_break_speed, aoe_effective, aoe_similar, assemble, assemble_boots,
-    assemble_chestplate, assemble_elytra, assemble_excavator, assemble_hammer, assemble_helmet,
-    assemble_leggings, assemble_sickle, help_lines, is_area_tool, material, rescaled_speed,
-    sickle_extra_is_target, stats_line_with_damage, supported, tool_patch,
+    LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHEAR_BLADES, SHEARS, SHEARS_BLUEPRINT,
+    SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT,
+    SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, aoe_break_speed, aoe_effective,
+    aoe_similar, assemble, assemble_boots, assemble_chestplate, assemble_elytra,
+    assemble_excavator, assemble_hammer, assemble_helmet, assemble_leggings, assemble_shears,
+    assemble_sickle, help_lines, is_area_tool, material, rescaled_speed, sickle_extra_is_target,
+    stats_line_with_damage, supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -146,6 +151,8 @@ impl Hooks for Mod {
         r.item_part(excavator, GearTooltip);
         let sickle = r.item_key(SICKLE);
         r.item_part(sickle, GearTooltip);
+        let shears = r.item_key(SHEARS);
+        r.item_part(shears, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -755,6 +762,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -777,6 +785,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -799,6 +808,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -821,6 +831,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -843,6 +854,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -865,6 +877,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -887,6 +900,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
@@ -909,6 +923,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
@@ -931,6 +946,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
@@ -953,6 +969,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
@@ -975,6 +992,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: ELYTRA_BLUEPRINT,
             second_item: BINDING,
@@ -997,6 +1015,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: HAMMER_BLUEPRINT,
             second_item: ROD,
@@ -1019,6 +1038,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 SICKLE_BLADE,
+                SHEAR_BLADES,
             ],
             blueprint: EXCAVATOR_BLUEPRINT,
             second_item: ROD,
@@ -1041,8 +1061,32 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SHEAR_BLADES,
             ],
             blueprint: SICKLE_BLUEPRINT,
+            second_item: ROD,
+            second_kind: PartType::Rod,
+        }),
+        "shears" => Some(GearSpec {
+            output: SHEARS,
+            head: SHEAR_BLADES,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+                ELYTRA_WINGS,
+                HAMMER_HEAD,
+                EXCAVATOR_HEAD,
+                SICKLE_BLADE,
+            ],
+            blueprint: SHEARS_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
         }),
@@ -1065,7 +1109,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator and sickle, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle and shears, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -1118,6 +1162,8 @@ fn assemble_command(
         assemble_excavator(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else if spec.output == SICKLE {
         assemble_sickle(&head_material, &rod_material).map_err(|error| error.to_string())?
+    } else if spec.output == SHEARS {
+        assemble_shears(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),
@@ -1376,6 +1422,43 @@ mod tests {
             assert!(
                 other.other_heads.contains(&EXCAVATOR_HEAD),
                 "{gear} refuses an excavator head by name"
+            );
+        }
+    }
+
+    #[test]
+    fn the_shears_spec_names_its_blades_blueprint_and_rod() {
+        // Jar part item is `shear_blades` (`shears_head` is only the
+        // compound recipe's name); the spec refuses the nearest
+        // harvest heads by name, and every prior spec refuses the
+        // blades.
+        let spec = gear_spec("shears").expect("the shears are buildable");
+        assert_eq!(spec.output, SHEARS);
+        assert_eq!(spec.head, SHEAR_BLADES);
+        assert_eq!(spec.blueprint, SHEARS_BLUEPRINT);
+        assert_eq!(spec.second_item, ROD);
+        assert!(spec.other_heads.contains(&SICKLE_BLADE));
+        assert!(spec.other_heads.contains(&EXCAVATOR_HEAD));
+        for gear in [
+            "pickaxe",
+            "axe",
+            "shovel",
+            "hoe",
+            "sword",
+            "dagger",
+            "helmet",
+            "chestplate",
+            "leggings",
+            "boots",
+            "elytra",
+            "hammer",
+            "excavator",
+            "sickle",
+        ] {
+            let other = gear_spec(gear).expect("prior gear is buildable");
+            assert!(
+                other.other_heads.contains(&SHEAR_BLADES),
+                "{gear} refuses shear blades by name"
             );
         }
     }

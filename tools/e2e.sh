@@ -281,12 +281,26 @@
 #     blocked(...) in notes.md. Derivation:
 #     evidence/silentgear/sickle/derivation.md.
 #
-# SELFTEST=1 inverts the iron sickle's expected harvest_speed at
-# phase CI (expects 3, the excavator fold, instead of the sickle's
-# plain 6), so the run must exit 1 at phase CI, after every pickaxe …
-# excavator leg has passed; that proves the sickle fold assertion can
-# fail. (Phase BZ's expectation is no longer inverted; it was the
-# excavator slice's selftest point.)
+#  CO-CX. shears, the tenth tool family: shear_blades cross-refusals
+#     both ways vs the sickle blade and excavator head + rod refusal,
+#     vanilla shears differential (the chosen template), iron shears
+#     fold 238/6/14 (the jar blades carry durability MULTIPLY_BASE
+#     -0.048 only — neither the hammer fold nor the plain fold) on the
+#     shears' own scaled rules (cobweb 15 correct, leaves 15, wool 5,
+#     vine+glow lichen 2, all x folded/6; default speed 1.0, wear 1):
+#     cobweb in exactly 8 ticks (string — the can_shear loot gate is
+#     blocked(...) at this pin), wool in exactly 5, glow lichen in
+#     exactly 3 with no drop and NO plant plane (a glow row keeps its
+#     neighbours), off-rule stone times out intact at default speed;
+#     diamond shears 1486/8/10 with cobweb 6 / wool 4 / glow lichen 3.
+#     Derivation: evidence/silentgear/shears/derivation.md.
+#
+# SELFTEST=1 inverts the iron shears' expected durability at phase
+# CR (expects 250, the plain fold, instead of the blades' 238), so the
+# run must exit 1 at phase CR, after every pickaxe … sickle leg has
+# passed; that proves the shears fold assertion can fail. (Phase CI's
+# expectation is no longer inverted; it was the sickle slice's
+# selftest point.)
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
 # flat SDK package, because a native mod is compiled into `horizon-client`:
@@ -432,6 +446,10 @@ pumpkin() { # pumpkin X Y Z -> set one pumpkin block
 }
 cobweb() { # cobweb X Y Z -> set one cobweb block
     ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:cobweb" >/dev/null
+    ctl wait 4
+}
+white_wool() { # white_wool X Y Z -> set one white wool block
+    ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:white_wool" >/dev/null
     ctl wait 4
 }
 cobblestone() { # cobblestone X Y Z -> set one cobblestone block
@@ -3383,7 +3401,6 @@ ctl select $((skslot + 1)) >/dev/null
 ctl wait 4
 say "silentgear stats"
 expected_sk_stats="durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron"
-if [ "$SELFTEST" = 1 ]; then expected_sk_stats="durability=250/250 harvest_speed=3 enchantment_value=14 tier=iron"; fi
 skline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^$expected_sk_stats$" | head -1 || true)
 echo "  stats (iron sickle): $skline"
 [ -n "$skline" ] || fail "the iron sickle stat block read back wrong (expected $expected_sk_stats: the sickle blade carries no fold modifiers, so it folds to the plain 6, not the excavator's 3)"
@@ -3540,4 +3557,295 @@ done
 echo "  glow lichen drops on the ground after the diamond area row: $ground_lichen"
 [ "$ground_lichen" = 0 ] || fail "the diamond area break left $ground_lichen glow lichen drops on the ground, expected 0: $dskwbrk"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the leggings by name (silentgear:legging_plates), legging_plates was refused for the pickaxe, and a missing lining was refused; an iron leggings assembled from iron plates + leather lining (225 = 15x15, armor 5, toughness 0, legs attribute rows + gear component, vanilla iron leggings differential without either) and equipped into armor[2]/slot 38 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond leggings assembled (495 = 15x33, armor 6, toughness 8 folded, vanilla diamond differential) and equipped into armor[2] with its patch read back worn; pickaxe head and sword blade were refused for the boots by name (silentgear:boot_plates), boot_plates was refused for the pickaxe, and a missing lining was refused; an iron boots assembled from iron plates + leather lining (195 = 13x15, armor 2, toughness 0, feet attribute rows + gear component, vanilla iron boots differential without either) and equipped into armor[3]/slot 39 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond boots assembled (429 = 13x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into armor[3] with its patch read back worn; pickaxe head and sword blade were refused for the elytra by name (silentgear:elytra_wings), elytra_wings was refused for the pickaxe, and a missing binding was refused; an iron elytra assembled from iron wings + leather binding (375 = 25x15, generic armor 1.75 after the wings part's own modifiers, one chest armor.chestplate row + gear component and no toughness row, vanilla elytra differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond elytra assembled (825 = 25x33, armor 3.5 folded, no toughness row) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the hammer by name (silentgear:hammer_head), hammer_head was refused for the pickaxe, and a missing rod was refused; an iron hammer assembled from iron head + wood rod (500/3/7 — the hammer head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the pickaxe 250/6/14; vanilla iron pickaxe differential without a gear component) broke an isolated stone in exactly 10 ticks (fold 3 x1.5 area boost) with its drop and 1 damage, a 3x3 stone wall in exactly 15 ticks with all 9 blocks broken, 9 cobblestone drops on the ground and 9 damage, and a stone-in-cobblestone wall in exactly 20 ticks (hardness ratio 1.5/2.0) with all blocks broken and 9 more damage; a diamond hammer assembled (3122/4/5, held max_damage 3122) broke an isolated stone in exactly 8 ticks and a 3x3 stone wall in exactly 12 ticks with all 9 blocks broken and 9 damage; pickaxe and shovel heads were refused for the excavator by name (silentgear:excavator_head), excavator_head was refused for the shovel, and a missing rod was refused; an iron excavator assembled from iron head + wood rod (500/3/7 — the excavator head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the shovel 250/6/14; vanilla iron shovel differential without a gear component) broke isolated dirt in exactly 4 ticks (fold 3 x1.5 area boost) with its drop and 1 damage and a 3x3 dirt wall in exactly 5 ticks with all 9 blocks broken, 9 dirt drops on the ground and 9 damage; a diamond excavator assembled (3122/4/5, held max_damage 3122) broke isolated dirt in exactly 3 ticks, a 3x3 dirt wall in exactly 4 ticks, and a dirt-in-muddy-mangrove-roots wall in exactly 6 ticks (hardness ratio 0.5/0.7) with all blocks broken each time; excavator and shovel heads were refused for the sickle by name (silentgear:sickle_blade), sickle_blade was refused for the excavator and the shovel, and a missing rod was refused; an iron sickle assembled from iron blade + wood rod (250/6/14 — the plain fold, the jar blade carries no fold modifiers; vanilla iron hoe differential without a gear component) broke isolated glow lichen in exactly 1 tick with 1 damage and no drop (26.3 loot wants a shear-capable tool), timed out intact on off-tag stone at hand speed, and broke a horizontal row of 9 glow lichen from its centre in exactly 1 tick with all 9 cells air and 9 damage (the BreakEventHandler plant plane, not IAoeTool); a diamond sickle assembled (1561/8/10, held max_damage 1561) and repeated the isolated and area legs in exactly 1 tick each"
+echo "== CO. controls: sickle blade and excavator head are refused for the shears; shear blades refused for sickle and excavator =="
+ctl command "gamemode creative" >/dev/null
+ctl command "clear @s" >/dev/null
+ctl command "clear @s silentgear:shears" >/dev/null
+ctl command "clear @s silentgear:shears_blueprint" >/dev/null
+ctl command "clear @s silentgear:shear_blades" >/dev/null
+ctl command "clear @s silentgear:sickle_blade" >/dev/null
+ctl command "clear @s silentgear:sickle_blueprint" >/dev/null
+ctl command "clear @s silentgear:excavator_head" >/dev/null
+ctl command "clear @s silentgear:excavator_blueprint" >/dev/null
+ctl command "clear @s silentgear:rod" >/dev/null
+ctl wait 4
+ctl give silentgear:shears_blueprint 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl give silentgear:sickle_blade 1 >/dev/null
+ctl wait 4
+say "silentgear assemble shears iron wood"
+wrong_sk_sh=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:shear_blades" | head -1 || true)
+echo "  refusal: $wrong_sk_sh"
+case "$wrong_sk_sh" in
+    *"a silentgear:sickle_blade is not a silentgear:shear_blades."*) ;;
+    *) fail "a sickle blade was not refused as shear blades: $wrong_sk_sh" ;;
+esac
+[ "$(count silentgear:shears)" = 0 ] || fail "the wrong-blade assembly added shears"
+ctl command "clear @s silentgear:sickle_blade" >/dev/null
+ctl give silentgear:excavator_head 1 >/dev/null
+ctl wait 4
+say "silentgear assemble shears iron wood"
+wrong_ex_sh=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:shear_blades" | head -1 || true)
+echo "  refusal: $wrong_ex_sh"
+case "$wrong_ex_sh" in
+    *"a silentgear:excavator_head is not a silentgear:shear_blades."*) ;;
+    *) fail "an excavator head was not refused as shear blades: $wrong_ex_sh" ;;
+esac
+[ "$(count silentgear:shears)" = 0 ] || fail "the wrong-head assembly added shears (excavator head)"
+ctl command "clear @s silentgear:excavator_head" >/dev/null
+ctl give silentgear:shear_blades 1 >/dev/null
+ctl give silentgear:sickle_blueprint 1 >/dev/null
+ctl wait 4
+say "silentgear assemble sickle iron wood"
+wrong_sh_sk=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:sickle_blade" | head -1 || true)
+echo "  refusal: $wrong_sh_sk"
+case "$wrong_sh_sk" in
+    *"a silentgear:shear_blades is not a silentgear:sickle_blade."*) ;;
+    *) fail "shear blades were not refused as a sickle blade: $wrong_sh_sk" ;;
+esac
+[ "$(count silentgear:sickle)" = 0 ] || fail "the mirror refusal added a sickle (shear blades)"
+ctl command "clear @s silentgear:sickle_blueprint" >/dev/null
+ctl give silentgear:excavator_blueprint 1 >/dev/null
+ctl wait 4
+say "silentgear assemble excavator iron wood"
+wrong_sh_ex=$(ctl messages 10 | jq -r '.chat[]' | grep -i "is not a silentgear:excavator_head" | head -1 || true)
+echo "  refusal: $wrong_sh_ex"
+case "$wrong_sh_ex" in
+    *"a silentgear:shear_blades is not a silentgear:excavator_head."*) ;;
+    *) fail "shear blades were not refused as an excavator head: $wrong_sh_ex" ;;
+esac
+[ "$(count silentgear:excavator)" = 0 ] || fail "the mirror refusal added an excavator (shear blades)"
+ctl command "clear @s silentgear:excavator_blueprint" >/dev/null
+ctl wait 4
+
+echo "== CP. without a rod the shears assembly is refused =="
+ctl command "clear @s silentgear:rod" >/dev/null
+ctl wait 4
+say "silentgear assemble shears iron wood"
+no_rod_sh=$(ctl messages 10 | jq -r '.chat[]' | grep -i "carry a silentgear:rod first" | head -1 || true)
+echo "  refusal: $no_rod_sh"
+[ -n "$no_rod_sh" ] || fail "a shears assembly without a rod was not refused for the rod"
+[ "$(count silentgear:shears)" = 0 ] || fail "the rod refusal still built shears"
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+
+echo "== CQ. differential: vanilla shears (the chosen template) carry no gear component =="
+ctl command "clear @s minecraft:shears" >/dev/null
+ctl give minecraft:shears 1 >/dev/null
+ctl wait 4
+[ "$(count minecraft:shears)" = 1 ] || fail "the vanilla shears give did not land exactly one"
+vshslot=$(ctl inventory | jq -r '[.hotbar[] | select(.item == "minecraft:shears") | .slot][0] // empty')
+echo "  vanilla shears hotbar slot: ${vshslot:-none}"
+[ -n "$vshslot" ] || fail "the vanilla shears are not in the hotbar"
+ctl select $((vshslot + 1)) >/dev/null
+ctl wait 4
+held_vanilla_sh=$(held)
+echo "  held (vanilla shears): $held_vanilla_sh"
+jq -e '.item == "minecraft:shears" and (.max_damage == 238)' <<<"$held_vanilla_sh" >/dev/null \
+    || fail "the vanilla shears differential is wrong: $held_vanilla_sh"
+jq -e '((.components // "") | contains("silentgear:gear") | not)' <<<"$held_vanilla_sh" >/dev/null \
+    || fail "the vanilla shears carry a gear component: $held_vanilla_sh"
+ctl command "clear @s minecraft:shears" >/dev/null
+ctl wait 4
+
+echo "== CR. shear_blades + rod assemble the iron shears (238/6/14 — the blades' durability modifier only) =="
+say "silentgear assemble shears iron wood"
+built_sh=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:shears from iron and wood: durability=238/238 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_sh"
+[ -n "$built_sh" ] || fail "the iron shears assembly gave no line (refused?)"
+[ "$(count silentgear:shears)" = 1 ] || fail "the iron shears assembly did not give exactly one pair"
+[ "$(count silentgear:shear_blades)" = 0 ] || fail "the shear blades were not consumed"
+[ "$(count silentgear:rod)" = 0 ] || fail "the rod was not consumed (shears)"
+[ "$(count silentgear:shears_blueprint)" = 0 ] || fail "the shears blueprint was not consumed"
+
+inv=$(ctl inventory)
+shslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:shears") | select((.components // "") | contains("durability:238")) | .slot][0] // empty' <<<"$inv")
+echo "  iron shears hotbar slot: ${shslot:-none}"
+[ -n "$shslot" ] || fail "the iron shears are not in the hotbar: $inv"
+ctl select $((shslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+expected_sh_stats="durability=238/238 harvest_speed=6 enchantment_value=14 tier=iron"
+if [ "$SELFTEST" = 1 ]; then expected_sh_stats="durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron"; fi
+shline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^$expected_sh_stats$" | head -1 || true)
+echo "  stats (iron shears): $shline"
+[ -n "$shline" ] || fail "the iron shears stat block read back wrong (expected $expected_sh_stats: the shear blades carry durability MULTIPLY_BASE -0.048 only, so iron folds to 238, not the plain 250)"
+held_sh=$(held)
+echo "  held (iron shears): $held_sh"
+jq -e '.item == "silentgear:shears" and (.max_damage == 238) and ((.components // "") | contains("gear_type:\"silentgear:shears\"") and contains("durability:238") and contains("harvest_speed:6.0d") and contains("minecraft:cobweb") and contains("#minecraft:shears_extreme_breaking_speed") and contains("#minecraft:shears_major_breaking_speed") and contains("#minecraft:shears_minor_breaking_speed"))' <<<"$held_sh" >/dev/null \
+    || fail "the iron shears' gear component, patch or max_damage is wrong: $held_sh"
+
+echo "== CS. iron shears on cobweb: exactly 8 ticks (15x1, correct) with the string drop =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((shslot + 1)) >/dev/null
+stone 3 101 3
+burn 3 101 3
+[ "$(block_name 3 101 3)" = "minecraft:stone" ] || fail "the destroy-delay burn dig broke the sacrificial stone early (shears cobweb)"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the iron shears (cobweb)"
+cobweb 2 102 0
+[ "$(block_name 2 102 0)" = "minecraft:cobweb" ] || fail "the cobweb target did not survive placement"
+clear_drops
+ctl break 2 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-cobweb-iron.json || true
+shbrk=$(cat /tmp/opencode/silentgear-shears-cobweb-iron.json)
+echo "  iron shears cobweb break: $shbrk"
+jq -e '.block == "minecraft:air"' <<<"$shbrk" >/dev/null || fail "the iron shears did not break the cobweb: $shbrk"
+jq -e '.drops["minecraft:string"] == 1' <<<"$shbrk" >/dev/null || fail "the iron shears broke the cobweb without its string drop (the can_shear alternative at this pin): $shbrk"
+jq -e '.ticks == 8' <<<"$shbrk" >/dev/null || fail "the iron shears' cobweb ticks are $(jq -r '.ticks // -1' <<<"$shbrk"), expected exactly 8 (hardness 4.0 at rule speed 15x1, ÷30)"
+shdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the cobweb (iron shears): $shdamage"
+[ "$shdamage" = 1 ] || fail "the iron shears' damage is $shdamage, expected 1"
+
+echo "== CT. iron shears on white wool: exactly 5 ticks (5x1) with its drop =="
+ctl select $((shslot + 1)) >/dev/null
+stone 3 101 3
+burn 3 101 3
+[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron shears (wool)"
+white_wool 2 102 0
+[ "$(block_name 2 102 0)" = "minecraft:white_wool" ] || fail "the wool target did not survive placement"
+clear_drops
+ctl break 2 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-wool-iron.json || true
+shwbrk=$(cat /tmp/opencode/silentgear-shears-wool-iron.json)
+echo "  iron shears wool break: $shwbrk"
+jq -e '.block == "minecraft:air"' <<<"$shwbrk" >/dev/null || fail "the iron shears did not break the wool: $shwbrk"
+jq -e '.drops["minecraft:white_wool"] == 1' <<<"$shwbrk" >/dev/null || fail "the iron shears broke the wool without its drop: $shwbrk"
+jq -e '.ticks == 5' <<<"$shwbrk" >/dev/null || fail "the iron shears' wool ticks are $(jq -r '.ticks // -1' <<<"$shwbrk"), expected exactly 5 (hardness 0.8 at rule speed 5x1, ÷30)"
+shdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the wool (iron shears): $shdamage"
+[ "$shdamage" = 2 ] || fail "the iron shears' damage is $shdamage, expected 2"
+
+echo "== CU. iron shears on glow lichen: exactly 3 ticks (2x1), no drop, and NO plant plane =="
+ctl select $((shslot + 1)) >/dev/null
+stone 3 101 3
+burn 3 101 3
+[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the iron shears (lichen)"
+glow_lichen 2 102 0
+[ "$(block_name 2 102 0)" = "minecraft:glow_lichen" ] || fail "the glow lichen target did not survive placement (shears)"
+clear_drops
+ctl break 2 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-lichen-iron.json || true
+shlbrk=$(cat /tmp/opencode/silentgear-shears-lichen-iron.json)
+echo "  iron shears glow lichen break: $shlbrk"
+jq -e '.block == "minecraft:air"' <<<"$shlbrk" >/dev/null || fail "the iron shears did not break the glow lichen: $shlbrk"
+jq -e '(.drops // {}) == {}' <<<"$shlbrk" >/dev/null || fail "the iron shears broke glow lichen with a drop 26.3 loot denies a non-shear-matching tool: $shlbrk"
+jq -e '.ticks == 3' <<<"$shlbrk" >/dev/null || fail "the iron shears' glow lichen ticks are $(jq -r '.ticks // -1' <<<"$shlbrk"), expected exactly 3 (hardness 0.2 at rule speed 2x1, ÷30)"
+shdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the glow lichen (iron shears): $shdamage"
+[ "$shdamage" = 3 ] || fail "the iron shears' damage is $shdamage, expected 3"
+ctl select $((shslot + 1)) >/dev/null
+stone 3 101 3
+burn 3 101 3
+[ "$(held | jq -r '.damage // 0')" = 3 ] || fail "the destroy-delay burn dig wore the iron shears (row)"
+ctl command "execute in minecraft:overworld run fill -1 103 0 7 103 0 minecraft:stone" >/dev/null
+ctl command "execute in minecraft:overworld run fill -1 102 0 7 102 0 minecraft:glow_lichen[down=true]" >/dev/null
+ctl wait 4
+[ "$(block_name 3 102 0)" = "minecraft:glow_lichen" ] || fail "the shears-row centre did not survive placement"
+clear_drops
+ctl break 3 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-row-iron.json || true
+shrbrk=$(cat /tmp/opencode/silentgear-shears-row-iron.json)
+echo "  iron shears row break: $shrbrk"
+jq -e '.block == "minecraft:air"' <<<"$shrbrk" >/dev/null || fail "the iron shears did not break the row centre: $shrbrk"
+jq -e '.ticks == 3' <<<"$shrbrk" >/dev/null || fail "the iron shears' row-centre ticks are $(jq -r '.ticks // -1' <<<"$shrbrk"), expected exactly 3 (hardness 0.2 at rule speed 2x1, ÷30)"
+[ "$(block_name 2 102 0)" = "minecraft:glow_lichen" ] || fail "the shears broke a plant-plane neighbour at x=2 (the shears carry no BreakEventHandler plane)"
+[ "$(block_name 4 102 0)" = "minecraft:glow_lichen" ] || fail "the shears broke a plant-plane neighbour at x=4 (the shears carry no BreakEventHandler plane)"
+shdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the row centre (iron shears): $shdamage"
+[ "$shdamage" = 4 ] || fail "the iron shears' damage is $shdamage, expected 4 (centre only, no plane extras)"
+
+echo "== CV. iron shears on stone (off-rule): times out intact at the unscaled default speed =="
+ctl select $((shslot + 1)) >/dev/null
+stone 3 103 0
+burn 3 103 0
+[ "$(block_name 3 103 0)" = "minecraft:stone" ] || fail "the destroy-delay burn dig broke the stone early (shears gate)"
+[ "$(held | jq -r '.damage // 0')" = 4 ] || fail "the destroy-delay burn dig wore the iron shears (gate)"
+ctl break 3 103 0 --timeout 0.8 >/tmp/opencode/silentgear-shears-stone-iron.json || true
+shgbrk=$(cat /tmp/opencode/silentgear-shears-stone-iron.json)
+echo "  iron shears stone break: $shgbrk"
+jq -e '.error == "timed out before the block broke" and .ticks >= 15 and .ticks <= 17' <<<"$shgbrk" >/dev/null \
+    || fail "the iron shears did not time out at default speed 1.0 on stone (it needs 150 ticks): $shgbrk"
+[ "$(block_name 3 103 0)" = "minecraft:stone" ] \
+    || fail "the iron shears gate left the block as $(block_name 3 103 0), expected minecraft:stone intact"
+jq -e '(.drops // {}) == {}' <<<"$shgbrk" >/dev/null || fail "the iron shears stone dig produced a drop: $shgbrk"
+shdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the stone timeout: $shdamage"
+[ "$shdamage" = 4 ] || fail "the iron shears' damage is $shdamage after the gate timeout, expected 4 (unchanged)"
+
+echo "== CW. diamond shear blades assemble the shears (1486/8/10) =="
+ctl command "gamemode creative" >/dev/null
+ctl wait 4
+ctl give silentgear:shears_blueprint 1 >/dev/null
+ctl give silentgear:shear_blades 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble shears diamond wood"
+built_dsh=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:shears from diamond and wood: durability=1486/1486 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_dsh"
+[ -n "$built_dsh" ] || fail "the diamond shears assembly gave no line (refused?)"
+[ "$(count silentgear:shears)" = 2 ] || fail "the diamond shears assembly did not give a second pair"
+
+inv=$(ctl inventory)
+dshslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:shears") | select((.components // "") | contains("durability:1486")) | .slot][0] // empty' <<<"$inv")
+echo "  diamond shears hotbar slot: ${dshslot:-none}"
+[ -n "$dshslot" ] || fail "the diamond shears are not in the hotbar: $inv"
+ctl select $((dshslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+dshline=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^durability=1486/1486 harvest_speed=8 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  stats (diamond shears): $dshline"
+[ -n "$dshline" ] || fail "the diamond shears stat block read back wrong"
+held_dsh=$(held)
+echo "  held (diamond shears): $held_dsh"
+jq -e '.item == "silentgear:shears" and (.max_damage == 1486) and ((.components // "") | contains("gear_type:\"silentgear:shears\"") and contains("durability:1486") and contains("harvest_speed:8.0d") and contains("minecraft:cobweb"))' <<<"$held_dsh" >/dev/null \
+    || fail "the diamond shears' gear component, patch or max_damage is wrong: $held_dsh"
+[ "$(jq -r '.damage // 0' <<<"$held_dsh")" = 0 ] || fail "the selected diamond shears are not fresh: $held_dsh"
+
+echo "== CX. diamond shears: cobweb 6 ticks, wool 4 ticks, glow lichen 3 ticks =="
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((dshslot + 1)) >/dev/null
+stone 3 101 3
+burn 3 101 3
+[ "$(block_name 3 101 3)" = "minecraft:stone" ] || fail "the destroy-delay burn dig broke the sacrificial stone early (diamond shears cobweb)"
+[ "$(held | jq -r '.damage // 0')" = 0 ] || fail "the destroy-delay burn dig wore the diamond shears (cobweb)"
+cobweb 2 102 0
+clear_drops
+ctl break 2 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-cobweb-diamond.json || true
+dshbrk=$(cat /tmp/opencode/silentgear-shears-cobweb-diamond.json)
+echo "  diamond shears cobweb break: $dshbrk"
+jq -e '.block == "minecraft:air"' <<<"$dshbrk" >/dev/null || fail "the diamond shears did not break the cobweb: $dshbrk"
+jq -e '.drops["minecraft:string"] == 1' <<<"$dshbrk" >/dev/null || fail "the diamond shears broke the cobweb without its string drop: $dshbrk"
+jq -e '.ticks == 6' <<<"$dshbrk" >/dev/null || fail "the diamond shears' cobweb ticks are $(jq -r '.ticks // -1' <<<"$dshbrk"), expected exactly 6 (hardness 4.0 at rule speed 15x8/6=20, ÷30)"
+dshdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the cobweb (diamond shears): $dshdamage"
+[ "$dshdamage" = 1 ] || fail "the diamond shears' damage is $dshdamage, expected 1"
+ctl select $((dshslot + 1)) >/dev/null
+stone 3 101 3
+burn 3 101 3
+[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond shears (wool)"
+white_wool 2 102 0
+clear_drops
+ctl break 2 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-wool-diamond.json || true
+dshwbrk=$(cat /tmp/opencode/silentgear-shears-wool-diamond.json)
+echo "  diamond shears wool break: $dshwbrk"
+jq -e '.block == "minecraft:air"' <<<"$dshwbrk" >/dev/null || fail "the diamond shears did not break the wool: $dshwbrk"
+jq -e '.drops["minecraft:white_wool"] == 1' <<<"$dshwbrk" >/dev/null || fail "the diamond shears broke the wool without its drop: $dshwbrk"
+jq -e '.ticks == 4' <<<"$dshwbrk" >/dev/null || fail "the diamond shears' wool ticks are $(jq -r '.ticks // -1' <<<"$dshwbrk"), expected exactly 4 (hardness 0.8 at rule speed 5x8/6=6.667, ÷30)"
+dshdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the wool (diamond shears): $dshdamage"
+[ "$dshdamage" = 2 ] || fail "the diamond shears' damage is $dshdamage, expected 2"
+ctl select $((dshslot + 1)) >/dev/null
+stone 3 101 3
+burn 3 101 3
+[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the diamond shears (lichen)"
+glow_lichen 2 102 0
+clear_drops
+ctl break 2 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-lichen-diamond.json || true
+dshlbrk=$(cat /tmp/opencode/silentgear-shears-lichen-diamond.json)
+echo "  diamond shears glow lichen break: $dshlbrk"
+jq -e '.block == "minecraft:air"' <<<"$dshlbrk" >/dev/null || fail "the diamond shears did not break the glow lichen: $dshlbrk"
+jq -e '(.drops // {}) == {}' <<<"$dshlbrk" >/dev/null || fail "the diamond shears broke glow lichen with a drop 26.3 loot denies a non-shear-matching tool: $dshlbrk"
+jq -e '.ticks == 3' <<<"$dshlbrk" >/dev/null || fail "the diamond shears' glow lichen ticks are $(jq -r '.ticks // -1' <<<"$dshlbrk"), expected exactly 3 (hardness 0.2 at rule speed 2x8/6=2.667, ÷30)"
+dshdamage=$(held | jq -r '.damage // 0')
+echo "  held damage after the glow lichen (diamond shears): $dshdamage"
+[ "$dshdamage" = 3 ] || fail "the diamond shears' damage is $dshdamage, expected 3"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 6 ticks (strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 188 ticks with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 8 ticks with its drop and 1 damage, and broke the creaking heart in exactly 38 ticks in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 3 ticks in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 12 ticks in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the leggings by name (silentgear:legging_plates), legging_plates was refused for the pickaxe, and a missing lining was refused; an iron leggings assembled from iron plates + leather lining (225 = 15x15, armor 5, toughness 0, legs attribute rows + gear component, vanilla iron leggings differential without either) and equipped into armor[2]/slot 38 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond leggings assembled (495 = 15x33, armor 6, toughness 8 folded, vanilla diamond differential) and equipped into armor[2] with its patch read back worn; pickaxe head and sword blade were refused for the boots by name (silentgear:boot_plates), boot_plates was refused for the pickaxe, and a missing lining was refused; an iron boots assembled from iron plates + leather lining (195 = 13x15, armor 2, toughness 0, feet attribute rows + gear component, vanilla iron boots differential without either) and equipped into armor[3]/slot 39 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond boots assembled (429 = 13x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into armor[3] with its patch read back worn; pickaxe head and sword blade were refused for the elytra by name (silentgear:elytra_wings), elytra_wings was refused for the pickaxe, and a missing binding was refused; an iron elytra assembled from iron wings + leather binding (375 = 25x15, generic armor 1.75 after the wings part's own modifiers, one chest armor.chestplate row + gear component and no toughness row, vanilla elytra differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond elytra assembled (825 = 25x33, armor 3.5 folded, no toughness row) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the hammer by name (silentgear:hammer_head), hammer_head was refused for the pickaxe, and a missing rod was refused; an iron hammer assembled from iron head + wood rod (500/3/7 — the hammer head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the pickaxe 250/6/14; vanilla iron pickaxe differential without a gear component) broke an isolated stone in exactly 10 ticks (fold 3 x1.5 area boost) with its drop and 1 damage, a 3x3 stone wall in exactly 15 ticks with all 9 blocks broken, 9 cobblestone drops on the ground and 9 damage, and a stone-in-cobblestone wall in exactly 20 ticks (hardness ratio 1.5/2.0) with all blocks broken and 9 more damage; a diamond hammer assembled (3122/4/5, held max_damage 3122) broke an isolated stone in exactly 8 ticks and a 3x3 stone wall in exactly 12 ticks with all 9 blocks broken and 9 damage; pickaxe and shovel heads were refused for the excavator by name (silentgear:excavator_head), excavator_head was refused for the shovel, and a missing rod was refused; an iron excavator assembled from iron head + wood rod (500/3/7 — the excavator head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the shovel 250/6/14; vanilla iron shovel differential without a gear component) broke isolated dirt in exactly 4 ticks (fold 3 x1.5 area boost) with its drop and 1 damage and a 3x3 dirt wall in exactly 5 ticks with all 9 blocks broken, 9 dirt drops on the ground and 9 damage; a diamond excavator assembled (3122/4/5, held max_damage 3122) broke isolated dirt in exactly 3 ticks, a 3x3 dirt wall in exactly 4 ticks, and a dirt-in-muddy-mangrove-roots wall in exactly 6 ticks (hardness ratio 0.5/0.7) with all blocks broken each time; excavator and shovel heads were refused for the sickle by name (silentgear:sickle_blade), sickle_blade was refused for the excavator and the shovel, and a missing rod was refused; an iron sickle assembled from iron blade + wood rod (250/6/14 — the plain fold, the jar blade carries no fold modifiers; vanilla iron hoe differential without a gear component) broke isolated glow lichen in exactly 1 tick with 1 damage and no drop (26.3 loot wants a shear-capable tool), timed out intact on off-tag stone at hand speed, and broke a horizontal row of 9 glow lichen from its centre in exactly 1 tick with all 9 cells air and 9 damage (the BreakEventHandler plant plane, not IAoeTool); a diamond sickle assembled (1561/8/10, held max_damage 1561) and repeated the isolated and area legs in exactly 1 tick each; sickle blade and excavator head were refused for the shears by name (silentgear:shear_blades), shear blades were refused for the sickle and the excavator, and a missing rod was refused; an iron shears assembled from iron blades + wood rod (238/6/14 — the blades durability MULTIPLY_BASE -0.048 fold, not the plain 250/6/14; vanilla shears differential without a gear component) broke a cobweb in exactly 8 ticks with its string drop and 1 damage, white wool in exactly 5 ticks with its drop, and glow lichen in exactly 3 ticks with no drop and no plant plane (a glow row kept its neighbours), and timed out intact on off-rule stone at the unscaled default speed; a diamond shears assembled (1486/8/10, held max_damage 1486) broke the same cobweb in exactly 6 ticks, the wool in exactly 4, and the glow lichen in exactly 3"
