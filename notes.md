@@ -77,7 +77,14 @@ drivers with the head's own fold modifiers (iron 500/3/7, diamond
 shovel digger drivers with the head's own fold modifiers (iron
 500/3/7, diamond 3122/4/5) and mines its 3x3 area in game on the
 shovel axis (isolated dirt boost, dirt wall, muddy-roots hardness
-ratio); the other
+ratio). **0.2.15 (the sickle, below)**: gap 2's ninth tool family —
+`silentgear:sickle` assembles from a `sickle_blade` + rod on the digger
+drivers with the **plain** fold (the jar blade carries no fold
+modifiers: iron 250/6/14, diamond 1561/8/10) over this mod's own
+`#silentgear:mineable/sickle` tag, and breaks same-block plant
+neighbours in a horizontal ±4 plane in game (upstream
+`BreakEventHandler`, not `IAoeTool`); the right-click area harvest is
+`blocked(...)` there. The other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -2565,34 +2572,185 @@ exactly 4 ticks (iron) / 3 (diamond), a 3x3 dirt wall in exactly 5 /
 dirt-in-muddy-roots wall in exactly 6 ticks (hardness ratio 0.5/0.7).
 Unit 69-74, red-first TDD.
 
+## Fourteenth gear: the sickle (0.2.15, 2026-12-12)
+
+Gap 2's ninth tool family, on the digger drivers over this mod's own
+sickle tag, with the jar's horizontal plant-break plane (not
+`IAoeTool`). Evidence: `../_shared/evidence/silentgear/sickle/`
+(`derivation.md`, stated before playing; `test-red.log`,
+`test-green.log`, ladder logs, `e2e-default.log`, `e2e-selftest.log`).
+
+**Fold verdict: NO blade modifiers — the plain fold, derived from the
+jar.** `sickle_blade.json`'s own properties are attack ADD 1.0/2.2
+(not driven, as every gear) and `repair_efficiency` 1.0 (readout
+only); there is no durability/harvest_speed/enchantment_value
+modifier, unlike the hammer/excavator heads. Folds: **iron
+250/6/14/iron, diamond 1561/8/10/diamond** (`assemble_sickle`
+delegating to the plain `assemble`; the material table is untouched).
+Verified from the jar for this slice, not inherited from the
+excavator's 500/3/7.
+
+Derivation (jar + `javap` on the jar classes + upstream source, in
+`derivation.md`): gear type `silentgear:sickle` (directly under
+`harvest_tool`), main part item **`silentgear:sickle_blade`**
+(compound recipe `recipe/gear/sickle_head.json` = blueprint + **3**
+main materials, counted in the jar; collapsed to the one
+blade-material word as every prior slice — gap 4). Gear recipe
+`recipe/gear/sickle.json` = sickle_blade + rod part_type. Blueprint
+`silentgear:sickle_blueprint` (recipe pattern ` #`/`##`/`/ ` — the
+jar's, differing from the excavator's).
+
+**Sword-tier-window precedent check (explicit):** does not carry.
+Jar `GearSickleItem extends GearDiggerItem implements
+BreakEventHandler`, `GearDiggerItem implements GearDiggerTool`, and
+neither overrides `createToolProperties` (jar bytecode: tier
+incorrect rule first, then the gear's block set at the folded speed,
+`damage_per_block` 1). The block set is this mod's own tag
+`silentgear:mineable/sickle` (`GearSickleItem.getToolBlockSet`), now
+declared in the package from the jar's tag definition minus the two
+mod-own wild plants (gap 8). Template: `minecraft:iron_hoe` (26.3 has
+no sickle template — closest harvest template; the assembly patch
+replaces its tool rules; deviation stated in `PATCHES.md` row 19).
+
+**Area-break verdict: expressible, different route than the hammer.**
+The sickle is **not** `IAoeTool`: upstream `BreakEventHandler.
+breakPlantsInRange` (jar `BREAK_RANGE` 4) breaks same-state neighbours
+in the horizontal 9×9 plane. Implemented in `player_destroyed_block`
+on the removed `state`: neighbours in the sickle tag with the same
+block id break as the player's own breaks under the area guard
+(recorded deviation: same-block, not same-block-state). No speed
+boost on the centre (plain digger rescale only). The right-click
+area harvest (`GearSickleItem.useOn`, radius 2) is
+`blocked(loot-table sampling for an arbitrary block state from an
+item use hook)` — the pin has no loot-sampling host helper; recorded
+in `derivation.md`. Armour-scope `blocked(...)` rows do not apply to
+this tool piece and stand unchanged.
+
+In-game run at `11cd443` on the launcher-built 0.2.15 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken or
+claimed), parsed values:
+
+- CG: `a silentgear:excavator_head is not a silentgear:sickle_blade.`,
+  `a silentgear:shovel_head is not a silentgear:sickle_blade.` and the
+  mirrors `a silentgear:sickle_blade is not a
+  silentgear:excavator_head.` / `...shovel_head.` — verbatim, sickle,
+  excavator and shovel counts 0 (all prior refusal halves green in the
+  same run).
+- CH: `carry a silentgear:rod first.`, sickle count 0.
+- CH0 differential: held vanilla `minecraft:iron_hoe` — `count:1,
+  max_damage:250`, no `silentgear:gear` (the chosen template).
+- CI: `Assembled silentgear:sickle from iron and wood:
+  durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron`;
+  held `max_damage:250`, patch carries
+  `#minecraft:incorrect_for_iron_tool` +
+  `#silentgear:mineable/sickle` (patch speed 6.0f), gear component
+  with `durability:250`, `harvest_speed:6.0d`; inputs consumed.
+- CJ: iron sickle vs isolated glow lichen (hardness 0.2) **`ticks:1`**,
+  wear 0->1, no drop (26.3 glow-lichen loot wants a shear-capable
+  tool — asserted empty, not missing).
+- CK: iron sickle vs stone (off-tag) timeout intact in the 16-tick
+  budget, no drop, damage unchanged (hand speed; needs 45 ticks).
+- CL: iron sickle vs a horizontal row of 9 glow lichen: centre
+  **`ticks:1`**, all 9 cells air, damage 1->10.
+- CM: `Assembled silentgear:sickle from diamond and wood:
+  durability=1561/1561 harvest_speed=8 enchantment_value=10
+  tier=diamond`; held `max_damage:1561`, diamond incorrect rule +
+  sickle tag.
+- CN: diamond sickle isolated glow lichen **`ticks:1`**, wear 0->1;
+  area row centre **`ticks:1`**, all air, damage 1->10.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate,
+  leggings, boots, elytra, hammer and excavator legs green in the
+  same run (incl. hammer area legs stone 10/15/20/8/12 and excavator
+  CB/CE/CF).
+
+Harness findings (not product defects; logs preserved in the evidence
+dir): hanging roots drops nothing in 26.3 (`tool/can_shear` loot
+gate — run 1), a hardness-0 dandelion wears no tool (run with damage
+0), and the area-row centre must sit within ctl reach (shifted to
+x=3). Several pre-existing legs flaked on ground-count/tick races
+across reruns (shovel gate, hammer burn/ticks, excavator and hammer
+ground counts — the known classes from prior slices); assertions were
+never weakened.
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the in-port compile leases — the red
+test lease and combined leases for fmt-apply/test/clippy/
+fmt-check/package x2/check/fits; the launcher legs lease themselves
+with `BUILD_LOCAL` unset): unit **80 passed** (was 74; red first:
+`test-red.log`, 13 missing-feature errors
+`SICKLE`/`assemble_sickle`/`sickle_extra_is_target`), clippy
+`-D warnings` EXIT:0, `cargo fmt --check` EXIT:0, package x2
+byte-identical (`cmp` clean), `check` EXIT:0 (`silentgear 0.2.15`),
+`fits` EXIT:0 (`11cd443  made for`), `verify-sdk-package.py` 1/1
+EXIT:0, launcher legs above EXIT:0 / SELFTEST EXIT:1.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through CH0, then
+CI expects the excavator fold's harvest_speed 3 ->
+`FAIL: the iron sickle stat block read back wrong (expected
+durability=250/250 harvest_speed=3 enchantment_value=14 tier=iron: the
+sickle blade carries no fold modifiers, so it folds to the plain 6,
+not the excavator's 3)` + `EXIT:1`. (The selftest point moved from the
+excavator fold BZ to the sickle fold CI; BZ now always expects 3.)
+Selftest run 1 flaked at the pre-existing hammer ground count
+(preserved as `e2e-selftest-run1-hammerground.txt`); run 2 failed at
+CI as designed. No assertion was weakened.
+
+### Package (0.2.15)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 127,472 | `88b8c1ee295a2cba1d43211f40e25a300e4b02048f0a278b4c527e85929cd260` |
+
+217 entries (was 203; +14 sickle files), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game run above; not published by this slice (the orchestrator
+appends it to the retained MR).
+
+### Changelog (0.2.15)
+
+Ninth tool family: `silentgear:sickle` assembles from
+`sickle_blueprint` + `sickle_blade` + rod on the digger drivers over
+this mod's own `#silentgear:mineable/sickle` tag with the plain fold
+(iron 250/6/14, diamond 1561/8/10 — the jar blade carries no fold
+modifiers, verified from the jar, not the excavator's 500/3/7) over
+the `minecraft:iron_hoe` template (26.3 has no sickle template), plus
+the `BreakEventHandler` horizontal plant plane (same-block neighbours
+within ±4 break with the dig; not an `IAoeTool`). Proven in game:
+isolated glow lichen in exactly 1 tick with wear at both tiers
+(26.3 loot denies the drop to a non-shear tool), off-tag stone times
+out intact at hand speed, and a 9-plant row breaks all 9 from its
+centre in 1 tick with 9 wear. The right-click area harvest is
+recorded `blocked(loot-table sampling ...)`. Unit 74-80, red-first
+TDD.
+
 ## Next slice
 
-Gap 2 — **ninth tool family (the sickle)**: `silentgear:sickle`
-under `harvest_tool` (`GearTypes.SICKLE`, parent
-`GearTypes.HARVEST_TOOL`, `GearTypes.java:132-135`), main part item
-**`silentgear:sickle_blade`** (jar `silentgear_parts/sickle_blade.json`;
-`sickle_head` is only the compound-part recipe's name,
-`recipe/gear/sickle_head.json`) + rod, blueprint
-`silentgear:sickle_blueprint` (jar recipe verified). Re-derive first
-from the jar: the blade's own fold modifiers (verify before coding —
-the excavator's provisional fold held, the hammer's did not), the
-`GearSickleItem` class and its digger drivers (which mineable tag
-`getToolBlockSet` names, and whether it `implements IAoeTool` like
-the hammer/excavator or mines single blocks like the plain shovel),
-and the template choice (26.3 has no sickle template — state the
-closest vanilla template and the deviation explicitly). Then assert
-in game: cross-gear refusals both ways (`sickle_blade` refused for
-the pickaxe and vice versa, counts unchanged), iron sickle assembles
-with held patch rows and gear component exact per the derivation,
-and the break legs the derivation fixes (isolated block ticks +
-drop + damage at both tiers; a 3x3 area leg only if it is an AoE
-tool). Tier `deep`, as recorded; the armour set
-(helmet/chestplate/leggings/boots/elytra) is complete and the
-hammer/excavator area machinery is proven.
+Gap 2 — **tenth tool family (the shears)**: `silentgear:shears`
+under `harvest_tool` (`GearTypes.SHEARS`, parent
+`GearTypes.HARVEST_TOOL`, upstream `GearTypes.java` beside the
+sickle's), main part item from the jar (`silentgear_parts/shears*.json`
+— derive the exact part spelling first; it may be blade-like or a
+plates pair) + rod, blueprint `silentgear:shears_blueprint`.
+Re-derive first from the jar: the part's own fold modifiers (verify
+before coding — three different answers across hammer, excavator and
+sickle), the `GearShearsItem` class and its drivers (digger or
+sword-branch tool rules, which mineable tag `getToolBlockSet` names,
+and whether it inherits the sickle's `BreakEventHandler` plant plane
+or mines single blocks), and the template choice (26.3 has the
+`minecraft:iron_shears` template — state what the patch overrides and
+the deviation explicitly). Then assert in game: cross-gear refusals
+both ways vs the nearest parts (sickle_blade and the hoe head per the
+derivation, counts unchanged), iron shears assemble with held patch
+rows and gear component exact per the derivation, and the break legs
+the derivation fixes (isolated block ticks + drop + damage at both
+tiers; a plant-plane leg only if it carries one). Tier `deep`, as
+recorded; the armour set (helmet/chestplate/leggings/boots/elytra) is
+complete, and the digger / IAoeTool / BreakEventHandler routes are
+all proven machinery now.
 
 ## Skills
 
-Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-port
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
 
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` were run before
 hand-back (see the ladder above); `#[expect(…, reason = "…")]` is used only where the injected
@@ -2646,10 +2804,16 @@ module would otherwise report dead code.
    excavator tested (0.2.14, above — shovel digger drivers with the
    head's own halving fold modifiers verified from the jar, plus the
    shared `IAoeTool` 3x3 area mining on the shovel axis proven in
-   game; the hammer slice's area deviations/gap 3 ride along there).
+   game; the hammer slice's area deviations/gap 3 ride along there);
+   sickle tested (0.2.15, above — digger drivers on this mod's own
+   `#silentgear:mineable/sickle` tag with the plain fold (no blade
+   modifiers, verified from the jar), plus the `BreakEventHandler`
+   horizontal ±4 plant plane proven in game; the right-click area
+   harvest is `blocked(loot-table sampling for an arbitrary block
+   state from an item use hook)` there).
    The armour set is complete.
    Remaining:
-   sickle, shears, bow/crossbow, shield, fishing rod,
+   shears, bow/crossbow, shield, fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger

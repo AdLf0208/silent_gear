@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,8 +11,8 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer and excavator (`tooltip` is a scoped hook, not a `Hooks` method) |
-//! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks as the player's own breaks |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator and sickle (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks, and a sickle's same-block plant neighbours, as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
 //! Per-stack tool stats at pin `11cd443` (gap 1, closed for the four stats below): the items are
@@ -29,8 +29,12 @@
 //! modifiers) plus `IAoeTool`'s area rules:
 //! the break-speed hook applies the isolated-block boost / hardest-block
 //! ratio, and `player_destroyed_block` breaks the plane's similar,
-//! effective neighbours as the player's own breaks. Enchantment value stays
-//! the item's (gap 7). See `notes.md`.
+//! effective neighbours as the player's own breaks. A sickle takes the
+//! digger branch on this mod's own `#silentgear:mineable/sickle` tag with
+//! the plain fold (its blade carries no fold modifiers), no `IAoeTool`
+//! boost, and `player_destroyed_block` breaking its same-block plant
+//! neighbours in the horizontal ±4 plane (upstream `BreakEventHandler`).
+//! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
     CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound, Flow, Hand,
@@ -48,10 +52,11 @@ use runtime::{
     EXCAVATOR_HEAD, GearRecord, HAMMER, HAMMER_BLUEPRINT, HAMMER_HEAD, HEAD, HELMET,
     HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS,
     LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD,
-    SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, aoe_break_speed, aoe_effective, aoe_similar,
-    assemble, assemble_boots, assemble_chestplate, assemble_elytra, assemble_excavator,
-    assemble_hammer, assemble_helmet, assemble_leggings, help_lines, is_area_tool, material,
-    rescaled_speed, stats_line_with_damage, supported, tool_patch,
+    SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE,
+    SWORD_BLUEPRINT, Value, aoe_break_speed, aoe_effective, aoe_similar, assemble, assemble_boots,
+    assemble_chestplate, assemble_elytra, assemble_excavator, assemble_hammer, assemble_helmet,
+    assemble_leggings, assemble_sickle, help_lines, is_area_tool, material, rescaled_speed,
+    sickle_extra_is_target, stats_line_with_damage, supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -74,6 +79,10 @@ const MINEABLE_PICKAXE: &str = "minecraft:mineable/pickaxe";
 /// The block tag whose members an excavator breaks effectively and in
 /// area (`GearShovelItem.getToolBlockSet` — traits likewise gap 3).
 const MINEABLE_SHOVEL: &str = "minecraft:mineable/shovel";
+
+/// This mod's own block tag whose members a sickle breaks effectively
+/// and in its plant plane (`GearSickleItem.getToolBlockSet`).
+const MINEABLE_SICKLE: &str = "silentgear:mineable/sickle";
 
 /// The `needs_*_tool` block tags `IAoeTool`'s harvest-level guess reads,
 /// hardest first (levels 4..1; anything else is level 0).
@@ -135,6 +144,8 @@ impl Hooks for Mod {
         r.item_part(hammer, GearTooltip);
         let excavator = r.item_key(EXCAVATOR);
         r.item_part(excavator, GearTooltip);
+        let sickle = r.item_key(SICKLE);
+        r.item_part(sickle, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -294,6 +305,53 @@ impl Hooks for Mod {
         let Some(record) = gear_record(&stack) else {
             return;
         };
+        if record.gear_type == SICKLE {
+            // `BreakEventHandler.breakPlantsInRange` (jar): the dug
+            // block is already removed, so break its same-block
+            // neighbours in the horizontal ±BREAK_RANGE plane that are
+            // in the sickle tag, as the player's own breaks under the
+            // area guard. No face capture and no speed boost: the
+            // plane is axis-fixed horizontal (see `notes.md`).
+            let base: &dyn Host = host;
+            let Some(level) = player.level(base) else {
+                return;
+            };
+            let centre_block = event.state.block();
+            let centre_id = centre_block.id(base);
+            let centre_in_tag = base.block_in_tag(centre_block, MINEABLE_SICKLE) == Some(true);
+            if !centre_in_tag {
+                return;
+            }
+            let mut positions = Vec::new();
+            for dx in -SICKLE_BREAK_RANGE..=SICKLE_BREAK_RANGE {
+                for dz in -SICKLE_BREAK_RANGE..=SICKLE_BREAK_RANGE {
+                    if dx == 0 && dz == 0 {
+                        continue;
+                    }
+                    let pos = [event.pos[0] + dx, event.pos[1], event.pos[2] + dz];
+                    let Some(block) = level.block(base, pos) else {
+                        continue;
+                    };
+                    let neighbour_in_tag = base.block_in_tag(block, MINEABLE_SICKLE) == Some(true);
+                    if sickle_extra_is_target(
+                        centre_in_tag,
+                        neighbour_in_tag,
+                        block.id(base) == centre_id,
+                    ) {
+                        positions.push(pos);
+                    }
+                }
+            }
+            if positions.is_empty() {
+                return;
+            }
+            AREA_BREAK.with(|flag| flag.set(true));
+            for pos in positions {
+                let _ = player.destroy_block(host, pos, false);
+            }
+            AREA_BREAK.with(|flag| flag.set(false));
+            return;
+        }
         if !is_area_tool(&record.gear_type) {
             return;
         }
@@ -696,6 +754,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -717,6 +776,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -738,6 +798,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -759,6 +820,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -780,6 +842,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -801,6 +864,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -822,6 +886,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
@@ -843,6 +908,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
@@ -864,6 +930,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
@@ -885,6 +952,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
@@ -906,6 +974,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOOT_PLATES,
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: ELYTRA_BLUEPRINT,
             second_item: BINDING,
@@ -927,6 +996,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOOT_PLATES,
                 ELYTRA_WINGS,
                 EXCAVATOR_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: HAMMER_BLUEPRINT,
             second_item: ROD,
@@ -948,8 +1018,31 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOOT_PLATES,
                 ELYTRA_WINGS,
                 HAMMER_HEAD,
+                SICKLE_BLADE,
             ],
             blueprint: EXCAVATOR_BLUEPRINT,
+            second_item: ROD,
+            second_kind: PartType::Rod,
+        }),
+        "sickle" => Some(GearSpec {
+            output: SICKLE,
+            head: SICKLE_BLADE,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+                ELYTRA_WINGS,
+                HAMMER_HEAD,
+                EXCAVATOR_HEAD,
+            ],
+            blueprint: SICKLE_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
         }),
@@ -972,7 +1065,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer and excavator, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator and sickle, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -1023,6 +1116,8 @@ fn assemble_command(
         assemble_hammer(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else if spec.output == EXCAVATOR {
         assemble_excavator(&head_material, &rod_material).map_err(|error| error.to_string())?
+    } else if spec.output == SICKLE {
+        assemble_sickle(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),
@@ -1281,6 +1376,41 @@ mod tests {
             assert!(
                 other.other_heads.contains(&EXCAVATOR_HEAD),
                 "{gear} refuses an excavator head by name"
+            );
+        }
+    }
+
+    #[test]
+    fn the_sickle_spec_names_its_blade_blueprint_and_rod() {
+        // Jar part item is `sickle_blade` (`sickle_head` is only the
+        // compound recipe's name); the spec refuses every other gear's
+        // head by name, and every prior spec refuses the blade.
+        let spec = gear_spec("sickle").expect("the sickle is buildable");
+        assert_eq!(spec.output, SICKLE);
+        assert_eq!(spec.head, SICKLE_BLADE);
+        assert_eq!(spec.blueprint, SICKLE_BLUEPRINT);
+        assert_eq!(spec.second_item, ROD);
+        assert!(spec.other_heads.contains(&EXCAVATOR_HEAD));
+        assert!(spec.other_heads.contains(&SHOVEL_HEAD));
+        for gear in [
+            "pickaxe",
+            "axe",
+            "shovel",
+            "hoe",
+            "sword",
+            "dagger",
+            "helmet",
+            "chestplate",
+            "leggings",
+            "boots",
+            "elytra",
+            "hammer",
+            "excavator",
+        ] {
+            let other = gear_spec(gear).expect("prior gear is buildable");
+            assert!(
+                other.other_heads.contains(&SICKLE_BLADE),
+                "{gear} refuses a sickle blade by name"
             );
         }
     }

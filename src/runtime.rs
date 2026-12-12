@@ -30,7 +30,10 @@
 // (see [`aoe_break_speed`]), and the excavator slice `silentgear:excavator`
 // from `silentgear:excavator_head` + rod on the shovel digger drivers with
 // the same head-modifier fold shape (see [`assemble_excavator`]) and the
-// same area-break rules. The
+// same area-break rules, and the sickle slice `silentgear:sickle` from
+// `silentgear:sickle_blade` + rod on the digger drivers with no blade
+// fold modifiers and its own horizontal plant-break rule (see
+// [`assemble_sickle`] and [`sickle_extra_is_target`]). The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
@@ -67,6 +70,9 @@ pub const HAMMER: &str = "silentgear:hammer";
 /// The eighth tool family (jar gear type `silentgear:excavator`, under
 /// `shovel` in `harvest_tool`).
 pub const EXCAVATOR: &str = "silentgear:excavator";
+/// The ninth tool family (jar gear type `silentgear:sickle`, directly
+/// under `harvest_tool`).
+pub const SICKLE: &str = "silentgear:sickle";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -93,6 +99,8 @@ pub const ELYTRA_BLUEPRINT: &str = "silentgear:elytra_blueprint";
 pub const HAMMER_BLUEPRINT: &str = "silentgear:hammer_blueprint";
 /// The excavator's reusable template (`silentgear:excavator_blueprint`).
 pub const EXCAVATOR_BLUEPRINT: &str = "silentgear:excavator_blueprint";
+/// The sickle's reusable template (`silentgear:sickle_blueprint`).
+pub const SICKLE_BLUEPRINT: &str = "silentgear:sickle_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -138,6 +146,10 @@ pub const HAMMER_HEAD: &str = "silentgear:hammer_head";
 /// item is `excavator_head`, gear type `silentgear:excavator`, part type
 /// `silentgear:main`).
 pub const EXCAVATOR_HEAD: &str = "silentgear:excavator_head";
+/// A sickle blade: the `main` part a sickle needs (the jar's part item
+/// is `sickle_blade`; `sickle_head` is only the compound-part recipe's
+/// name).
+pub const SICKLE_BLADE: &str = "silentgear:sickle_blade";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -588,7 +600,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer and excavator (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator and sickle (got {})",
                     stat.join(", ")
                 )
             }
@@ -901,6 +913,18 @@ pub fn assemble_excavator(head: &Material, rod: &Material) -> Result<GearStats, 
         EXCAVATOR_HEAD_HARVEST_MULTIPLY_BASE,
         EXCAVATOR_HEAD_ENCHANTMENT_MULTIPLY_BASE,
     )
+}
+
+/// Assembles the sickle's stat block from its blade (`main`) and rod
+/// parts. The sickle is a digger (`GearSickleItem extends
+/// GearDiggerItem`, a `GearDiggerTool`) folding on the harvest property
+/// set like the pickaxe — and, unlike the hammer and excavator heads,
+/// the jar's `sickle_blade` part carries **no** durability /
+/// harvest-speed / enchantment modifiers of its own (attack ADDs only,
+/// not driven), so the fold is the plain one: iron 250/6/14/iron,
+/// diamond 1561/8/10/diamond (verified from the jar for this slice).
+pub fn assemble_sickle(head: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
+    assemble(&[(PartType::Main, *head), (PartType::Rod, *rod)])
 }
 
 /// The shared `IAoeTool` digger fold (hammer and excavator): the head
@@ -1275,6 +1299,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble elytra <wings> <binding>     build the elytra",
         "/silentgear assemble hammer <head> <rod>      build the hammer",
         "/silentgear assemble excavator <head> <rod>   build the excavator",
+        "/silentgear assemble sickle <head> <rod>      build the sickle",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -1332,7 +1357,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer or excavator fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator or sickle fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -1352,6 +1377,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == ELYTRA
         || record.gear_type == HAMMER
         || record.gear_type == EXCAVATOR
+        || record.gear_type == SICKLE
     {
         return Ok(());
     }
@@ -1407,9 +1433,30 @@ pub fn rescaled_speed(record: &GearRecord, original_speed: f32) -> f32 {
 /// two area diggers; every other gear breaks single blocks. The area
 /// rules themselves are tool-agnostic upstream — only the gear's
 /// mineable tag (pickaxe for the hammer, shovel for the excavator)
-/// differs.
+/// differs. The sickle is **not** an `IAoeTool` (jar `GearSickleItem`
+/// implements `BreakEventHandler` only); its horizontal plant break
+/// is [`sickle_extra_is_target`]'s separate rule.
 pub fn is_area_tool(gear_type: &str) -> bool {
     gear_type == HAMMER || gear_type == EXCAVATOR
+}
+
+/// The sickle's break-plane reach (`GearSickleItem.BREAK_RANGE` in the
+/// jar): same-state neighbours within ±4 blocks horizontally break
+/// with the dug plant.
+pub const SICKLE_BREAK_RANGE: i32 = 4;
+
+/// Whether a neighbouring block breaks with a sickle's dig
+/// (`BreakEventHandler.breakPlantsInRange`): the dug block is in the
+/// sickle's tag, the neighbour is in it too, and it is the same block
+/// (upstream compares the full block state; this port compares block
+/// ids — recorded deviation). Unlike `IAoeTool` there is no
+/// face/crouch gate and no speed boost on the centre block.
+pub fn sickle_extra_is_target(
+    centre_in_tag: bool,
+    neighbour_in_tag: bool,
+    same_block: bool,
+) -> bool {
+    centre_in_tag && neighbour_in_tag && same_block
 }
 
 /// Whether a neighbouring block is one an area tool breaks with the dig
@@ -1500,8 +1547,10 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// per-stack speed rescale, and writing the gear speed here too would
 /// double-apply it. The digger items are declared from vanilla's iron
 /// templates (speed 6.0), so the rescale base is the same for the pickaxe,
-/// axe, shovel, hoe, hammer and excavator; the only gear-specific choice
-/// there is the mineable tag.
+/// axe, shovel, hoe, hammer, excavator and sickle (declared from the
+/// `iron_hoe` template — 26.3 has no sickle template; see notes); the only
+/// gear-specific choice there is the mineable tag (the sickle's is this
+/// mod's own `#silentgear:mineable/sickle`).
 ///
 /// A **sword** takes a different branch: upstream `GearSwordItem` is not a
 /// `GearDiggerTool` — its tool rules are fixed template rules (cobweb 15
@@ -1610,6 +1659,7 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
         AXE => "#minecraft:mineable/axe",
         SHOVEL | EXCAVATOR => "#minecraft:mineable/shovel",
         HOE => "#minecraft:mineable/hoe",
+        SICKLE => "#silentgear:mineable/sickle",
         _ => "#minecraft:mineable/pickaxe",
     };
     let mut rules = Vec::with_capacity(2);
@@ -2973,5 +3023,119 @@ mod tests {
         assert!(!is_area_tool(SHOVEL));
         assert!(!is_area_tool(PICKAXE));
         assert!(!is_area_tool(SWORD));
+    }
+
+    fn sickle_record(head: &str, rod: &str) -> GearRecord {
+        let stats = assemble_sickle(
+            &material(head).expect("sickle blade material"),
+            &material(rod).expect("sickle rod material"),
+        )
+        .expect("the sickle assembles");
+        GearRecord {
+            gear_type: SICKLE.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{head}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn a_sickle_folds_without_blade_modifiers() {
+        // Jar `silentgear_parts/sickle_blade.json` carries no durability /
+        // harvest_speed / enchantment_value modifiers (attack ADDs only,
+        // not driven), so the sickle folds like the pickaxe — NOT the
+        // hammer/excavator 500/3/7: iron 250/6/14, diamond 1561/8/10.
+        let iron = sickle_record("iron", "wood");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.stats, ITEM_STATS);
+        assert_eq!(iron.gear_type, SICKLE);
+
+        let diamond = sickle_record("diamond", "wood");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 1561);
+        assert!((diamond.stats.harvest_speed - 8.0).abs() < 1e-4);
+        assert_eq!(diamond.stats.enchantment_value, 10);
+        assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+    }
+
+    #[test]
+    fn a_sickle_tool_patch_is_the_digger_shape_on_the_sickle_tag() {
+        // `GearSickleItem` is a digger (`GearDiggerItem`/`GearDiggerTool`)
+        // whose block set is the mod tag `#silentgear:mineable/sickle`:
+        // tier rule first, then that tag at the item's patch speed 6.0,
+        // wear 1, folded max damage.
+        let patch = tool_patch(&sickle_record("diamond", "wood"));
+        let find = |key: &str| {
+            patch
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        assert_eq!(find("minecraft:max_damage"), Some(&Value::Int(1561)));
+
+        let Some(Value::Compound(tool)) = find("minecraft:tool") else {
+            panic!("the patch carries a minecraft:tool compound");
+        };
+        let field = |key: &str| tool.iter().find(|(name, _)| name == key).map(|(_, v)| v);
+        assert_eq!(field("damage_per_block"), Some(&Value::Int(1)));
+
+        let Some(Value::List(rules)) = field("rules") else {
+            panic!("the tool compound carries rules");
+        };
+        assert_eq!(rules.len(), 2);
+        assert_eq!(
+            rule_field(&rules[0], "blocks"),
+            Some(&Value::Str(
+                "#minecraft:incorrect_for_diamond_tool".to_owned()
+            ))
+        );
+        assert_eq!(
+            rule_field(&rules[0], "correct_for_drops"),
+            Some(&Value::Int(0))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "blocks"),
+            Some(&Value::Str("#silentgear:mineable/sickle".to_owned()))
+        );
+        assert_eq!(
+            rule_field(&rules[1], "correct_for_drops"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(rule_field(&rules[1], "speed"), Some(&Value::Double(6.0)));
+    }
+
+    #[test]
+    fn a_sickle_is_rescaled_like_a_digger_but_is_not_an_iaoe_tool() {
+        // Jar `GearSickleItem` implements `BreakEventHandler`, not
+        // `IAoeTool` (contrast the hammer): its break speed is the plain
+        // digger rescale over the iron template's 6.0, with no area
+        // boost, and `is_area_tool` stays false for it.
+        let iron = sickle_record("iron", "wood");
+        assert!((speed_factor(&iron) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&iron, 6.0) - 6.0).abs() < 1e-4);
+        let diamond = sickle_record("diamond", "wood");
+        assert!((speed_factor(&diamond) - 8.0 / 6.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 6.0) - 8.0).abs() < 1e-4);
+        assert!(!is_area_tool(SICKLE));
+        assert_eq!(SICKLE_BREAK_RANGE, 4);
+    }
+
+    #[test]
+    fn a_sickle_breaks_same_block_neighbours_in_its_tag_only() {
+        // `BreakEventHandler.breakPlantsInRange`: the centre must be in
+        // the sickle tag too, and only an identical neighbour breaks.
+        assert!(sickle_extra_is_target(true, true, true));
+        assert!(!sickle_extra_is_target(false, true, true));
+        assert!(!sickle_extra_is_target(true, false, true));
+        assert!(!sickle_extra_is_target(true, true, false));
+    }
+
+    #[test]
+    fn a_sickle_record_round_trips() {
+        let record = sickle_record("iron", "wood");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
     }
 }
