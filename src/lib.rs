@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,7 +11,8 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots and elytra (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra and hammer (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's extra plane blocks as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
 //! Per-stack tool stats at pin `11cd443` (gap 1, closed for the four stats below): the items are
@@ -23,13 +24,18 @@
 //! speed over the item's. A sword — and a dagger on the sword branch — is the exception
 //! upstream forces: its mining speeds are the template's fixed rules (never the folded
 //! harvest speed), so its patch is `minecraft:max_damage` only and the hook does not
-//! rescale it. Enchantment value stays
+//! rescale it. A hammer takes the digger branch (its folded speed is
+//! halved by the head part's own modifiers) plus `IAoeTool`'s area rules:
+//! the break-speed hook applies the isolated-block boost / hardest-block
+//! ratio, and `player_destroyed_block` breaks the plane's similar,
+//! effective neighbours as the player's own breaks. Enchantment value stays
 //! the item's (gap 7). See `notes.md`.
 use mod_api::{
-    self, ClientHost, Command, CommandArgument, CommandArgumentValue, CommandSource, Component,
-    ComponentTypesEvent, Compound, Flow, Hand, Hooks, Host, HostSide, Identifier, ItemPart,
-    ItemStack, PlayerBreakSpeedEvent, PlayerRef, RegisterCommandsEvent, Registrar,
-    RegistrationContext, RunModCommandEvent, ServerHost, Tag, Text, TooltipEvent,
+    self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
+    CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound, Flow, Hand,
+    Hooks, Host, HostBlockStates, HostSide, Identifier, ItemPart, ItemStack, PlayerBreakSpeedEvent,
+    PlayerDestroyedBlockEvent, PlayerRef, RegisterCommandsEvent, Registrar, RegistrationContext,
+    RunModCommandEvent, ServerHost, Tag, Text, TooltipEvent,
 };
 
 pub mod runtime;
@@ -37,11 +43,12 @@ pub mod runtime;
 use runtime::{
     AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BINDING, BLUEPRINT, BOOT_PLATES, BOOTS, BOOTS_BLUEPRINT,
     CHESTPLATE, CHESTPLATE_BLUEPRINT, CHESTPLATE_PLATES, COMPONENT, DAGGER, DAGGER_BLADE,
-    DAGGER_BLUEPRINT, ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS, GearRecord, HEAD, HELMET,
-    HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS,
-    LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD,
-    SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, assemble, assemble_boots, assemble_chestplate,
-    assemble_elytra, assemble_helmet, assemble_leggings, help_lines, material, rescaled_speed,
+    DAGGER_BLUEPRINT, ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS, GearRecord, HAMMER, HAMMER_BLUEPRINT,
+    HAMMER_HEAD, HEAD, HELMET, HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD,
+    LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHOVEL,
+    SHOVEL_BLUEPRINT, SHOVEL_HEAD, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, aoe_break_speed,
+    aoe_effective, aoe_similar, assemble, assemble_boots, assemble_chestplate, assemble_elytra,
+    assemble_hammer, assemble_helmet, assemble_leggings, help_lines, material, rescaled_speed,
     stats_line_with_damage, supported, tool_patch,
 };
 
@@ -57,6 +64,35 @@ const OFF_HAND: u32 = 40;
 
 /// Answered when a usage that needs an acting player comes from the console.
 const NEEDS_PLAYER: &str = "This command needs a player.";
+
+/// The block tag whose members a hammer breaks effectively and in area
+/// (`GearDiggerTool.getToolBlockSet` without the spoon trait — gap 3).
+const MINEABLE_PICKAXE: &str = "minecraft:mineable/pickaxe";
+
+/// The `needs_*_tool` block tags `IAoeTool`'s harvest-level guess reads,
+/// hardest first (levels 4..1; anything else is level 0).
+const HARVEST_LEVEL_TAGS: [(&str, u8); 4] = [
+    ("minecraft:needs_netherite_tool", 4),
+    ("minecraft:needs_diamond_tool", 3),
+    ("minecraft:needs_iron_tool", 2),
+    ("minecraft:needs_stone_tool", 1),
+];
+
+/// The captured area plane: the dug block's position and its extras.
+type AreaStash = Option<([i32; 3], Vec<[i32; 3]>)>;
+
+thread_local! {
+    /// Reentrancy guard for the hammer's area breaks: each extra block
+    /// broken through `PlayerRef::destroy_block` re-enters
+    /// `player_destroyed_block`, and only the dig's own block may open a
+    /// plane (the `extended_industrialization` 3x3 pattern).
+    static AREA_BREAK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The plane a hammer dig captured at `break_block` (before the
+    /// block is removed and the player's pick ray passes through the
+    /// hole), consumed by the matching `player_destroyed_block`. A new
+    /// break or a mismatched position discards it.
+    static AREA_STASH: std::cell::RefCell<AreaStash> = const { std::cell::RefCell::new(None) };
+}
 
 #[derive(Default)]
 struct Mod;
@@ -89,6 +125,8 @@ impl Hooks for Mod {
         r.item_part(boots, GearTooltip);
         let elytra = r.item_key(ELYTRA);
         r.item_part(elytra, GearTooltip);
+        let hammer = r.item_key(HAMMER);
+        r.item_part(hammer, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -150,10 +188,123 @@ impl Hooks for Mod {
         if event.cancelled {
             return Flow::Continue;
         }
-        if let Some(record) = held_gear_record(&host, event.player) {
-            event.new_speed = rescaled_speed(&record, event.new_speed);
+        if let Some((player, stack, record)) = held_gear(&host, event.player) {
+            if record.gear_type == HAMMER {
+                // `IAoeTool`'s BreakSpeed handler on top of the digger
+                // rescale: isolated effective block x1.5, a plane dig at
+                // the hardest neighbour's pace. Unreadable world facts
+                // fall back to the plain digger rescale.
+                let base: &dyn Host = match &host {
+                    HostSide::Server(server) => &**server,
+                    HostSide::Client(client) => &**client,
+                };
+                match aoe_analysis(base, player, &stack, &record, event.pos) {
+                    Some(analysis) => {
+                        event.new_speed = aoe_break_speed(
+                            &record,
+                            event.new_speed,
+                            analysis.effective,
+                            analysis.target_hardness,
+                            &analysis.extra_hardnesses,
+                        );
+                    }
+                    None => {
+                        event.new_speed = rescaled_speed(&record, event.new_speed);
+                    }
+                }
+            } else {
+                event.new_speed = rescaled_speed(&record, event.new_speed);
+            }
         }
         Flow::Continue
+    }
+
+    /// Capture a hammer dig's area plane before the block is removed:
+    /// `player_destroyed_block` fires after the removal, when the
+    /// player's pick ray already passes through the hole, so the plane
+    /// (face from the pick) is read here, at `destroyBlock`'s start, and
+    /// stashed for the matching destroyed-block hook. Extra blocks
+    /// broken under the area guard never overwrite the stash.
+    fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
+        if AREA_BREAK.with(|flag| flag.get()) {
+            return Flow::Continue;
+        }
+        AREA_STASH.with(|stash| {
+            let _ = stash.take();
+        });
+        let Some(player) = host.players().acting_player() else {
+            return Flow::Continue;
+        };
+        let base: &dyn Host = host;
+        let Some(living) = host.living(player.entity()) else {
+            return Flow::Continue;
+        };
+        let Some(stack) = living.hand_item(base, Hand::Main) else {
+            return Flow::Continue;
+        };
+        let Some(record) = gear_record(&stack) else {
+            return Flow::Continue;
+        };
+        if record.gear_type != HAMMER {
+            return Flow::Continue;
+        }
+        if let Some(analysis) = aoe_analysis(base, player, &stack, &record, event.pos)
+            && !analysis.extra_positions.is_empty()
+        {
+            AREA_STASH.with(|stash| {
+                *stash.borrow_mut() = Some((event.pos, analysis.extra_positions));
+            });
+        }
+        Flow::Continue
+    }
+
+    /// `BlockEvent.BreakEvent` for a hammer (`IAoeTool.BreakHandler`): the
+    /// dug block is already removed, so break the plane's similar,
+    /// effective neighbours as the acting player's own breaks (each wears
+    /// the held hammer once, as upstream's per-extra `mineBlock` does),
+    /// under the area guard so an extra's own break opens no second plane.
+    /// The plane itself was captured at `break_block` (above); a break
+    /// that never passed that hook falls back to reading it here.
+    fn player_destroyed_block(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut PlayerDestroyedBlockEvent,
+    ) {
+        if AREA_BREAK.with(|flag| flag.get()) {
+            return;
+        }
+        let Some(player) = host.players().acting_player() else {
+            return;
+        };
+        let base: &dyn Host = host;
+        let Some(living) = host.living(player.entity()) else {
+            return;
+        };
+        let Some(stack) = living.hand_item(base, Hand::Main) else {
+            return;
+        };
+        let Some(record) = gear_record(&stack) else {
+            return;
+        };
+        if record.gear_type != HAMMER {
+            return;
+        }
+        let stashed = AREA_STASH.with(|stash| stash.take());
+        let positions = match stashed {
+            Some((pos, extras)) if pos == event.pos => extras,
+            _ => match aoe_analysis(base, player, &stack, &record, event.pos) {
+                Some(analysis) => analysis.extra_positions,
+                None => Vec::new(),
+            },
+        };
+        if positions.is_empty() {
+            return;
+        }
+        AREA_BREAK.with(|flag| flag.set(true));
+        for pos in positions {
+            let _ = player.destroy_block(host, pos, false);
+        }
+        AREA_BREAK.with(|flag| flag.set(false));
     }
 }
 
@@ -337,40 +488,160 @@ fn held_item(host: &dyn ServerHost, player: PlayerRef) -> Option<ItemStack> {
     living.hand_item(host, Hand::Main)
 }
 
-/// The gear record in `player`'s main hand, on either side: the player as a
-/// living entity, its held stack, then the stack's `silentgear:gear` component.
-fn gear_of_player(host: &dyn Host, player: PlayerRef) -> Option<GearRecord> {
-    let living = host.living(player.entity())?;
-    let held = living.hand_item(host, Hand::Main)?;
-    gear_record(&held)
-}
-
-/// The gear record held by the player entity `player_id` is mining with, for
-/// the break-speed hook. On the server that is the acting player (its state
-/// is swapped in), else the online player with that entity id; on the client
-/// only the local player mines, so it is that player when the ids match.
-fn held_gear_record(host: &HostSide<'_>, player_id: u32) -> Option<GearRecord> {
-    match host {
+/// The player, held stack and gear record of the player entity
+/// `player_id` is mining with, for the break-speed hook. On the server
+/// that is the acting player (its state is swapped in), else the online
+/// player with that entity id; on the client only the local player
+/// mines, so it is that player when the ids match.
+fn held_gear(host: &HostSide<'_>, player_id: u32) -> Option<(PlayerRef, ItemStack, GearRecord)> {
+    let (player, base): (PlayerRef, &dyn Host) = match host {
         HostSide::Server(server) => {
             let players = server.players();
-            let acting = players
+            let player = players
                 .acting_player()
-                .filter(|player| player.entity().id() == player_id);
-            let found = acting.or_else(|| {
-                players
-                    .server_players()
-                    .into_iter()
-                    .find(|player| player.entity().id() == player_id)
-            })?;
-            gear_of_player(&**server, found)
+                .filter(|player| player.entity().id() == player_id)
+                .or_else(|| {
+                    players
+                        .server_players()
+                        .into_iter()
+                        .find(|player| player.entity().id() == player_id)
+                })?;
+            (player, &**server)
         }
         HostSide::Client(client) => {
-            let local = client
+            let player = client
                 .local_player()
                 .filter(|player| player.entity().id() == player_id)?;
-            gear_of_player(&**client, local)
+            (player, &**client)
+        }
+    };
+    let living = base.living(player.entity())?;
+    let held = living.hand_item(base, Hand::Main)?;
+    let record = gear_record(&held)?;
+    Some((player, held, record))
+}
+
+/// Upstream's guessed harvest level for a block (`IAoeTool`'s
+/// `guessHarvestLevel`): the `needs_*_tool` tag it sits in, else 0.
+fn harvest_level(host: &dyn Host, state: BlockState) -> u8 {
+    for (tag, level) in HARVEST_LEVEL_TAGS {
+        if host.block_in_tag(state.block(), tag) == Some(true) {
+            return level;
         }
     }
+    0
+}
+
+/// The 8 neighbour offsets in the plane perpendicular to `face`
+/// (`IAoeTool.getExtraBlocks` with radius 1 — the widen trait is gap 3).
+fn plane_offsets(face: BlockFace) -> Vec<[i32; 3]> {
+    let mut offsets = Vec::with_capacity(8);
+    for a in -1..=1 {
+        for b in -1..=1 {
+            if a == 0 && b == 0 {
+                continue;
+            }
+            offsets.push(match face {
+                BlockFace::Down | BlockFace::Up => [a, 0, b],
+                BlockFace::North | BlockFace::South => [a, b, 0],
+                BlockFace::East | BlockFace::West => [0, a, b],
+                _ => [a, 0, b],
+            });
+        }
+    }
+    offsets
+}
+
+/// The hammer's area facts at one block, as [`aoe_analysis`] reads them.
+struct AoeAnalysis {
+    /// Whether the hammer is effective on the centre block.
+    effective: bool,
+    /// The centre block's hardness.
+    target_hardness: f32,
+    /// The extra blocks' hardnesses, in step with `extra_positions`.
+    extra_hardnesses: Vec<f32>,
+    /// The extra blocks it would break with the centre block.
+    extra_positions: Vec<[i32; 3]>,
+}
+
+/// The hammer's area facts at `centre` for `player` holding `stack`:
+/// whether the hammer is effective on the centre block, its hardness,
+/// and the hardnesses/positions of the extra blocks it would break with
+/// it. No extras while crouching or when the player's pick misses the
+/// centre block (upstream's empty list in both cases; the centre's
+/// effectiveness still stands, for the isolated-block speed boost).
+fn aoe_analysis(
+    host: &dyn Host,
+    player: PlayerRef,
+    stack: &ItemStack,
+    record: &GearRecord,
+    centre: [i32; 3],
+) -> Option<AoeAnalysis> {
+    let level = player.level(host)?;
+    let states = host.block_states();
+    let target_state = level.block_state(host, centre)?;
+    let target_hardness = states.destroy_speed(target_state).unwrap_or(0.0);
+    let effective = aoe_effective(
+        states
+            .is_correct_tool_for_drops(target_state, stack)
+            .unwrap_or(false),
+        host.block_in_tag(target_state.block(), MINEABLE_PICKAXE) == Some(true),
+        record.stats.harvest_speed,
+    );
+    let none = AoeAnalysis {
+        effective,
+        target_hardness,
+        extra_hardnesses: Vec::new(),
+        extra_positions: Vec::new(),
+    };
+    if !effective || player.entity().is_crouching(host).unwrap_or(false) {
+        return Some(none);
+    }
+    let hit = player.entity().pick(host, 6.0)?;
+    if hit.miss || hit.block != centre {
+        return Some(none);
+    }
+    let target_block = level.block(host, centre).map(|block| block.id(host));
+    let target_level = harvest_level(host, target_state);
+    let mut hardnesses = Vec::new();
+    let mut positions = Vec::new();
+    for offset in plane_offsets(hit.face) {
+        let pos = [
+            centre[0] + offset[0],
+            centre[1] + offset[1],
+            centre[2] + offset[2],
+        ];
+        let Some(state) = level.block_state(host, pos) else {
+            continue;
+        };
+        let hardness = states.destroy_speed(state).unwrap_or(0.0);
+        if hardness <= 0.0 {
+            continue;
+        }
+        let extra_effective = aoe_effective(
+            states
+                .is_correct_tool_for_drops(state, stack)
+                .unwrap_or(false),
+            host.block_in_tag(state.block(), MINEABLE_PICKAXE) == Some(true),
+            record.stats.harvest_speed,
+        );
+        if !extra_effective {
+            continue;
+        }
+        let same_block = target_block.is_some()
+            && level.block(host, pos).map(|block| block.id(host)) == target_block;
+        if !aoe_similar(target_level, harvest_level(host, state), same_block) {
+            continue;
+        }
+        hardnesses.push(hardness);
+        positions.push(pos);
+    }
+    Some(AoeAnalysis {
+        effective,
+        target_hardness,
+        extra_hardnesses: hardnesses,
+        extra_positions: positions,
+    })
 }
 
 /// One buildable gear: its output item, the head part it needs, the other
@@ -407,6 +678,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 LEGGING_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -426,6 +698,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 LEGGING_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -445,6 +718,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 LEGGING_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -464,6 +738,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 LEGGING_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -483,6 +758,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 LEGGING_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -502,6 +778,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 LEGGING_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -521,6 +798,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 LEGGING_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
@@ -540,6 +818,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 LEGGING_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
@@ -559,6 +838,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 BOOT_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
@@ -578,6 +858,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 ELYTRA_WINGS,
+                HAMMER_HEAD,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
@@ -597,10 +878,31 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CHESTPLATE_PLATES,
                 LEGGING_PLATES,
                 BOOT_PLATES,
+                HAMMER_HEAD,
             ],
             blueprint: ELYTRA_BLUEPRINT,
             second_item: BINDING,
             second_kind: PartType::Binding,
+        }),
+        "hammer" => Some(GearSpec {
+            output: HAMMER,
+            head: HAMMER_HEAD,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+                ELYTRA_WINGS,
+            ],
+            blueprint: HAMMER_BLUEPRINT,
+            second_item: ROD,
+            second_kind: PartType::Rod,
         }),
         _ => None,
     }
@@ -621,7 +923,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots and elytra, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra and hammer, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -668,6 +970,8 @@ fn assemble_command(
         assemble_boots(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else if spec.output == ELYTRA {
         assemble_elytra(&head_material, &rod_material).map_err(|error| error.to_string())?
+    } else if spec.output == HAMMER {
+        assemble_hammer(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),

@@ -37,6 +37,9 @@
     "silentgear:elytra_wings",
     "silentgear:binding",
     "silentgear:elytra",
-    "silentgear:elytra_blueprint"
+    "silentgear:elytra_blueprint",
+    "silentgear:hammer_head",
+    "silentgear:hammer",
+    "silentgear:hammer_blueprint"
   ]
 }
