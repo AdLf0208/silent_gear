@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:crossbow",
+  "components": {
+    "minecraft:item_model": "silentgear:crossbow",
+    "minecraft:item_name": {
+      "translate": "item.silentgear.crossbow"
+    }
+  }
+}

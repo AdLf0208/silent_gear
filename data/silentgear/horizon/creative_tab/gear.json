@@ -53,6 +53,9 @@
     "silentgear:bow_limbs",
     "silentgear:cord",
     "silentgear:bow",
-    "silentgear:bow_blueprint"
+    "silentgear:bow_blueprint",
+    "silentgear:crossbow_limbs",
+    "silentgear:crossbow",
+    "silentgear:crossbow_blueprint"
   ]
 }

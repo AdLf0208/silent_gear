@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.17**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.18**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -97,7 +97,17 @@ on the ranged drivers (folded draw speed / ranged damage driving a
 release part's shot: a summoned arrow entity with the folded base
 damage), with the limbs' own fold modifiers (enchantment
 MULTIPLY_BASE −0.45, draw/ranged ADD 1.0) over the `minecraft:bow`
-template. The other
+template. **0.2.18 (the crossbow,
+below)**: gap 2's twelfth tool family — `silentgear:crossbow` assembles
+from `crossbow_limbs` + rod + **cord** on the charged-shot drivers
+(charge time `round(clamp(25/draw_speed, 5, 50))` — iron 23 ticks,
+diamond 32 — and a fixed-power shot whose arrow base damage is
+`1.0 + folded ranged_damage`: iron 4.0, diamond 5.0), with the limbs'
+own fold modifiers (enchantment MULTIPLY_BASE −0.45, draw ADD 1.0,
+ranged ADD **2.0** — not the bow's 1.0, verified from the jar) over
+the `minecraft:crossbow` template; the pin's vanilla crossbow paths
+are exact-id only, so the charged shot rides the bow's release-part
+route. The other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -3088,29 +3098,236 @@ and at the same 1.2 s hold an iron bow drops a penned golem's
 health by 9 (ceil(3.0 x 3.0)) where a diamond bow drops it by 11
 (ceil(2.75 x 4.0)). Unit 85→91, red-first TDD.
 
-## Next slice
+## Seventeenth gear: the crossbow (0.2.18, 2026-12-13)
 
-Gap 2 — **twelfth tool family (the crossbow)**: `silentgear:crossbow`
-(the jar's `GearTypes.CROSSBOW` beside the bow's `RANGED_WEAPON`),
-parts from the jar (`silentgear_parts/crossbow_limbs.json` + rod +
-cord per `recipe/gear/crossbow.json`, blueprint
-`silentgear:crossbow_blueprint`), re-derived first from the jar:
-the limbs' own fold modifiers (the bow's were enchantment −0.45 +
-draw/ranged ADD 1.0 — verify, do not inherit), the
-`GearCrossbowItem` class and its drivers (charged-projectile
-semantics instead of draw-and-release: charge time from folded
-properties, what `createProjectile`/the charged shot writes, and
-whether folded speed/tier are read at all), and the template choice
-(26.3 `minecraft:crossbow` — state what the patch overrides, and
-whether the pin's exact-id crossbow path or the bow slice's
-release-part route carries a mod crossbow's charged shot). Prove
-in game: cross-refusals both ways vs the bow's nearest parts
-(bow_limbs/cord counts unchanged), iron crossbow assembles exact
-per the derivation (components parsed), and a charged-shot leg the
-derivation fixes (charge, release, spawned arrow entity + penned
-golem health drop parsed via `ctl` at both tiers). Tier `deep`:
-the bow's release-part machinery is proven now, but the crossbow's
-charge semantics are its own derivation, not an inheritance.
+Gap 2's twelfth tool family, the second ranged gear, on charged-shot
+drivers no prior family had. Evidence:
+`../_shared/evidence/silentgear/crossbow/` (`derivation.md`, stated
+before playing with per-driver pin surface verdicts and measured-run
+amendments; `test-red.log`, `test-green.log`, ladder logs,
+`e2e-default.log`, `e2e-selftest.log`, `probe.log`/`probe2.log`/
+`probe3.log` isolation probes, plus preserved harness-failure runs
+1–11).
+
+**Shape verdict: three parts, verified not inherited.** Jar gear
+recipe `recipe/gear/crossbow.json` = `silentgear:crossbow_limbs` +
+rod part_type + cord part_type (the bow's shape, its own limbs);
+compound recipe `crossbow_main.json` = blueprint + **3** main
+materials, collapsed to the one limbs-material word as every prior
+slice (gap 4). The cord material word is `string`, already in the
+table from the bow slice. Blueprint
+`silentgear:crossbow_blueprint` (recipe pattern `/#/`/`###`/` / `).
+
+**Fold verdict: the bow fold with exactly one number changed.**
+`crossbow_limbs.json` carries enchantment_value MULTIPLY_BASE
+**−0.45** and draw_speed ADD **1.0** like the bow limbs, but
+ranged_damage ADD **2.0** where the bow's is 1.0 (verified from the
+jar; inherited, iron would fold ranged 2.0 instead of 3.0). With
+wood rod + string cord: **iron 250/6/8/iron, draw 1.11, ranged
+3.0**; **diamond 1561/8/6/diamond, draw 0.78, ranged 4.0**
+(`assemble_crossbow`, sharing the ranged fold with the limbs' own
+ranged ADD as a parameter).
+
+**Drivers verdict: `GearCrossbowItem extends CrossbowItem implements
+GearRangedWeapon` — charged-shot, not draw-and-release.** No tool
+rules, no harvest read. Charge time is the jar class's own
+`getChargeTime`: `round(clamp(25/draw_speed, 5, 50))` ticks — iron
+**23**, diamond **32** (a non-positive speed counts as 1). Stated
+plainly in the derivation: upstream never wires that helper (its
+only jar caller is `DebugOverlay`; the clone's successor helper
+says *"This isn't actually used anywhere"*), so upstream's runtime
+charge is vanilla's flat 25 ticks; this port drives the charge
+with the jar's defined formula and records the unwired runtime as
+the deviation. Shot: fixed power **3.15**, critical; arrow base
+damage `super.getBaseDamage() − 1 + folded ranged_damage` =
+**1.0 + ranged_damage** for a vanilla arrow (iron **4.0**, diamond
+**5.0**), replacing the arrow's base; wear 1 per shot. Template:
+`minecraft:crossbow` (26.3 measured: max_damage 465, enchantable
+1, `charged_projectiles` []) with a **max_damage-only** patch;
+`speed_factor` 1.0. Enchantable stays the template's 1 (gap 7).
+
+**Pin surface verdicts:** every vanilla crossbow gate matches the
+exact id `minecraft:crossbow` only (`use_crossbow`
+`crossbow.rs:261`, charge tick `using_item.rs:152`, release
+`using_item.rs:255`, duration/animation `item_use.rs:136`/`:62`),
+and would shoot at vanilla base damage 2.0 besides — recorded
+`blocked(exact-id minecraft:crossbow use/tick/release path for
+silentgear:crossbow)` as a route; `spawn_projectile_from_rotation`
+refuses arrows (thrown kinds only) —
+`blocked(spawn_projectile_from_rotation for minecraft:arrow —
+thrown kinds only)` as a route, as for the bow. The charged shot
+instead rides the bow's release-part route (the brief's route
+decision): an `ItemPart` on the crossbow with `use_duration` 72000
+and `release_using` computing the shot from the folded component
+([`crossbow_shot`]), then `summon`ing one `minecraft:arrow` at the
+eyes with the folded base damage and the critical flag set, one
+wear (breaks at folded durability) and one arrow consumed in
+survival. Recorded deviations: only `minecraft:arrow` accepted as
+ammo (spectral/tipped/gear arrows, firework rockets at wear 3,
+Multishot and Quick Charge not exercised); the shooter's motion is
+not inherited (bow deviation); no charged/pull-frame models
+(gap 6); and **shoot-on-release, not shoot-on-second-click** —
+upstream charges during the hold (ammo into
+`charged_projectiles`), lets go loaded, and shoots on the next
+click, but the pin's exact-id path cannot be driven for a mod id
+and no stamped surface exposes a mod-owned persistent charged
+state, so the release ending a ≥charge-ticks hold shoots. Totals
+per shot (one arrow, one wear) match upstream; the missing middle
+step and loading sounds are the deviation.
+
+In-game run at `11cd443` on the launcher-built 0.2.18 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken
+or claimed), parsed values:
+
+- DG: `a silentgear:bow_limbs is not a silentgear:crossbow_limbs.`
+  and `a silentgear:crossbow_limbs is not a
+  silentgear:bow_limbs.` — verbatim, crossbow and bow counts 0,
+  the refused part's count still 1 in both directions (all prior
+  refusal halves green in the same run).
+- DH: `carry a silentgear:cord first.`, crossbow count 0, limbs
+  count unchanged 1.
+- DI differential: held vanilla `minecraft:crossbow` —
+  `count:1, max_damage:465`, no `silentgear:gear` (the chosen
+  template).
+- DJ: `Assembled silentgear:crossbow from iron and wood:
+  durability=250/250 harvest_speed=6 enchantment_value=8 tier=iron
+  draw_speed=1.11 ranged_damage=3`; held `max_damage:250`, patch
+  is `minecraft:max_damage:250` only (no `minecraft:tool` key —
+  asserted), gear component with `draw_speed:1.1100000143051147d`,
+  `ranged_damage:3.0d`, parts main iron + rod wood + cord string;
+  all four inputs consumed.
+- DK iron wall charged shot (4.0 s hold, survival): the stuck
+  arrow's `data get entity` line reads `damage: 4.0d` (1.0 ammo +
+  3.0 folded ranged — exact), `inGround: 1b`, `inBlockState:
+  "minecraft:stone"`, Pos z=-4.95 at the wall face; wear 0→1,
+  arrows 8→7.
+- DL iron golem charged shot: penned golem health **100.0 → 80.0
+  (drop 20)**, wear 1→2, one arrow spent. (A critical crossbow
+  arrow's drop is `ceil(speed × base)` plus the pin's uniform
+  critical bonus draw — iron exact range [13, 20] for base 4.0 at
+  power 3.15; the wall leg's `damage:` field is the exact
+  per-tier carrier, as derived.)
+- DM: `Assembled silentgear:crossbow from diamond and wood:
+  durability=1561/1561 harvest_speed=8 enchantment_value=6
+  tier=diamond draw_speed=0.78 ranged_damage=4`; held
+  `max_damage:1561`, component `draw_speed:0.7799999713897705d`,
+  `ranged_damage:4.0d`, damage 0.
+- DN diamond sub-threshold (1.2 s hold < its 32-tick charge):
+  penned golem health **100.0 → 100.0 (unchanged)**, crossbow
+  damage 0, arrows unchanged — no shot.
+- DO diamond wall charged shot: stuck arrow `damage: 5.0d`
+  (1.0 + 4.0 — exact), inGround, wear 0→1, one arrow spent.
+- DP diamond golem charged shot: fresh golem **100.0 → 80.0 (drop
+  20; exact range [16, 25] for base 5.0)**, wear 1→2, one arrow
+  spent.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate,
+  leggings, boots, elytra, hammer, excavator, sickle, shears and
+  bow legs green in the same run.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through DN,
+then DO expects the iron fold's 4.0d → `FAIL: SELFTEST inverted
+the diamond wall-damage expectation: the diamond crossbow's stuck
+arrow damage is not the iron fold's 4.0d` (the line reads
+`damage: 5.0d`) + `EXIT:1`. (The selftest point moved from the
+bow's DF drop to DO's wall damage; DF now asserts its inequality
+unconditionally. The iron bow's crit-bonus collision at DF —
+both drops 11 — flaked runs 8/11, as the bow slice's own
+range allowed; see harness findings.)
+
+Harness findings (not product defects; logs preserved in the
+evidence dir, assertions never weakened): runs 1/9/10 the known
+excavator/shovel ground/timing flakes, runs 8/11 the DF bow-drop
+crit collision (both drops 11); run 2 used the stale 0.2.17
+launcher export (`run` only rebuilds when the export is missing —
+`--rebuild` after a package change), failing silently at DG's
+first give; runs 3/5/6 DK produced no stuck arrow — root-caused
+by isolation probes (`probe.log`/`probe2.log`/`probe3.log`: the
+same sequence fires in a fresh world, `damage: 4.0d` lodged) and
+run 7's diagnostics (wear 0→1, arrows 8→7: the shot fired) to the
+DF bow golem, never killed by the bow slice, standing penned on
+the DK aim line and eating the arrow — DG now kills leftover
+golems/arrows. The wall-clock `--hold` (ctl holds by
+`Instant::now() + Duration`, not ticks) starved the 23-tick iron
+charge under full machine load at 2.0 s in the early runs; charged
+holds are 4.0 s now (the 1.2 s diamond sub-threshold leg is
+load-safe by construction: ≤24 ticks at any TPS ≤ 20 < 32). The
+stuck arrow's printed `crit` field reads `0b` even after
+`set_critical(true)` through the projectile handle, while DL's
+drop 20 = 13 + the maximum bonus shows the critical draw applied
+at impact — the asserted ranges cover both readings.
+
+Ladder (build-slot leases, `CARGO_INCREMENTAL=0`; forwarded first
+per step with `BUILD_LOCAL` unset — test/clippy/fmt-check/build/
+check/fits all ran forwarded green; the one scoped-local lease was
+the fmt-apply, whose forwarded fmt-check failure is logged in
+`fmt-check-forwarded.log` and whose 3-hunk rustfmt diff was then
+applied by hand after the local lease queued 15m40 behind 12 jobs
+— disposition in `fmt-apply.log`; the launcher e2e legs lease
+themselves with `BUILD_LOCAL` unset): unit **97 passed** (was 91;
+red first: `test-red.log`, 19 missing-feature errors `CROSSBOW`/
+`CROSSBOW_LIMBS`/`assemble_crossbow`/`crossbow_charge_ticks`/
+`crossbow_shot`), clippy `-D warnings` EXIT:0, forwarded
+`cargo fmt --check` EXIT:0, package x2 byte-identical (`cmp`
+clean), `check` EXIT:0 (`silentgear 0.2.18`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0,
+launcher legs above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.18)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 152,552 | `ae064c9f2ad6cb3bf8bdaf056523cf435975396a4481fcbbe7f0ad6f84d28413` |
+
+260 entries (was 247; +13 crossbow files: 3 declarations, 3 item
+definitions, 3 models, 3 textures, blueprint recipe), no packed
+`Cargo.lock`. Publishable: **yes** by licence (MIT, rank 0) and by
+the green ladder + in-game run above; not published by this slice
+(the orchestrator appends it to the retained PR).
+
+### Changelog (0.2.18)
+
+Twelfth tool family: `silentgear:crossbow` assembles from
+`crossbow_blueprint` + `crossbow_limbs` + rod + cord (the jar's
+three-part recipe) with the limbs part's own fold modifiers only
+(enchantment MULTIPLY_BASE -0.45, draw_speed ADD 1.0,
+ranged_damage ADD 2.0 — not the bow's 1.0, verified from the jar:
+iron 250/6/8 draw 1.11 ranged 3.0, diamond 1561/8/6 draw 0.78
+ranged 4.0) over the `minecraft:crossbow` template with a
+max_damage-only patch. Because the pin's vanilla crossbow paths
+match the exact vanilla id, the charged shot rides the bow's
+release-part route: a hold of at least the folded charge time
+(`round(clamp(25/draw,5,50))` — iron 23 ticks, diamond 32) fires
+one critical summoned arrow at fixed power 3.15 whose base damage
+is the folded 1.0 + ranged pair (iron 4.0, diamond 5.0), one wear,
+one arrow spent. Proven in game: both stuck wall arrows read
+their exact folded damage (4.0d / 5.0d), penned-golem drops land
+in their exact critical ranges (iron 20 in [13,20], diamond 20
+in [16,25]), and a 1.2s diamond hold shoots nothing at all. Unit
+91→97, red-first TDD.
+
+## Next slice
+Gap 2 — **thirteenth tool family (the shield)**: `silentgear:shield`
+(the jar's next gear type after the crossbow), parts from the jar
+(`recipe/gear/shield.json` + its plates part + blueprint
+`silentgear:shield_blueprint`), re-derived first from the jar:
+the plates part's own fold modifiers (verify from
+`silentgear_parts/shield_plates.json`, do not inherit another
+piece's), the `GearShieldItem` class and its drivers (blocking
+semantics: what component the shield carries in 26.3 —
+`minecraft:blocks_attacks` on the `minecraft:shield` template —
+what the folded stats drive (durability, any blocking damage
+reduction or cooldown), and whether folded speed/tier are read
+at all), and the template/patch choice (26.3 `minecraft:shield` —
+state what the patch overrides, and whether the pin's shield
+raise/blocks-attacks path or a mod Part carries a mod shield's
+blocking). Prove in game: cross-refusals both ways vs the
+nearest parts (elytra wings/binding counts unchanged), iron
+shield assembles exact per the derivation (components parsed),
+and a blocking leg the derivation fixes (raise the shield, a
+penned mob's hit parsed through ctl with and without the shield
+— damage negated/reduced exactly per derivation, wear parsed).
+Tier `deep`: the armour fold is proven, but the shield's
+blocking drivers are their own derivation.
 
 ## Skills
 
@@ -3187,10 +3404,21 @@ module would otherwise report dead code.
    because the pin's vanilla bow release is exact-id only, and
    `spawn_projectile_from_rotation` refuses arrows —
    `blocked(spawn_projectile_from_rotation for minecraft:arrow —
-   thrown kinds only)` as a route there).
+   thrown kinds only)` as a route there);
+   crossbow tested (0.2.18, above — the charged-shot drivers on
+   the `minecraft:crossbow` template with the limbs' own
+   enchantment/draw/ranged fold modifiers (ranged ADD 2.0, not
+   the bow's 1.0) and the string cord, verified from the jar;
+   the shot rides the mod's release part with a summoned arrow
+   because the pin's vanilla crossbow use/tick/release paths are
+   exact-id only —
+   `blocked(exact-id minecraft:crossbow use/tick/release path for
+   silentgear:crossbow)` and
+   `blocked(spawn_projectile_from_rotation for minecraft:arrow —
+   thrown kinds only)` as routes there).
    The armour set is complete.
    Remaining:
-   crossbow, shield, fishing rod,
+   shield, fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger

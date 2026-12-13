@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,8 +11,8 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears and bow (`tooltip` is a scoped hook, not a `Hooks` method) |
-//! | `bow-release` (`release_using`, scoped) | [`BowRelease`], an `ItemPart` on the bow: `use_duration` 72000 plus the shot on release (the pin's vanilla bow path is exact-id only, so a mod bow shoots through this part) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow and crossbow (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `bow-release` / `crossbow-release` (`release_using`, scoped) | [`BowRelease`] / [`CrossbowRelease`], `ItemPart`s on the bow / crossbow: `use_duration` 72000 plus the shot on release (the pin's vanilla bow and crossbow paths are exact-id only, so a mod bow/crossbow shoots through these parts) |
 //! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks, and a sickle's same-block plant neighbours, as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
@@ -44,7 +44,12 @@
 //! folded by [`runtime::assemble_bow`] and driven on release by
 //! [`BowRelease`] — the pin's vanilla bow release matches the exact
 //! item id `minecraft:bow`, so a templated mod bow never shoots
-//! through it.
+//! through it. The crossbow takes the same shape (`GearCrossbowItem
+//! extends CrossbowItem`): max_damage-only patch, folded by
+//! [`runtime::assemble_crossbow`] (ranged ADD 2.0, not the bow's 1.0),
+//! charged shot driven on release by [`CrossbowRelease`] against the
+//! jar's charge-time formula — the pin's crossbow use/tick/release
+//! paths match the exact id `minecraft:crossbow` only.
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
@@ -59,17 +64,17 @@ pub mod runtime;
 use runtime::{
     AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BINDING, BLUEPRINT, BOOT_PLATES, BOOTS, BOOTS_BLUEPRINT,
     BOW, BOW_BLUEPRINT, BOW_LIMBS, CHESTPLATE, CHESTPLATE_BLUEPRINT, CHESTPLATE_PLATES, COMPONENT,
-    CORD, DAGGER, DAGGER_BLADE, DAGGER_BLUEPRINT, ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS,
-    EXCAVATOR, EXCAVATOR_BLUEPRINT, EXCAVATOR_HEAD, GearRecord, HAMMER, HAMMER_BLUEPRINT,
-    HAMMER_HEAD, HEAD, HELMET, HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD,
-    LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHEAR_BLADES,
-    SHEARS, SHEARS_BLUEPRINT, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE,
-    SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value,
-    aoe_break_speed, aoe_effective, aoe_similar, assemble, assemble_boots, assemble_bow,
-    assemble_chestplate, assemble_elytra, assemble_excavator, assemble_hammer, assemble_helmet,
-    assemble_leggings, assemble_shears, assemble_sickle, bow_shot, help_lines, is_area_tool,
-    material, rescaled_speed, sickle_extra_is_target, stats_line_with_damage, supported,
-    tool_patch,
+    CORD, CROSSBOW, CROSSBOW_BLUEPRINT, CROSSBOW_LIMBS, DAGGER, DAGGER_BLADE, DAGGER_BLUEPRINT,
+    ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS, EXCAVATOR, EXCAVATOR_BLUEPRINT, EXCAVATOR_HEAD,
+    GearRecord, HAMMER, HAMMER_BLUEPRINT, HAMMER_HEAD, HEAD, HELMET, HELMET_BLUEPRINT,
+    HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT,
+    LINING, PICKAXE, PartType, ROD, SHEAR_BLADES, SHEARS, SHEARS_BLUEPRINT, SHOVEL,
+    SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE,
+    SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, aoe_break_speed, aoe_effective, aoe_similar,
+    assemble, assemble_boots, assemble_bow, assemble_chestplate, assemble_crossbow,
+    assemble_elytra, assemble_excavator, assemble_hammer, assemble_helmet, assemble_leggings,
+    assemble_shears, assemble_sickle, bow_shot, crossbow_shot, help_lines, is_area_tool, material,
+    rescaled_speed, sickle_extra_is_target, stats_line_with_damage, supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -165,6 +170,10 @@ impl Hooks for Mod {
         r.item_part(bow, GearTooltip);
         let bow_release = r.item_key(BOW);
         r.item_part(bow_release, BowRelease);
+        let crossbow = r.item_key(CROSSBOW);
+        r.item_part(crossbow, GearTooltip);
+        let crossbow_release = r.item_key(CROSSBOW);
+        r.item_part(crossbow_release, CrossbowRelease);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -459,6 +468,32 @@ fn view_vector(yaw: f32, pitch: f32) -> [f64; 3] {
     ]
 }
 
+/// `Item.getUseDuration` / `Item.releaseUsing` for
+/// `silentgear:crossbow`: the pin's vanilla crossbow paths (use,
+/// charge tick, release, duration, animation) all match the exact
+/// item id `minecraft:crossbow`, so a templated mod crossbow never
+/// charges through them and this part carries the charged shot
+/// itself — the bow's release-part route, with the crossbow's own
+/// charge threshold ([`crossbow_shot`]) in place of the bow's
+/// draw curve. Deviation: upstream shoots on the click *after* the
+/// charge completes and stays loaded; here the release ending a
+/// long-enough hold shoots (see `notes.md`).
+struct CrossbowRelease;
+
+#[mod_api::horizon_part]
+impl ItemPart for CrossbowRelease {
+    fn use_duration(&self, _host: &dyn Host, event: &mut UseDurationEvent<'_>) {
+        event.duration = BOW_USE_DURATION;
+    }
+
+    fn release_using(&self, host: HostSide<'_>, event: &mut ReleaseUsingEvent<'_>) {
+        let HostSide::Server(host) = host else {
+            return;
+        };
+        crossbow_release(host, event);
+    }
+}
+
 /// Lets go of a drawn Silent Gear bow: with charge from the use's
 /// time left and a vanilla arrow carried (creative draws without),
 /// summons one `minecraft:arrow` at the shooter's eyes with the
@@ -479,6 +514,53 @@ fn bow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>) {
     let Some((velocity_factor, base_damage)) = bow_shot(&record.stats, charge, 1.0) else {
         return;
     };
+    let critical = velocity_factor >= 1.0;
+    let speed = f64::from(velocity_factor) * 3.0;
+    fire_ranged_shot(host, event, player, &record, speed, base_damage, critical);
+}
+
+/// Lets go of a charged Silent Gear crossbow (see [`CrossbowRelease`]):
+/// the shot fires only when the hold reached the folded charge time
+/// ([`crossbow_shot`]); the summoned arrow flies at the fixed
+/// crossbow power and is always critical, as vanilla's are.
+fn crossbow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>) {
+    let Some(record) = gear_record(event.stack) else {
+        return;
+    };
+    if record.gear_type != CROSSBOW {
+        return;
+    }
+    let Some(player) = host.players().acting_player() else {
+        return;
+    };
+    let charge = (BOW_USE_DURATION - event.time_left).max(0);
+    let Some((power, base_damage)) = crossbow_shot(&record.stats, charge, 1.0) else {
+        return;
+    };
+    fire_ranged_shot(
+        host,
+        event,
+        player,
+        &record,
+        f64::from(power),
+        base_damage,
+        true,
+    );
+}
+
+/// Summons one vanilla arrow for a ranged gear release at `speed`
+/// with `base_damage` (critical when `critical`), wears the drawn
+/// gear one point and consumes one arrow, both in survival only.
+/// A shot that cannot be summoned costs nothing.
+fn fire_ranged_shot(
+    host: &mut dyn ServerHost,
+    event: &mut ReleaseUsingEvent<'_>,
+    player: PlayerRef,
+    record: &GearRecord,
+    speed: f64,
+    base_damage: f32,
+    critical: bool,
+) {
     let creative = player.is_creative(&*host).unwrap_or(false);
     if !creative {
         let carried = carried_items(&*host, player);
@@ -494,7 +576,6 @@ fn bow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>) {
         return;
     };
     let look = view_vector(yaw, pitch);
-    let speed = f64::from(velocity_factor) * 3.0;
     let motion = [look[0] * speed, look[1] * speed, look[2] * speed];
     let start = [eye[0], eye[1] - 0.1, eye[2]];
     let mut nbt: Compound = [(
@@ -518,14 +599,14 @@ fn bow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>) {
     };
     if let Some(projectile) = host.entity(id).and_then(|arrow| host.projectile(arrow)) {
         let _ = projectile.set_base_damage(&mut *host, f64::from(base_damage));
-        // Vanilla marks a full-power shot critical (`BowItem` shooting
-        // at power 1.0); the summoned arrow starts non-critical.
-        if velocity_factor >= 1.0 {
+        // The summoned arrow starts non-critical; vanilla marks a
+        // full-power bow shot (and every crossbow shot) critical.
+        if critical {
             let _ = projectile.set_critical(&mut *host, true);
         }
     }
     if !creative {
-        // One wear on the drawn bow (the stack the release names),
+        // One wear on the drawn gear (the stack the release names),
         // removed when it reaches the folded durability; one arrow
         // consumed from the carried slots.
         if let Some(slots) = player.inventory_slots(&*host) {
@@ -924,6 +1005,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -949,6 +1031,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -974,6 +1057,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -999,6 +1083,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -1024,6 +1109,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -1049,6 +1135,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -1074,6 +1161,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
@@ -1099,6 +1187,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
@@ -1124,6 +1213,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
@@ -1149,6 +1239,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
@@ -1174,6 +1265,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: ELYTRA_BLUEPRINT,
             second_item: BINDING,
@@ -1199,6 +1291,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: HAMMER_BLUEPRINT,
             second_item: ROD,
@@ -1224,6 +1317,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: EXCAVATOR_BLUEPRINT,
             second_item: ROD,
@@ -1249,6 +1343,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SHEAR_BLADES,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: SICKLE_BLUEPRINT,
             second_item: ROD,
@@ -1274,6 +1369,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 BOW_LIMBS,
+                CROSSBOW_LIMBS,
             ],
             blueprint: SHEARS_BLUEPRINT,
             second_item: ROD,
@@ -1299,12 +1395,41 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                CROSSBOW_LIMBS,
             ],
             blueprint: BOW_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
             // The jar's bow recipe is the only three-part gear recipe:
             // limbs (`main`) + rod + cord (`GearRangedWeapon`).
+            third: Some((CORD, PartType::Cord)),
+        }),
+        "crossbow" => Some(GearSpec {
+            output: CROSSBOW,
+            head: CROSSBOW_LIMBS,
+            other_heads: &[
+                BOW_LIMBS,
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+                ELYTRA_WINGS,
+                HAMMER_HEAD,
+                EXCAVATOR_HEAD,
+                SICKLE_BLADE,
+                SHEAR_BLADES,
+            ],
+            blueprint: CROSSBOW_BLUEPRINT,
+            second_item: ROD,
+            second_kind: PartType::Rod,
+            // The jar's crossbow recipe is a three-part gear like the
+            // bow's: limbs (`main`) + rod + cord (`GearRangedWeapon`).
             third: Some((CORD, PartType::Cord)),
         }),
         _ => None,
@@ -1327,7 +1452,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears and bow, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow and crossbow, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -1336,11 +1461,11 @@ fn assemble_command(
     let Some(rod_material) = material(rod) else {
         return Err(format!("unknown material {rod}."));
     };
-    // The bow is the only three-part gear: its cord material word is
-    // required (the two-part gears ignore a fourth word's absence).
+    // The bow and crossbow are three-part gears: their cord material
+    // word is required (the two-part gears ignore a fourth word's absence).
     let cord_material = if spec.third.is_some() {
         let Some(cord) = cord else {
-            return Err("the bow needs a cord material.".to_owned());
+            return Err(format!("the {gear} needs a cord material."));
         };
         let Some(material) = material(cord) else {
             return Err(format!("unknown material {cord}."));
@@ -1404,6 +1529,10 @@ fn assemble_command(
         let cord_material = cord_material.expect("the bow's cord word was required above");
         assemble_bow(&head_material, &rod_material, &cord_material)
             .map_err(|error| error.to_string())?
+    } else if spec.output == CROSSBOW {
+        let cord_material = cord_material.expect("the crossbow's cord word was required above");
+        assemble_crossbow(&head_material, &rod_material, &cord_material)
+            .map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),
@@ -1416,7 +1545,7 @@ fn assemble_command(
         (spec.second_kind, material_id(rod_material.id)),
     ];
     if let Some((_, third_kind)) = spec.third {
-        let cord_material = cord_material.expect("the bow's cord word was required above");
+        let cord_material = cord_material.expect("the gear's cord word was required above");
         parts.push((third_kind, material_id(cord_material.id)));
     }
     let record = GearRecord {
@@ -1803,6 +1932,46 @@ mod tests {
                 "{gear} refuses bow limbs by name"
             );
             assert_eq!(other.third, None, "{gear} is a two-part gear");
+        }
+    }
+
+    #[test]
+    fn the_crossbow_spec_names_its_limbs_blueprint_rod_and_cord() {
+        // Jar gear recipe: `crossbow_limbs` + rod part_type + cord
+        // part_type (the bow's three-part shape, its own limbs); the
+        // spec refuses the bow's limbs by name, and every prior spec
+        // refuses the crossbow limbs.
+        let spec = gear_spec("crossbow").expect("the crossbow is buildable");
+        assert_eq!(spec.output, CROSSBOW);
+        assert_eq!(spec.head, CROSSBOW_LIMBS);
+        assert_eq!(spec.blueprint, CROSSBOW_BLUEPRINT);
+        assert_eq!(spec.second_item, ROD);
+        assert_eq!(spec.second_kind, PartType::Rod);
+        assert_eq!(spec.third, Some((CORD, PartType::Cord)));
+        assert!(spec.other_heads.contains(&BOW_LIMBS));
+        for gear in [
+            "pickaxe",
+            "axe",
+            "shovel",
+            "hoe",
+            "sword",
+            "dagger",
+            "helmet",
+            "chestplate",
+            "leggings",
+            "boots",
+            "elytra",
+            "hammer",
+            "excavator",
+            "sickle",
+            "shears",
+            "bow",
+        ] {
+            let other = gear_spec(gear).expect("prior gear is buildable");
+            assert!(
+                other.other_heads.contains(&CROSSBOW_LIMBS),
+                "{gear} refuses crossbow limbs by name"
+            );
         }
     }
 }

@@ -38,7 +38,11 @@
 // rod on its own shears-branch tool rules (see [`assemble_shears`]
 // and [`tool_patch`]), and the bow slice `silentgear:bow` from
 // `silentgear:bow_limbs` + rod + `silentgear:cord` on the ranged
-// drivers (see [`assemble_bow`], [`bow_draw_delay`] and [`bow_shot`]).
+// drivers (see [`assemble_bow`], [`bow_draw_delay`] and [`bow_shot`]),
+// and the crossbow slice `silentgear:crossbow` from
+// `silentgear:crossbow_limbs` + rod + `silentgear:cord` on the
+// charged-shot drivers (see [`assemble_crossbow`],
+// [`crossbow_charge_ticks`] and [`crossbow_shot`]).
 // The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
@@ -85,6 +89,9 @@ pub const SHEARS: &str = "silentgear:shears";
 /// The eleventh tool family (jar gear type `silentgear:bow`, under
 /// `ranged_weapon`).
 pub const BOW: &str = "silentgear:bow";
+/// The twelfth tool family (jar gear type `silentgear:crossbow`, beside
+/// the bow's `ranged_weapon`).
+pub const CROSSBOW: &str = "silentgear:crossbow";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -117,6 +124,8 @@ pub const SICKLE_BLUEPRINT: &str = "silentgear:sickle_blueprint";
 pub const SHEARS_BLUEPRINT: &str = "silentgear:shears_blueprint";
 /// The bow's reusable template (`silentgear:bow_blueprint`).
 pub const BOW_BLUEPRINT: &str = "silentgear:bow_blueprint";
+/// The crossbow's reusable template (`silentgear:crossbow_blueprint`).
+pub const CROSSBOW_BLUEPRINT: &str = "silentgear:crossbow_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -173,6 +182,10 @@ pub const SHEAR_BLADES: &str = "silentgear:shear_blades";
 /// A bow's limbs: the `main` part a bow needs (the jar's part item is
 /// `bow_limbs`; `bow_main` is only the compound-part recipe's name).
 pub const BOW_LIMBS: &str = "silentgear:bow_limbs";
+/// A crossbow's limbs: the `main` part a crossbow needs (the jar's part
+/// item is `crossbow_limbs`; `crossbow_main` is only the compound-part
+/// recipe's name).
+pub const CROSSBOW_LIMBS: &str = "silentgear:crossbow_limbs";
 /// The bow's third part (`silentgear:cord`, part type
 /// `silentgear:cord` — the jar's only three-part gear recipe binds
 /// the limbs, it does not line them).
@@ -288,10 +301,12 @@ pub struct PartStats {
     /// `GearProperties.ARMOR_TOUGHNESS` for this part.
     pub armor_toughness: Option<Modifier>,
     /// `GearProperties.DRAW_SPEED` for this part (the bow's draw-delay
-    /// divisor; folded only by [`assemble_bow`]).
+    /// divisor and the crossbow's charge divisor; folded only by
+    /// [`assemble_bow`] / [`assemble_crossbow`]).
     pub draw_speed: Option<Modifier>,
-    /// `GearProperties.RANGED_DAMAGE` for this part (the bow's added
-    /// arrow base damage; folded only by [`assemble_bow`]).
+    /// `GearProperties.RANGED_DAMAGE` for this part (the bow's and
+    /// crossbow's added arrow base damage; folded only by
+    /// [`assemble_bow`] / [`assemble_crossbow`]).
     pub ranged_damage: Option<Modifier>,
 }
 
@@ -339,9 +354,9 @@ pub enum Property {
     Armor,
     /// Armour toughness.
     ArmorToughness,
-    /// Draw speed (the bow's draw-delay divisor).
+    /// Draw speed (the bow's draw-delay and the crossbow's charge divisor).
     DrawSpeed,
-    /// Ranged damage (the bow's added arrow base damage).
+    /// Ranged damage (the bow's and crossbow's added arrow base damage).
     RangedDamage,
 }
 
@@ -655,9 +670,9 @@ pub struct GearStats {
     pub armor: f32,
     /// The worn armour toughness (0 for tools and most materials).
     pub armor_toughness: f32,
-    /// The bow's folded draw speed (0 for every non-bow gear).
+    /// The bow's/crossbow's folded draw speed (0 for every other gear).
     pub draw_speed: f32,
-    /// The bow's folded ranged damage (0 for every non-bow gear).
+    /// The bow's/crossbow's folded ranged damage (0 for every other gear).
     pub ranged_damage: f32,
 }
 
@@ -688,7 +703,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears and bow (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow and crossbow (got {})",
                     stat.join(", ")
                 )
             }
@@ -1092,6 +1107,40 @@ pub fn assemble_bow(
     rod: &Material,
     cord: &Material,
 ) -> Result<GearStats, AssembleError> {
+    assemble_ranged_weapon(limbs, rod, cord, BOW_LIMBS_RANGED_ADD)
+}
+
+/// The crossbow limbs part's own `ranged_damage` modifier (ADD 2.0 —
+/// jar `silentgear_parts/crossbow_limbs.json`; the bow limbs' ADD is
+/// 1.0, verified from the jar, not inherited).
+const CROSSBOW_LIMBS_RANGED_ADD: f32 = 2.0;
+
+/// Assembles the crossbow's stat block from its limbs (`main`), rod and
+/// cord parts — the same three-part shape as the bow, on the limbs'
+/// own fold: enchantment MULTIPLY_BASE −0.45 and draw ADD 1.0 like the
+/// bow limbs, but ranged_damage ADD **2.0** where the bow's is 1.0
+/// (jar `silentgear_parts/crossbow_limbs.json`, verified for this
+/// slice). The string cord contributes its draw MULTIPLY_BASE 0.1.
+/// Iron folds to 250/6/8/iron with draw 1.11 and ranged 3.0, diamond
+/// to 1561/8/6/diamond with draw 0.78 and ranged 4.0. The folded
+/// harvest speed/tier are readout only (see [`crossbow_shot`]).
+pub fn assemble_crossbow(
+    limbs: &Material,
+    rod: &Material,
+    cord: &Material,
+) -> Result<GearStats, AssembleError> {
+    assemble_ranged_weapon(limbs, rod, cord, CROSSBOW_LIMBS_RANGED_ADD)
+}
+
+/// The ranged fold both ranged gears share: the harvest set with the
+/// limbs' enchantment MULTIPLY_BASE −0.45, plus draw ADD 1.0 and the
+/// limbs' own ranged ADD on the ranged set (1.0 bow, 2.0 crossbow).
+fn assemble_ranged_weapon(
+    limbs: &Material,
+    rod: &Material,
+    cord: &Material,
+    limbs_ranged_add: f32,
+) -> Result<GearStats, AssembleError> {
     if limbs.main == PartStats::DEFAULT {
         return Err(AssembleError::NotGearMaterial(limbs.id.to_owned()));
     }
@@ -1113,7 +1162,7 @@ pub fn assemble_bow(
     let mut draw_modifiers = modifiers(Property::DrawSpeed);
     draw_modifiers.push(Modifier::new(BOW_LIMBS_DRAW_ADD, Operation::Add));
     let mut ranged_modifiers = modifiers(Property::RangedDamage);
-    ranged_modifiers.push(Modifier::new(BOW_LIMBS_RANGED_ADD, Operation::Add));
+    ranged_modifiers.push(Modifier::new(limbs_ranged_add, Operation::Add));
     Ok(GearStats {
         durability: durability as u32,
         harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
@@ -1168,6 +1217,59 @@ pub fn bow_shot(
         return None;
     }
     Some((velocity_factor, ammo_ranged_damage + stats.ranged_damage))
+}
+
+/// The crossbow's base charge time in ticks (`GearCrossbowItem.
+/// getChargeTime`'s 25.0 — vanilla's 1.25 s).
+pub const CROSSBOW_BASE_CHARGE_TICKS: f32 = 25.0;
+/// The crossbow's minimum charge time in ticks (`GearCrossbowItem.
+/// MIN_CHARGE_TIME`).
+pub const CROSSBOW_MIN_CHARGE_TICKS: f32 = 5.0;
+/// The crossbow's maximum charge time in ticks (`GearCrossbowItem.
+/// MAX_CHARGE_TIME`).
+pub const CROSSBOW_MAX_CHARGE_TICKS: f32 = 50.0;
+/// The crossbow's shooting power (`CrossbowItem`'s fixed 3.15, read at
+/// the pin in `shoot_crossbow`).
+pub const CROSSBOW_POWER: f32 = 3.15;
+
+/// The crossbow's charge time in ticks for a folded draw speed: the
+/// jar's `GearCrossbowItem.getChargeTime` —
+/// `round(clamp(25 / draw_speed, 5, 50))`, a non-positive or
+/// non-finite speed counting as 1 (the `GearRangedWeapon.getDrawDelay`
+/// guard). Iron (1.11) charges in 23 ticks, diamond (0.78) in 32.
+/// Upstream never wires this helper (see `notes.md`); this port
+/// drives the charge with it.
+pub fn crossbow_charge_ticks(draw_speed: f32) -> i32 {
+    let speed = if draw_speed.is_finite() && draw_speed > 0.0 {
+        draw_speed
+    } else {
+        1.0
+    };
+    let raw = (CROSSBOW_BASE_CHARGE_TICKS / speed)
+        .clamp(CROSSBOW_MIN_CHARGE_TICKS, CROSSBOW_MAX_CHARGE_TICKS);
+    raw.round() as i32
+}
+
+/// What a charged crossbow shot does, from the folded stats: the
+/// fixed shooting power 3.15 and the arrow's base damage
+/// (`GearCrossbowItem.createProjectile`:
+/// `super.getBaseDamage() - 1 + folded ranged_damage` — vanilla's
+/// 2.0 arrow base less 1, plus the crossbow's folded ranged damage;
+/// the `1.0` here is the vanilla-arrow contribution, as in
+/// [`bow_shot`]). Returns `(power, base_damage)`, or `None` when
+/// the hold is under [`crossbow_charge_ticks`] — no charge, no shot.
+pub fn crossbow_shot(
+    stats: &GearStats,
+    charge_ticks: i32,
+    ammo_ranged_damage: f32,
+) -> Option<(f32, f32)> {
+    if charge_ticks < 0 || !ammo_ranged_damage.is_finite() {
+        return None;
+    }
+    if charge_ticks < crossbow_charge_ticks(stats.draw_speed) {
+        return None;
+    }
+    Some((CROSSBOW_POWER, ammo_ranged_damage + stats.ranged_damage))
 }
 
 /// The shared `IAoeTool` digger fold (hammer and excavator): the head
@@ -1571,6 +1673,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble sickle <head> <rod>      build the sickle",
         "/silentgear assemble shears <head> <rod>      build the shears",
         "/silentgear assemble bow <limbs> <rod> <cord>  build the bow",
+        "/silentgear assemble crossbow <limbs> <rod> <cord>  build the crossbow",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -1611,8 +1714,8 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
             record.stats.harvest_tier.name()
         );
     }
-    if record.gear_type == BOW {
-        // The bow's readout carries its ranged pair beside the harvest
+    if record.gear_type == BOW || record.gear_type == CROSSBOW {
+        // The bow's and crossbow's readouts carry their ranged pair beside the harvest
         // set upstream folds for it (the SPECIAL/GENERAL/PROJECTILE
         // groups its type reads).
         return format!(
@@ -1643,7 +1746,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears or bow fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow or crossbow fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -1666,6 +1769,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == SICKLE
         || record.gear_type == SHEARS
         || record.gear_type == BOW
+        || record.gear_type == CROSSBOW
     {
         return Ok(());
     }
@@ -1695,6 +1799,7 @@ pub fn speed_factor(record: &GearRecord) -> f32 {
         || record.gear_type == DAGGER
         || record.gear_type == SHEARS
         || record.gear_type == BOW
+        || record.gear_type == CROSSBOW
         || record.gear_type == HELMET
         || record.gear_type == CHESTPLATE
         || record.gear_type == LEGGINGS
@@ -1877,7 +1982,10 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// no harvest read — so its patch is `minecraft:max_damage` only (the
 /// folded durability), [`speed_factor`] leaves it unrescaled, and its
 /// draw/ranged drivers are [`bow_shot`]'s, driven from the component
-/// by the release hook (see `notes.md`).
+/// by the release hook (see `notes.md`). A **crossbow** takes the same
+/// shape: `GearCrossbowItem extends CrossbowItem` is no digger either,
+/// so its patch is `minecraft:max_damage` only and its charged-shot
+/// drivers are [`crossbow_shot`]'s.
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
     if record.gear_type == ELYTRA {
         // Upstream `GearElytraItem.buildAttributes` is not the armour
@@ -1960,7 +2068,11 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
             ),
         ];
     }
-    if record.gear_type == SWORD || record.gear_type == DAGGER || record.gear_type == BOW {
+    if record.gear_type == SWORD
+        || record.gear_type == DAGGER
+        || record.gear_type == BOW
+        || record.gear_type == CROSSBOW
+    {
         return vec![(
             "minecraft:max_damage".to_owned(),
             Value::Int(i64::from(record.stats.durability)),
@@ -3735,6 +3847,117 @@ mod tests {
     #[test]
     fn a_bow_record_round_trips() {
         let record = bow_record("iron", "wood", "string");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    fn crossbow_record(limbs: &str, rod: &str, cord: &str) -> GearRecord {
+        let stats = assemble_crossbow(
+            &material(limbs).expect("crossbow limbs material"),
+            &material(rod).expect("crossbow rod material"),
+            &material(cord).expect("crossbow cord material"),
+        )
+        .expect("the crossbow assembles");
+        GearRecord {
+            gear_type: CROSSBOW.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{limbs}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
+                (PartType::Cord, format!("silentgear:{cord}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn crossbow_fold_with_the_limbs_ranged_add_two() {
+        // Jar `silentgear_parts/crossbow_limbs.json`: enchantment_value
+        // MULTIPLY_BASE -0.45 and draw_speed ADD 1.0 like the bow limbs,
+        // but ranged_damage ADD **2.0** (the bow's is 1.0 — verified
+        // from the jar, not inherited); the string cord adds draw_speed
+        // MULTIPLY_BASE 0.1. Iron: 250/6/8, draw 1.11, ranged 1 + 2 = 3.
+        // Diamond: 1561/8/6, draw 0.78, ranged 2 + 2 = 4.
+        let iron = crossbow_record("iron", "wood", "string");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.gear_type, CROSSBOW);
+        assert_eq!(iron.stats.durability, 250);
+        assert!((iron.stats.harvest_speed - 6.0).abs() < 1e-4);
+        assert_eq!(iron.stats.enchantment_value, 8);
+        assert_eq!(iron.stats.harvest_tier, HarvestTier::Iron);
+        assert!(
+            (iron.stats.draw_speed - 1.11).abs() < 1e-4,
+            "iron draw speed was {}, expected 1.11",
+            iron.stats.draw_speed
+        );
+        assert!((iron.stats.ranged_damage - 3.0).abs() < 1e-4);
+
+        let diamond = crossbow_record("diamond", "wood", "string");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 1561);
+        assert!((diamond.stats.harvest_speed - 8.0).abs() < 1e-4);
+        assert_eq!(diamond.stats.enchantment_value, 6);
+        assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+        assert!(
+            (diamond.stats.draw_speed - 0.78).abs() < 1e-4,
+            "diamond draw speed was {}, expected 0.78",
+            diamond.stats.draw_speed
+        );
+        assert!((diamond.stats.ranged_damage - 4.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_crossbow_tool_patch_carries_max_damage_only() {
+        // `GearCrossbowItem extends CrossbowItem` (not a digger): no
+        // tool rules, so the patch is max_damage only, like the bow.
+        let patch = tool_patch(&crossbow_record("diamond", "wood", "string"));
+        assert_eq!(patch.len(), 1);
+        assert_eq!(
+            patch[0],
+            ("minecraft:max_damage".to_owned(), Value::Int(1561))
+        );
+    }
+
+    #[test]
+    fn a_crossbow_is_not_rescaled_and_is_not_an_area_tool() {
+        let diamond = crossbow_record("diamond", "wood", "string");
+        assert!((speed_factor(&diamond) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 20.0) - 20.0).abs() < 1e-4);
+        assert!(!is_area_tool(CROSSBOW));
+    }
+
+    #[test]
+    fn crossbow_charge_time_and_shot_follow_the_jar_formulas() {
+        // Jar `GearCrossbowItem.getChargeTime`:
+        // round(clamp(25 / draw_speed, 5, 50)) — iron 23, diamond 32.
+        let iron = crossbow_record("iron", "wood", "string");
+        let diamond = crossbow_record("diamond", "wood", "string");
+        assert_eq!(crossbow_charge_ticks(iron.stats.draw_speed), 23);
+        assert_eq!(crossbow_charge_ticks(diamond.stats.draw_speed), 32);
+        assert_eq!(crossbow_charge_ticks(100.0), 5);
+        assert_eq!(crossbow_charge_ticks(0.1), 50);
+        assert_eq!(crossbow_charge_ticks(0.0), 25);
+        assert_eq!(crossbow_charge_ticks(-1.0), 25);
+
+        // `createProjectile`: vanilla power 3.15, base damage =
+        // super.getBaseDamage() - 1 + folded ranged_damage = 1.0 +
+        // ranged for a vanilla arrow (iron 4.0, diamond 5.0); a hold
+        // under the charge time shoots nothing.
+        let (iron_power, iron_damage) =
+            crossbow_shot(&iron.stats, 23, 1.0).expect("iron charged shot");
+        assert!((iron_power - 3.15).abs() < 1e-4);
+        assert!((iron_damage - 4.0).abs() < 1e-4);
+        assert_eq!(crossbow_shot(&iron.stats, 22, 1.0), None);
+        let (diamond_power, diamond_damage) =
+            crossbow_shot(&diamond.stats, 32, 1.0).expect("diamond charged shot");
+        assert!((diamond_power - 3.15).abs() < 1e-4);
+        assert!((diamond_damage - 5.0).abs() < 1e-4);
+        assert_eq!(crossbow_shot(&diamond.stats, 24, 1.0), None);
+        assert_eq!(crossbow_shot(&iron.stats, -1, 1.0), None);
+    }
+
+    #[test]
+    fn a_crossbow_record_round_trips() {
+        let record = crossbow_record("iron", "wood", "string");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
     }

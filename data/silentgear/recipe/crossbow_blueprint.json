@@ -1,0 +1,18 @@
+{
+  "category": "misc",
+  "group": "silentgear:blueprints/crossbow",
+  "key": {
+    "#": "#silentgear:blueprint_paper",
+    "/": "#c:rods/wooden"
+  },
+  "pattern": [
+    "/#/",
+    "###",
+    " / "
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:crossbow_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}
