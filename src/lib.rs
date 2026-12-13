@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,7 +11,8 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle and shears (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears and bow (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `bow-release` (`release_using`, scoped) | [`BowRelease`], an `ItemPart` on the bow: `use_duration` 72000 plus the shot on release (the pin's vanilla bow path is exact-id only, so a mod bow shoots through this part) |
 //! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks, and a sickle's same-block plant neighbours, as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
 //!
@@ -37,31 +38,38 @@
 //! The shears take a third branch (`GearShearsItem extends ShearsItem`):
 //! their patch carries the vanilla shears rules scaled by folded/6
 //! themselves, so the hook does not rescale them, and they break single
-//! blocks (neither `IAoeTool` nor `BreakEventHandler`).
+//! blocks (neither `IAoeTool` nor `BreakEventHandler`). The bow takes
+//! no mining branch at all (`GearBowItem extends BowItem`): its patch
+//! is `minecraft:max_damage` only, and its draw/ranged drivers are
+//! folded by [`runtime::assemble_bow`] and driven on release by
+//! [`BowRelease`] — the pin's vanilla bow release matches the exact
+//! item id `minecraft:bow`, so a templated mod bow never shoots
+//! through it.
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
     CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound, Flow, Hand,
     Hooks, Host, HostBlockStates, HostSide, Identifier, ItemPart, ItemStack, PlayerBreakSpeedEvent,
     PlayerDestroyedBlockEvent, PlayerRef, RegisterCommandsEvent, Registrar, RegistrationContext,
-    RunModCommandEvent, ServerHost, Tag, Text, TooltipEvent,
+    ReleaseUsingEvent, RunModCommandEvent, ServerHost, Tag, Text, TooltipEvent, UseDurationEvent,
 };
 
 pub mod runtime;
 
 use runtime::{
     AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BINDING, BLUEPRINT, BOOT_PLATES, BOOTS, BOOTS_BLUEPRINT,
-    CHESTPLATE, CHESTPLATE_BLUEPRINT, CHESTPLATE_PLATES, COMPONENT, DAGGER, DAGGER_BLADE,
-    DAGGER_BLUEPRINT, ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS, EXCAVATOR, EXCAVATOR_BLUEPRINT,
-    EXCAVATOR_HEAD, GearRecord, HAMMER, HAMMER_BLUEPRINT, HAMMER_HEAD, HEAD, HELMET,
-    HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS,
-    LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHEAR_BLADES, SHEARS, SHEARS_BLUEPRINT,
-    SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT,
-    SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, aoe_break_speed, aoe_effective,
-    aoe_similar, assemble, assemble_boots, assemble_chestplate, assemble_elytra,
-    assemble_excavator, assemble_hammer, assemble_helmet, assemble_leggings, assemble_shears,
-    assemble_sickle, help_lines, is_area_tool, material, rescaled_speed, sickle_extra_is_target,
-    stats_line_with_damage, supported, tool_patch,
+    BOW, BOW_BLUEPRINT, BOW_LIMBS, CHESTPLATE, CHESTPLATE_BLUEPRINT, CHESTPLATE_PLATES, COMPONENT,
+    CORD, DAGGER, DAGGER_BLADE, DAGGER_BLUEPRINT, ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS,
+    EXCAVATOR, EXCAVATOR_BLUEPRINT, EXCAVATOR_HEAD, GearRecord, HAMMER, HAMMER_BLUEPRINT,
+    HAMMER_HEAD, HEAD, HELMET, HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD,
+    LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHEAR_BLADES,
+    SHEARS, SHEARS_BLUEPRINT, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE,
+    SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value,
+    aoe_break_speed, aoe_effective, aoe_similar, assemble, assemble_boots, assemble_bow,
+    assemble_chestplate, assemble_elytra, assemble_excavator, assemble_hammer, assemble_helmet,
+    assemble_leggings, assemble_shears, assemble_sickle, bow_shot, help_lines, is_area_tool,
+    material, rescaled_speed, sickle_extra_is_target, stats_line_with_damage, supported,
+    tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -153,6 +161,10 @@ impl Hooks for Mod {
         r.item_part(sickle, GearTooltip);
         let shears = r.item_key(SHEARS);
         r.item_part(shears, GearTooltip);
+        let bow = r.item_key(BOW);
+        r.item_part(bow, GearTooltip);
+        let bow_release = r.item_key(BOW);
+        r.item_part(bow_release, BowRelease);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -165,6 +177,7 @@ impl Hooks for Mod {
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
         for usage in [
             "silentgear assemble <gear:word> <head:word> <rod:word>",
+            "silentgear assemble <gear:word> <head:word> <rod:word> <cord:word>",
             "silentgear stats",
             "silentgear help",
         ] {
@@ -193,9 +206,15 @@ impl Hooks for Mod {
         let lines: Vec<String> = match action {
             Action::Help => help_lines().into_iter().map(str::to_owned).collect(),
             Action::Stats => vec![stats_text(&*host, player)],
-            Action::Assemble { gear, head, rod } => {
-                vec![assemble_command(host, player, &gear, &head, &rod).unwrap_or_else(|line| line)]
-            }
+            Action::Assemble {
+                gear,
+                head,
+                rod,
+                cord,
+            } => vec![
+                assemble_command(host, player, &gear, &head, &rod, cord.as_deref())
+                    .unwrap_or_else(|line| line),
+            ],
             Action::Unknown => return Flow::Continue,
         };
         for line in lines {
@@ -397,6 +416,139 @@ impl ItemPart for GearTooltip {
     }
 }
 
+/// The bow's use duration when drawn: held until let go, as vanilla's
+/// bow (72000 ticks), so a right-click hold charges the bow.
+const BOW_USE_DURATION: i32 = 72_000;
+
+/// The vanilla arrow item a Silent Gear bow draws. (Further
+/// `#minecraft:arrows` members — spectral/tipped arrows and gear
+/// arrows — are not exercised; a vanilla arrow contributes the 1.0
+/// `getArrowDamage` upstream gives non-gear ammo.)
+const VANILLA_ARROW: &str = "minecraft:arrow";
+
+/// `Item.getUseDuration` / `Item.releaseUsing` for `silentgear:bow`:
+/// the pin's vanilla bow paths match the exact item id
+/// `minecraft:bow`, so a templated mod bow never shoots through them
+/// and this part carries the draw itself (the theurgy rod's pattern —
+/// `use_duration` answers 72000, `release_using` computes the shot
+/// from the folded component with [`runtime::bow_shot`] and summons
+/// the arrow with the folded base damage).
+struct BowRelease;
+
+#[mod_api::horizon_part]
+impl ItemPart for BowRelease {
+    fn use_duration(&self, _host: &dyn Host, event: &mut UseDurationEvent<'_>) {
+        event.duration = BOW_USE_DURATION;
+    }
+
+    fn release_using(&self, host: HostSide<'_>, event: &mut ReleaseUsingEvent<'_>) {
+        let HostSide::Server(host) = host else {
+            return;
+        };
+        bow_release(host, event);
+    }
+}
+
+/// The unit view vector of a vanilla look (`Entity.getViewVector`).
+fn view_vector(yaw: f32, pitch: f32) -> [f64; 3] {
+    let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+    [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ]
+}
+
+/// Lets go of a drawn Silent Gear bow: with charge from the use's
+/// time left and a vanilla arrow carried (creative draws without),
+/// summons one `minecraft:arrow` at the shooter's eyes with the
+/// folded velocity and base damage, wears the bow one point
+/// (survival; it breaks at its folded durability) and consumes one
+/// arrow (survival). A shot that cannot be summoned costs nothing.
+fn bow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>) {
+    let Some(record) = gear_record(event.stack) else {
+        return;
+    };
+    if record.gear_type != BOW {
+        return;
+    }
+    let Some(player) = host.players().acting_player() else {
+        return;
+    };
+    let charge = (BOW_USE_DURATION - event.time_left).max(0);
+    let Some((velocity_factor, base_damage)) = bow_shot(&record.stats, charge, 1.0) else {
+        return;
+    };
+    let creative = player.is_creative(&*host).unwrap_or(false);
+    if !creative {
+        let carried = carried_items(&*host, player);
+        if slot_holding(&carried, VANILLA_ARROW).is_none() {
+            return;
+        }
+    }
+    let entity = player.entity();
+    let Some(eye) = entity.eye_position(&*host) else {
+        return;
+    };
+    let Some([yaw, pitch]) = entity.rotation(&*host) else {
+        return;
+    };
+    let look = view_vector(yaw, pitch);
+    let speed = f64::from(velocity_factor) * 3.0;
+    let motion = [look[0] * speed, look[1] * speed, look[2] * speed];
+    let start = [eye[0], eye[1] - 0.1, eye[2]];
+    let mut nbt: Compound = [(
+        "Motion".into(),
+        Tag::List(vec![
+            Tag::Double(motion[0].to_bits()),
+            Tag::Double(motion[1].to_bits()),
+            Tag::Double(motion[2].to_bits()),
+        ]),
+    )]
+    .into_iter()
+    .collect();
+    if let Some(uuid) = entity.uuid(&mut *host) {
+        nbt.insert(
+            "Owner".into(),
+            Tag::List(vec![Tag::Int((uuid >> 64) as i32), Tag::Int(uuid as i32)]),
+        );
+    }
+    let Some(id) = host.summon(host.dimension(), "minecraft:arrow", start, nbt) else {
+        return;
+    };
+    if let Some(projectile) = host.entity(id).and_then(|arrow| host.projectile(arrow)) {
+        let _ = projectile.set_base_damage(&mut *host, f64::from(base_damage));
+        // Vanilla marks a full-power shot critical (`BowItem` shooting
+        // at power 1.0); the summoned arrow starts non-critical.
+        if velocity_factor >= 1.0 {
+            let _ = projectile.set_critical(&mut *host, true);
+        }
+    }
+    if !creative {
+        // One wear on the drawn bow (the stack the release names),
+        // removed when it reaches the folded durability; one arrow
+        // consumed from the carried slots.
+        if let Some(slots) = player.inventory_slots(&*host) {
+            for (slot, carried) in slots {
+                if carried.same_item(event.stack) && carried.same_components(event.stack) {
+                    let damage = carried.damage() + 1;
+                    let next = if damage >= record.stats.durability {
+                        None
+                    } else {
+                        let mut stack = carried.clone();
+                        stack.set_damage(damage);
+                        Some(stack)
+                    };
+                    let _ = player.set_inventory_slot(&mut *host, slot, next);
+                    break;
+                }
+            }
+        }
+        let _ = take_one(host, player, VANILLA_ARROW);
+    }
+    event.used = true;
+}
+
 // ---------------------------------------------------------------------------
 // The `silentgear:gear` component
 // ---------------------------------------------------------------------------
@@ -509,7 +661,12 @@ fn action_of(literals: &[String], arguments: &[CommandArgument]) -> Action {
                 word_argument(arguments, "head"),
                 word_argument(arguments, "rod"),
             ) {
-                (Some(gear), Some(head), Some(rod)) => Action::Assemble { gear, head, rod },
+                (Some(gear), Some(head), Some(rod)) => Action::Assemble {
+                    gear,
+                    head,
+                    rod,
+                    cord: word_argument(arguments, "cord"),
+                },
                 _ => Action::Unknown,
             },
             _ => Action::Unknown,
@@ -740,6 +897,9 @@ struct GearSpec {
     second_item: &'static str,
     /// The second part's type in the gear record.
     second_kind: PartType,
+    /// The optional third consumed part item (the bow's cord; every
+    /// other gear is a two-part recipe).
+    third: Option<(&'static str, PartType)>,
 }
 
 /// The gear the command word `gear` builds, if this slice builds it.
@@ -763,10 +923,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "axe" => Some(GearSpec {
             output: AXE,
@@ -786,10 +948,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "shovel" => Some(GearSpec {
             output: SHOVEL,
@@ -809,10 +973,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "hoe" => Some(GearSpec {
             output: HOE,
@@ -832,10 +998,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "sword" => Some(GearSpec {
             output: SWORD,
@@ -855,10 +1023,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "dagger" => Some(GearSpec {
             output: DAGGER,
@@ -878,10 +1048,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "helmet" => Some(GearSpec {
             output: HELMET,
@@ -901,10 +1073,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
             second_kind: PartType::Lining,
+            third: None,
         }),
         "chestplate" => Some(GearSpec {
             output: CHESTPLATE,
@@ -924,10 +1098,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
             second_kind: PartType::Lining,
+            third: None,
         }),
         "leggings" => Some(GearSpec {
             output: LEGGINGS,
@@ -947,10 +1123,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
             second_kind: PartType::Lining,
+            third: None,
         }),
         "boots" => Some(GearSpec {
             output: BOOTS,
@@ -970,10 +1148,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
             second_kind: PartType::Lining,
+            third: None,
         }),
         "elytra" => Some(GearSpec {
             output: ELYTRA,
@@ -993,10 +1173,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: ELYTRA_BLUEPRINT,
             second_item: BINDING,
             second_kind: PartType::Binding,
+            third: None,
         }),
         "hammer" => Some(GearSpec {
             output: HAMMER,
@@ -1016,10 +1198,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: HAMMER_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "excavator" => Some(GearSpec {
             output: EXCAVATOR,
@@ -1039,10 +1223,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 SICKLE_BLADE,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: EXCAVATOR_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "sickle" => Some(GearSpec {
             output: SICKLE,
@@ -1062,10 +1248,12 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SHEAR_BLADES,
+                BOW_LIMBS,
             ],
             blueprint: SICKLE_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
         }),
         "shears" => Some(GearSpec {
             output: SHEARS,
@@ -1085,10 +1273,39 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 HAMMER_HEAD,
                 EXCAVATOR_HEAD,
                 SICKLE_BLADE,
+                BOW_LIMBS,
             ],
             blueprint: SHEARS_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
+            third: None,
+        }),
+        "bow" => Some(GearSpec {
+            output: BOW,
+            head: BOW_LIMBS,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+                ELYTRA_WINGS,
+                HAMMER_HEAD,
+                EXCAVATOR_HEAD,
+                SICKLE_BLADE,
+                SHEAR_BLADES,
+            ],
+            blueprint: BOW_BLUEPRINT,
+            second_item: ROD,
+            second_kind: PartType::Rod,
+            // The jar's bow recipe is the only three-part gear recipe:
+            // limbs (`main`) + rod + cord (`GearRangedWeapon`).
+            third: Some((CORD, PartType::Cord)),
         }),
         _ => None,
     }
@@ -1106,10 +1323,11 @@ fn assemble_command(
     gear: &str,
     head: &str,
     rod: &str,
+    cord: Option<&str>,
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle and shears, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears and bow, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -1117,6 +1335,19 @@ fn assemble_command(
     };
     let Some(rod_material) = material(rod) else {
         return Err(format!("unknown material {rod}."));
+    };
+    // The bow is the only three-part gear: its cord material word is
+    // required (the two-part gears ignore a fourth word's absence).
+    let cord_material = if spec.third.is_some() {
+        let Some(cord) = cord else {
+            return Err("the bow needs a cord material.".to_owned());
+        };
+        let Some(material) = material(cord) else {
+            return Err(format!("unknown material {cord}."));
+        };
+        Some(material)
+    } else {
+        None
     };
 
     // The parts and the blueprint must be carried; the wrong part is named so the e2e's control
@@ -1137,6 +1368,11 @@ fn assemble_command(
     }
     if slot_holding(&carried, spec.second_item).is_none() {
         return Err(format!("carry a {} first.", spec.second_item));
+    }
+    if let Some((third_item, _)) = spec.third
+        && slot_holding(&carried, third_item).is_none()
+    {
+        return Err(format!("carry a {third_item} first."));
     }
 
     // The armour pieces fold on the armour property set (durability =
@@ -1164,6 +1400,10 @@ fn assemble_command(
         assemble_sickle(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else if spec.output == SHEARS {
         assemble_shears(&head_material, &rod_material).map_err(|error| error.to_string())?
+    } else if spec.output == BOW {
+        let cord_material = cord_material.expect("the bow's cord word was required above");
+        assemble_bow(&head_material, &rod_material, &cord_material)
+            .map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),
@@ -1171,12 +1411,17 @@ fn assemble_command(
         ];
         assemble(&parts).map_err(|error| error.to_string())?
     };
+    let mut parts = vec![
+        (PartType::Main, material_id(head_material.id)),
+        (spec.second_kind, material_id(rod_material.id)),
+    ];
+    if let Some((_, third_kind)) = spec.third {
+        let cord_material = cord_material.expect("the bow's cord word was required above");
+        parts.push((third_kind, material_id(cord_material.id)));
+    }
     let record = GearRecord {
         gear_type: spec.output.to_owned(),
-        parts: vec![
-            (PartType::Main, material_id(head_material.id)),
-            (spec.second_kind, material_id(rod_material.id)),
-        ],
+        parts,
         stats,
     };
     supported(&record).map_err(|error| error.to_string())?;
@@ -1200,8 +1445,12 @@ fn assemble_command(
         return Err("the gear's tool components could not be written.".to_owned());
     }
 
-    let mut taken: Vec<ItemStack> = Vec::with_capacity(3);
-    for item in [spec.blueprint, spec.head, spec.second_item] {
+    let mut taken: Vec<ItemStack> = Vec::with_capacity(4);
+    let mut inputs: Vec<&'static str> = vec![spec.blueprint, spec.head, spec.second_item];
+    if let Some((third_item, _)) = spec.third {
+        inputs.push(third_item);
+    }
+    for item in inputs {
         let Some(one) = take_one(host, player, item) else {
             refund(host, player, taken);
             return Err(format!("carry a {item} first."));
@@ -1312,6 +1561,24 @@ mod tests {
                 gear: "pickaxe".to_owned(),
                 head: "iron".to_owned(),
                 rod: "wood".to_owned(),
+                cord: None,
+            }
+        );
+        // The bow's four-word usage carries its cord material word;
+        // the three-word usage leaves it absent.
+        let arguments = [
+            argument("gear", "bow"),
+            argument("head", "iron"),
+            argument("rod", "wood"),
+            argument("cord", "string"),
+        ];
+        assert_eq!(
+            action_of(&literals, &arguments),
+            Action::Assemble {
+                gear: "bow".to_owned(),
+                head: "iron".to_owned(),
+                rod: "wood".to_owned(),
+                cord: Some("string".to_owned()),
             }
         );
     }
@@ -1495,6 +1762,47 @@ mod tests {
                 other.other_heads.contains(&SICKLE_BLADE),
                 "{gear} refuses a sickle blade by name"
             );
+        }
+    }
+
+    #[test]
+    fn the_bow_spec_names_its_limbs_blueprint_rod_and_cord() {
+        // Jar gear recipe: `bow_limbs` + rod part_type + cord part_type
+        // (the only three-part gear); the spec refuses the nearest
+        // harvest heads by name, and every prior spec refuses the
+        // limbs.
+        let spec = gear_spec("bow").expect("the bow is buildable");
+        assert_eq!(spec.output, BOW);
+        assert_eq!(spec.head, BOW_LIMBS);
+        assert_eq!(spec.blueprint, BOW_BLUEPRINT);
+        assert_eq!(spec.second_item, ROD);
+        assert_eq!(spec.second_kind, PartType::Rod);
+        assert_eq!(spec.third, Some((CORD, PartType::Cord)));
+        assert!(spec.other_heads.contains(&SHEAR_BLADES));
+        assert!(spec.other_heads.contains(&SICKLE_BLADE));
+        for gear in [
+            "pickaxe",
+            "axe",
+            "shovel",
+            "hoe",
+            "sword",
+            "dagger",
+            "helmet",
+            "chestplate",
+            "leggings",
+            "boots",
+            "elytra",
+            "hammer",
+            "excavator",
+            "sickle",
+            "shears",
+        ] {
+            let other = gear_spec(gear).expect("prior gear is buildable");
+            assert!(
+                other.other_heads.contains(&BOW_LIMBS),
+                "{gear} refuses bow limbs by name"
+            );
+            assert_eq!(other.third, None, "{gear} is a two-part gear");
         }
     }
 }

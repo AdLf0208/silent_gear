@@ -49,6 +49,10 @@
     "silentgear:sickle_blueprint",
     "silentgear:shear_blades",
     "silentgear:shears",
-    "silentgear:shears_blueprint"
+    "silentgear:shears_blueprint",
+    "silentgear:bow_limbs",
+    "silentgear:cord",
+    "silentgear:bow",
+    "silentgear:bow_blueprint"
   ]
 }

@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.16**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.17**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -90,7 +90,14 @@ rod on its own shears-branch rules (the vanilla shears rules scaled
 by folded/6, written by the patch itself) with a durability-only
 fold modifier (iron 238/6/14, diamond 1486/8/10) over the
 `minecraft:shears` template, and breaks single blocks in game; the
-`can_shear` loot gate is `blocked(...)` there. The other
+`can_shear` loot gate is `blocked(...)` there. **0.2.17 (the bow,
+below)**: gap 2's eleventh tool family — `silentgear:bow` assembles
+from `bow_limbs` + rod + **cord** (the jar's only three-part recipe)
+on the ranged drivers (folded draw speed / ranged damage driving a
+release part's shot: a summoned arrow entity with the folded base
+damage), with the limbs' own fold modifiers (enchantment
+MULTIPLY_BASE −0.45, draw/ranged ADD 1.0) over the `minecraft:bow`
+template. The other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -2896,31 +2903,214 @@ and off-rule stone timing out intact at the unscaled default speed.
 The shear-gated loot (`can_shear` exact-id match) is recorded
 `blocked(...)`. Unit 80-85, red-first TDD.
 
+## Sixteenth gear: the bow (0.2.17, 2026-12-13)
+
+Gap 2's eleventh tool family, the first ranged gear, on drivers no
+prior family had. Evidence: `../_shared/evidence/silentgear/bow/`
+(`derivation.md`, stated before playing with per-driver pin surface
+verdicts and measured-run amendments; `test-red.log`, `test-green.log`,
+ladder logs, `e2e-default.log`, `e2e-selftest.log`, plus preserved
+harness-failure runs 1–9).
+
+**Shape verdict: three parts, not head + rod.** Jar gear recipe
+`recipe/gear/bow.json` = `silentgear:bow_limbs` + rod part_type +
+cord part_type (upstream `GearRangedWeapon.REQUIRED_PARTS = [MAIN,
+ROD, CORD]`); compound recipe `bow_main.json` = blueprint + **3**
+main materials, collapsed to the one limbs-material word as every
+prior slice (gap 4). The cord is its own compound part
+(`recipe/part/cord.json`) whose jar materials (string, flax, sinew,
+vine, fine_silk, fluffy_string) are none of them in this port's
+table; this slice adds **`string`** as a cord-only material (jar
+cord section: draw_speed MULTIPLY_BASE 0.1; no `main` section, so it
+can never be limbs) and the command takes a third, optional material
+word (`assemble bow <limbs> <rod> <cord>`; a second four-word usage
+is registered beside the three-word one, and every prior gear's
+legs stay green in the same run, proving the dispatch). Blueprint
+`silentgear:bow_blueprint` (recipe pattern ` #/`/`# /`/` #/`).
+
+**Fold verdict: a fifth shape.** `bow_limbs.json` carries
+enchantment_value MULTIPLY_BASE **−0.45** only on the harvest set
+(iron round(14×0.55)=8, diamond round(10×0.55)=6), **no** durability
+or harvest_speed modifier, plus draw_speed ADD **1.0** and
+ranged_damage ADD **1.0** on the ranged set the harvest gears never
+carried. With wood rod + string cord: **iron 250/6/8/iron,
+draw 1.11** (0.1 avg + 0.01 cord-base + 1.0 ADD), **ranged 2.0**;
+**diamond 1561/8/6/diamond, draw 0.78** (−0.2 − 0.02 + 1.0), **ranged
+3.0** (`assemble_bow`; the material table gains the jar's
+draw/ranged averages per material and the string cord entry).
+`GearStats` gains `draw_speed`/`ranged_damage` (0 for every non-bow
+gear; absent keys decode as 0, recorded rows unaffected).
+
+**Drivers verdict: `GearBowItem extends BowItem implements
+GearRangedWeapon` — ranged, not digger, not sword-branch.** No tool
+rules, no harvest read (folded harvest speed/tier are readout only).
+Draw delay `clamp(20/draw_speed, 10, 100)` (iron 18.02, diamond
+25.64 ticks); arrow velocity factor `(f²+2f)/3` capped 1 at
+`f = charge/delay`; arrow base damage `1.0 (vanilla ammo) + folded
+ranged_damage` replacing the arrow's base (iron 3.0, diamond 4.0);
+wear 1 per shot. Template: `minecraft:bow` (26.3 measured:
+max_damage 384, enchantable 1, no tool) with a **max_damage-only**
+patch (the sword branch's shape, for the bow's own reason);
+`speed_factor` 1.0. Enchantable stays the template's 1 (gap 7).
+
+**Pin surface verdicts:** the vanilla bow paths match the exact id
+`minecraft:bow` only (`using_item.rs:256` release, `item_use.rs:136`
+duration/animation), so a templated mod bow never shoots through
+them; `spawn_projectile_from_rotation` refuses `minecraft:arrow`
+(thrown kinds only) —
+`blocked(spawn_projectile_from_rotation for minecraft:arrow —
+thrown kinds only)` as a route. The shot instead rides the mod
+route the theurgy rod proved at this pin: an `ItemPart` on the bow
+with `use_duration` 72000 (drawn until let go) and `release_using`
+computing the shot from the folded component ([`bow_shot`]), then
+`summon`ing one `minecraft:arrow` (Motion + Owner NBT) at the eyes
+with the folded base damage set through the projectile handle, the
+full-power crit flag set at velocity factor ≥ 1.0, one wear (the
+stack breaks at its folded durability) and one arrow consumed in
+survival. Recorded deviations: spectral/tipped/gear arrows are not
+exercised (only `minecraft:arrow` is accepted as ammo, at the
+vanilla 1.0 contribution); the shooter's own motion is not inherited
+by the summoned arrow (vanilla adds it — a swinging shooter differs,
+a standing one does not); the vanilla pull-frame models are not
+carried (gap 6, the generated model stands).
+
+In-game run at `11cd443` on the launcher-built 0.2.17 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken or
+claimed), parsed values:
+
+- CY: `a silentgear:shear_blades is not a silentgear:bow_limbs.`,
+  `a silentgear:sickle_blade is not a silentgear:bow_limbs.` and the
+  mirrors `a silentgear:bow_limbs is not a
+  silentgear:shear_blades.` / `...sickle_blade.` — verbatim, bow,
+  shears and sickle counts 0 (all prior refusal halves green in the
+  same run).
+- CZ: `carry a silentgear:cord first.`, bow count 0.
+- DA differential: held vanilla `minecraft:bow` — `count:1,
+  max_damage:384`, no `silentgear:gear` (the chosen template).
+- DB: `Assembled silentgear:bow from iron and wood:
+  durability=250/250 harvest_speed=6 enchantment_value=8 tier=iron
+  draw_speed=1.11 ranged_damage=2`; held `max_damage:250`, patch is
+  `minecraft:max_damage:250` only (no `minecraft:tool` key — asserted),
+  gear component with `draw_speed:1.1100000143051147d` (the f32 fold
+  widened in print), `ranged_damage:2.0d`, parts main iron + rod
+  wood + cord string; all four inputs consumed.
+- DC iron wall shot (1.2 s hold, survival): the stuck arrow's
+  `data get entity` line reads `damage: 3.0d` (1.0 ammo + 2.0 folded
+  ranged — exact), `inGround: 1b`, `inBlockState:
+  "minecraft:stone"`, Pos z=-4.95 at the wall face; bow wear 0→1,
+  arrows 8→7.
+- DD iron golem shot: penned golem health **100.0 → 91.0 (drop 9 =
+  ceil(3.0 velocity × 3.0 base))**, wear 1→2, one arrow spent.
+- DE: `Assembled silentgear:bow from diamond and wood:
+  durability=1561/1561 harvest_speed=8 enchantment_value=6
+  tier=diamond draw_speed=0.78 ranged_damage=3`; held
+  `max_damage:1561`, component `draw_speed:0.7799999713897705d`,
+  `ranged_damage:3.0d`, damage 0.
+- DF diamond golem shot: fresh golem **100.0 → 89.0 (drop 11 =
+  ceil(2.75 velocity × 4.0 base), vf (0.936²+2×0.936)/3 ≈ 0.916 at
+  the same 1.2 s hold)**, wear 0→1, one arrow spent — a different
+  parsed drop from iron's 9 at the same hold.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate,
+  leggings, boots, elytra, hammer, excavator, sickle and shears
+  legs green in the same run (incl. the four-word usage dispatch
+  leaving every three-word assembly untouched).
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through DD,
+then DF expects the iron drop → `FAIL: SELFTEST inverted the
+diamond-drop expectation: the diamond bow's golem drop is 11,
+expected exactly the iron bow's 13 (folded ranged_damage 3.0 vs 2.0,
+draw 0.78 vs 1.11 at the same 1.2s hold)` + `EXIT:1`. (The selftest
+point moved from the shears fold CR to the diamond drop DF; CR now
+always expects 238. The iron drop read 13 in that run — full-power
+crit at the measured charge — against 9 in the default run; the
+assertion is the tier inequality, so charge-tick jitter between
+runs does not flake it.)
+
+Harness findings (not product defects; logs preserved in the
+evidence dir, assertions never weakened): runs 1/5 flaked on the
+known pre-existing shovel gate, run 2 on the hammer ground count;
+run 3 read the component's f32-widened draw print
+(`1.1100000143051147d` — assertions now pin the widened prefixes,
+the stats line already pins the exact fold); run 4 shot an arrow
+the assertions could not see (`ctl entities` lists mobs/items/orbs,
+never projectiles — the wall leg now reads `data get entity`, the
+evilcraft bow-leg pattern); runs 6–7 were that line's Pos regex
+(space before the negative z; the z is now parsed numerically);
+runs 8–9 one-shot a 10 HP cow (impact damage is
+ceil(velocity × base) ≈ 9–18, and `health_boost` raises only the
+maximum at this pin) — the target is a penned 100 HP iron golem; a
+`NoAI` target was never usable (a frozen mob takes no projectile
+damage at this pin).
+
+Ladder (all in `build-slot.sh` leases, `CARGO_INCREMENTAL=0`;
+`BUILD_LOCAL=1` scoped only to the in-port compile leases — the red
+test lease and combined leases for fmt-apply/test/clippy/
+fmt-check/package x2/check/fits; the launcher legs lease themselves
+with `BUILD_LOCAL` unset): unit **91 passed** (was 85; red first:
+`test-red.log`, 22 missing-feature errors `BOW`/`BOW_LIMBS`/
+`assemble_bow`/`bow_shot`/`PartType::Cord`; the red log was
+overwritten by a reused script and restored from the session
+transcript with a disclosure header, the green output preserved as
+`test-green-run1.log`), clippy `-D warnings`
+EXIT:0, `cargo fmt --check` EXIT:0, package x2 byte-identical
+(`cmp` clean), `check` EXIT:0 (`silentgear 0.2.17`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher
+legs above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.17)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 145,834 | `5064bb4c9ad11e702305f4fb87cf5189ac96b387e8d8a23874b88e9c1c59f5c7` |
+
+247 entries (was 230; +17 bow files: 4 declarations, 4 item
+definitions, 4 models, 4 textures, blueprint recipe), no packed
+`Cargo.lock`. Publishable: **yes** by licence (MIT, rank 0) and by
+the green ladder + in-game run above; not published by this slice
+(the orchestrator appends it to the retained PR).
+
+### Changelog (0.2.17)
+
+Eleventh tool family: `silentgear:bow` assembles from
+`bow_blueprint` + `bow_limbs` + rod + cord (the jar's only
+three-part recipe; the cord material word is new — `string`, a
+cord-only table entry) with the limbs part's own fold modifiers
+only (enchantment MULTIPLY_BASE -0.45, draw_speed/ranged_damage ADD
+1.0 — a fifth fold shape, verified from the jar: iron 250/6/8
+draw 1.11 ranged 2.0, diamond 1561/8/6 draw 0.78 ranged 3.0) over
+the `minecraft:bow` template with a max_damage-only patch. Because
+the pin's vanilla bow release matches the exact vanilla id, the bow
+shoots through its own release part: a 72000-tick draw, and on
+release one summoned arrow whose base damage is the folded
+1.0 + ranged pair, one wear, one arrow spent. Proven in game: the
+stuck arrow's entity data reads damage 3.0d lodged in the wall,
+and at the same 1.2 s hold an iron bow drops a penned golem's
+health by 9 (ceil(3.0 x 3.0)) where a diamond bow drops it by 11
+(ceil(2.75 x 4.0)). Unit 85→91, red-first TDD.
+
 ## Next slice
 
-Gap 2 — **eleventh tool family (the bow)**: `silentgear:bow`
-(the jar's `GearTypes.BOW` beside the shears'), main part item from
-the jar (`silentgear_parts/bow*.json` — derive the exact part
-spellings first; a bow's limbs/string parts may not collapse to one
-head + rod) + rod/string parts per the jar gear recipe, blueprint
-`silentgear:bow_blueprint`. Re-derive first from the jar: the
-parts' own fold modifiers (verify before coding — four different
-answers now across hammer, excavator, sickle and shears), the
-`GearBowItem` class and its drivers (ranged-damage/draw properties
-instead of harvest ones, whether it reads folded speed/tier at all,
-and what `createToolProperties` or its ranged equivalent writes),
-and the template choice (26.3 `minecraft:bow` — state what the
-patch overrides). Then assert in game: cross-gear refusals both
-ways vs the nearest parts per the derivation (counts unchanged),
-iron bow assembles with held patch rows and gear component exact
-per the derivation, and a shot leg the derivation fixes (draw and
-release with an arrow, assert the spawned arrow entity and a target
-block/entity outcome read back through `ctl`, at both tiers'
-derived values). Tier `deep`, as recorded; the armour set is
-complete, and the digger / sword-branch / IAoeTool /
-BreakEventHandler / shears-branch routes are all proven machinery
-now — the bow is the first ranged family, so its drivers are the
-new derivation, not an inheritance.
+Gap 2 — **twelfth tool family (the crossbow)**: `silentgear:crossbow`
+(the jar's `GearTypes.CROSSBOW` beside the bow's `RANGED_WEAPON`),
+parts from the jar (`silentgear_parts/crossbow_limbs.json` + rod +
+cord per `recipe/gear/crossbow.json`, blueprint
+`silentgear:crossbow_blueprint`), re-derived first from the jar:
+the limbs' own fold modifiers (the bow's were enchantment −0.45 +
+draw/ranged ADD 1.0 — verify, do not inherit), the
+`GearCrossbowItem` class and its drivers (charged-projectile
+semantics instead of draw-and-release: charge time from folded
+properties, what `createProjectile`/the charged shot writes, and
+whether folded speed/tier are read at all), and the template choice
+(26.3 `minecraft:crossbow` — state what the patch overrides, and
+whether the pin's exact-id crossbow path or the bow slice's
+release-part route carries a mod crossbow's charged shot). Prove
+in game: cross-refusals both ways vs the bow's nearest parts
+(bow_limbs/cord counts unchanged), iron crossbow assembles exact
+per the derivation (components parsed), and a charged-shot leg the
+derivation fixes (charge, release, spawned arrow entity + penned
+golem health drop parsed via `ctl` at both tiers). Tier `deep`:
+the bow's release-part machinery is proven now, but the crossbow's
+charge semantics are its own derivation, not an inheritance.
 
 ## Skills
 
@@ -2989,10 +3179,18 @@ module would otherwise report dead code.
    the `minecraft:shears` template with the blades' durability-only
    fold modifier, verified from the jar; `blocked(minecraft:tool/
    can_shear exact minecraft:shears match_tool for
-   silentgear:shears)` for shear-gated drops there).
+   silentgear:shears)` for shear-gated drops there);
+   bow tested (0.2.17, above — the ranged drivers on the
+   `minecraft:bow` template with the limbs' own enchantment/draw/
+   ranged fold modifiers and the string cord, verified from the jar;
+   the shot rides the mod's release part with a summoned arrow
+   because the pin's vanilla bow release is exact-id only, and
+   `spawn_projectile_from_rotation` refuses arrows —
+   `blocked(spawn_projectile_from_rotation for minecraft:arrow —
+   thrown kinds only)` as a route there).
    The armour set is complete.
    Remaining:
-   bow/crossbow, shield, fishing rod,
+   crossbow, shield, fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger

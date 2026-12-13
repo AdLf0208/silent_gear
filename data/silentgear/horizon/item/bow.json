@@ -1,0 +1,7 @@
+{
+  "template": "minecraft:bow",
+  "components": {
+    "minecraft:item_model": "silentgear:bow",
+    "minecraft:item_name": { "translate": "item.silentgear.bow" }
+  }
+}
