@@ -51,8 +51,11 @@
 // with vanilla template casting (see [`assemble_fishing_rod`] and
 // [`tool_patch`]), and the trident slice `silentgear:trident` from
 // `silentgear:trident_prongs` + rod on the plain fold with a
-// max_damage-only patch (see [`assemble_trident`] and [`tool_patch`]).
-// The
+// max_damage-only patch (see [`assemble_trident`] and [`tool_patch`]),
+// and the arrow slice `silentgear:arrow` from `silentgear:arrow_heads` +
+// rod + `silentgear:fletching` on the projectile fold (see
+// [`assemble_arrow`], [`arrow_stack_count`] and [`arrow_speed_multiplier`]),
+// consumed as ammo by the bow/crossbow release parts. The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
 // into the stack's `silentgear:gear` component.
@@ -110,6 +113,9 @@ pub const FISHING_ROD: &str = "silentgear:fishing_rod";
 /// The fifteenth tool family (jar gear type `silentgear:trident`, under
 /// `hybrid_weapon`).
 pub const TRIDENT: &str = "silentgear:trident";
+/// The sixteenth tool family (jar gear type `silentgear:arrow`, under
+/// `projectile`).
+pub const ARROW: &str = "silentgear:arrow";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -150,6 +156,8 @@ pub const SHIELD_BLUEPRINT: &str = "silentgear:shield_blueprint";
 pub const FISHING_ROD_BLUEPRINT: &str = "silentgear:fishing_rod_blueprint";
 /// The trident's reusable template (`silentgear:trident_blueprint`).
 pub const TRIDENT_BLUEPRINT: &str = "silentgear:trident_blueprint";
+/// The arrow's reusable template (`silentgear:arrow_blueprint`).
+pub const ARROW_BLUEPRINT: &str = "silentgear:arrow_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -226,6 +234,13 @@ pub const TRIDENT_PRONGS: &str = "silentgear:trident_prongs";
 /// `silentgear:cord` — the jar's only three-part gear recipe binds
 /// the limbs, it does not line them).
 pub const CORD: &str = "silentgear:cord";
+/// An arrow's heads: the `main` part an arrow needs (the jar's part item is
+/// `arrow_heads`, plural; `arrow_head` is only the compound-part recipe's
+/// name — there is no `arrow_head` item).
+pub const ARROW_HEADS: &str = "silentgear:arrow_heads";
+/// An arrow's fletching: the third part an arrow needs (`silentgear:fletching`,
+/// part type `silentgear:fletching`).
+pub const FLETCHING: &str = "silentgear:fletching";
 
 /// A part of a gear item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -240,6 +255,8 @@ pub enum PartType {
     Binding,
     /// The bow cord (`silentgear:cord`).
     Cord,
+    /// The arrow fletching (`silentgear:fletching`).
+    Fletching,
 }
 
 impl PartType {
@@ -256,6 +273,7 @@ impl PartType {
             PartType::Lining => "silentgear:lining",
             PartType::Binding => "silentgear:binding",
             PartType::Cord => "silentgear:cord",
+            PartType::Fletching => "silentgear:fletching",
         }
     }
 
@@ -267,6 +285,7 @@ impl PartType {
             PartType::Lining,
             PartType::Binding,
             PartType::Cord,
+            PartType::Fletching,
         ]
         .into_iter()
         .find(|part| part.id() == id)
@@ -352,6 +371,9 @@ pub struct PartStats {
     /// folded throw velocity multiplier; folded only by
     /// [`assemble_trident`]).
     pub projectile_speed: Option<Modifier>,
+    /// `GearProperties.PROJECTILE_ACCURACY` for this part (the arrow's
+    /// folded accuracy; folded only by [`assemble_arrow`]).
+    pub projectile_accuracy: Option<Modifier>,
 }
 
 impl PartStats {
@@ -372,6 +394,7 @@ impl PartStats {
             Property::RangedDamage => self.ranged_damage,
             Property::AttackDamage => self.attack_damage,
             Property::ProjectileSpeed => self.projectile_speed,
+            Property::ProjectileAccuracy => self.projectile_accuracy,
         };
         one.into_iter().collect()
     }
@@ -408,6 +431,8 @@ pub enum Property {
     AttackDamage,
     /// Projectile speed (the trident's throw velocity multiplier).
     ProjectileSpeed,
+    /// Projectile accuracy (the arrow's folded accuracy).
+    ProjectileAccuracy,
 }
 
 /// Silent Gear's harvest tiers, in the order the game adds them.
@@ -478,11 +503,14 @@ pub struct Material {
     /// What the material gives a `cord` part (only `string` carries one in
     /// this table — jar `silentgear_materials/string.json`).
     pub cord: PartStats,
+    /// What the material gives a `fletching` part (only `feather` carries
+    /// one in this table — jar `silentgear_materials/feather.json`).
+    pub fletching: PartStats,
 }
 
 /// The material table, taken from the jar's
 /// `data/silentgear/silentgear_materials/<id>.json` (see `FINDINGS.md`).
-const MATERIALS: [Material; 9] = [
+const MATERIALS: [Material; 10] = [
     Material {
         id: "iron",
         main: PartStats {
@@ -493,6 +521,7 @@ const MATERIALS: [Material; 9] = [
             ranged_damage: Some(Modifier::average(1.0)),
             attack_damage: Some(Modifier::average(2.0)),
             projectile_speed: Some(Modifier::average(1.0)),
+            projectile_accuracy: Some(Modifier::average(1.1)),
             harvest_tier: Some(HarvestTier::Iron),
             armor_durability: Some(Modifier::average(15.0)),
             armor_helmet: Some(Modifier::average(2.0)),
@@ -506,6 +535,7 @@ const MATERIALS: [Material; 9] = [
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
     },
     Material {
         id: "wood",
@@ -517,6 +547,7 @@ const MATERIALS: [Material; 9] = [
             ranged_damage: Some(Modifier::average(0.0)),
             attack_damage: Some(Modifier::average(0.0)),
             projectile_speed: Some(Modifier::average(1.0)),
+            projectile_accuracy: Some(Modifier::average(0.9)),
             harvest_tier: Some(HarvestTier::Wood),
             armor_durability: Some(Modifier::average(8.0)),
             armor_helmet: Some(Modifier::average(1.0)),
@@ -530,6 +561,7 @@ const MATERIALS: [Material; 9] = [
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
     },
     Material {
         id: "stone",
@@ -541,6 +573,7 @@ const MATERIALS: [Material; 9] = [
             ranged_damage: Some(Modifier::average(0.0)),
             attack_damage: Some(Modifier::average(1.0)),
             projectile_speed: Some(Modifier::average(1.0)),
+            projectile_accuracy: Some(Modifier::average(0.8)),
             harvest_tier: Some(HarvestTier::Stone),
             armor_durability: Some(Modifier::average(5.0)),
             armor_helmet: Some(Modifier::average(1.0)),
@@ -557,6 +590,7 @@ const MATERIALS: [Material; 9] = [
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
     },
     Material {
         id: "diamond",
@@ -568,6 +602,7 @@ const MATERIALS: [Material; 9] = [
             ranged_damage: Some(Modifier::average(2.0)),
             attack_damage: Some(Modifier::average(3.0)),
             projectile_speed: Some(Modifier::average(0.9)),
+            projectile_accuracy: Some(Modifier::average(1.1)),
             harvest_tier: Some(HarvestTier::Diamond),
             armor_durability: Some(Modifier::average(33.0)),
             armor_helmet: Some(Modifier::average(3.0)),
@@ -584,6 +619,7 @@ const MATERIALS: [Material; 9] = [
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
     },
     Material {
         id: "gold",
@@ -595,6 +631,7 @@ const MATERIALS: [Material; 9] = [
             ranged_damage: Some(Modifier::average(0.0)),
             attack_damage: Some(Modifier::average(0.0)),
             projectile_speed: Some(Modifier::average(1.1)),
+            projectile_accuracy: Some(Modifier::average(1.0)),
             harvest_tier: Some(HarvestTier::Gold),
             armor_durability: Some(Modifier::average(7.0)),
             armor_helmet: Some(Modifier::average(2.0)),
@@ -611,6 +648,7 @@ const MATERIALS: [Material; 9] = [
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
     },
     Material {
         id: "flint",
@@ -622,6 +660,7 @@ const MATERIALS: [Material; 9] = [
             ranged_damage: Some(Modifier::average(1.0)),
             attack_damage: Some(Modifier::average(2.0)),
             projectile_speed: Some(Modifier::average(1.0)),
+            projectile_accuracy: Some(Modifier::average(1.0)),
             harvest_tier: Some(HarvestTier::Stone),
             armor_durability: Some(Modifier::average(4.0)),
             armor_helmet: Some(Modifier::average(0.5)),
@@ -635,6 +674,7 @@ const MATERIALS: [Material; 9] = [
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
     },
     Material {
         id: "leather",
@@ -654,6 +694,7 @@ const MATERIALS: [Material; 9] = [
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
     },
     Material {
         id: "netherite",
@@ -662,6 +703,7 @@ const MATERIALS: [Material; 9] = [
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
     },
     Material {
         // Jar `silentgear_materials/string.json`: a cord-only material
@@ -674,6 +716,34 @@ const MATERIALS: [Material; 9] = [
         binding: PartStats::DEFAULT,
         cord: PartStats {
             draw_speed: Some(Modifier::new(0.1, Operation::MultiplyBase)),
+            ..PartStats::DEFAULT
+        },
+        fletching: PartStats::DEFAULT,
+    },
+    Material {
+        // Jar `silentgear_materials/feather.json`: the fletching material
+        // (accuracy 1.1 / speed 0.9 in its fletching section). Its main
+        // section carries durability 0 — as a heads material it folds to
+        // no durability and `assemble_arrow` refuses it there.
+        id: "feather",
+        main: PartStats {
+            durability: Some(Modifier::average(0.0)),
+            enchantment_value: Some(Modifier::average(9.0)),
+            armor_durability: Some(Modifier::average(2.0)),
+            armor_helmet: Some(Modifier::average(0.5)),
+            armor_chestplate: Some(Modifier::average(1.0)),
+            armor_leggings: Some(Modifier::average(1.0)),
+            armor_boots: Some(Modifier::average(0.5)),
+            armor: Some(Modifier::average(3.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats::DEFAULT,
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats {
+            projectile_accuracy: Some(Modifier::average(1.1)),
+            projectile_speed: Some(Modifier::average(0.9)),
             ..PartStats::DEFAULT
         },
     },
@@ -697,6 +767,7 @@ impl PartStats {
         ranged_damage: None,
         attack_damage: None,
         projectile_speed: None,
+        projectile_accuracy: None,
     };
 }
 
@@ -719,6 +790,7 @@ pub const ITEM_STATS: GearStats = GearStats {
     ranged_damage: 0.0,
     attack_damage: 0.0,
     projectile_speed: 0.0,
+    projectile_accuracy: 0.0,
 };
 
 /// The combined stats of an assembled gear.
@@ -744,6 +816,8 @@ pub struct GearStats {
     pub attack_damage: f32,
     /// The trident's folded projectile speed (0 for every other gear).
     pub projectile_speed: f32,
+    /// The arrow's folded projectile accuracy (0 for every other gear).
+    pub projectile_accuracy: f32,
 }
 
 /// Why an assembly was refused.
@@ -773,7 +847,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod and trident (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod, trident and arrow (got {})",
                     stat.join(", ")
                 )
             }
@@ -895,6 +969,7 @@ pub fn assemble(parts: &[(PartType, Material)]) -> Result<GearStats, AssembleErr
         ranged_damage: 0.0,
         attack_damage: 0.0,
         projectile_speed: 0.0,
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1030,6 +1105,7 @@ pub fn assemble_elytra(wings: &Material, binding: &Material) -> Result<GearStats
         ranged_damage: 0.0,
         attack_damage: 0.0,
         projectile_speed: 0.0,
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1078,6 +1154,7 @@ pub fn assemble_shield(plate: &Material, rod: &Material) -> Result<GearStats, As
         ranged_damage: 0.0,
         attack_damage: 0.0,
         projectile_speed: 0.0,
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1141,6 +1218,7 @@ pub fn assemble_fishing_rod(
         ranged_damage: 0.0,
         attack_damage: 0.0,
         projectile_speed: 0.0,
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1188,6 +1266,7 @@ pub fn assemble_trident(prongs: &Material, rod: &Material) -> Result<GearStats, 
         ranged_damage: round_stat(fold(0.0, &ranged_modifiers)),
         attack_damage: round_stat(fold(0.0, &attack_modifiers)),
         projectile_speed: round_stat(fold(0.0, &modifiers(Property::ProjectileSpeed))),
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1242,6 +1321,84 @@ pub fn trident_shot(stats: &GearStats, charge_ticks: i32) -> Option<f32> {
         return None;
     }
     Some(trident_projectile_velocity(stats.projectile_speed))
+}
+
+/// The arrow heads part's own `enchantment_value` modifier
+/// (`silentgear_parts/arrow_heads.json`: MULTIPLY_TOTAL 0.0 — under
+/// `NumberProperty.compute` order the running total is multiplied by
+/// `1 + 0.0`, a no-op; it is the heads part's only fold modifier, and the
+/// fletching part carries none at all).
+const ARROW_HEADS_ENCHANTMENT_MULTIPLY_TOTAL: f32 = 0.0;
+
+/// Assembles the arrow's stat block from its heads (`main`), rod and
+/// fletching parts — the bow's three-part shape on the projectile fold.
+/// The durability stat is the plain `DURABILITY` (`GearTypes.ARROW` sets
+/// no stat or multiplier): iron heads + wood rod + feather fletching fold
+/// to durability **250** (the heads material's average alone — neither
+/// other part carries durability), ranged_damage **1.0** (the heads'
+/// average alone), projectile_speed **0.9508** (the weighted average of
+/// the heads' 1.0 and feather's fletching 0.9), projectile_accuracy
+/// **1.1**. Diamond folds to 1561 / 2.0 / 0.9 / 1.1. The folded durability
+/// drives only the assembled stack count ([`arrow_stack_count`]); the
+/// harvest speed/tier and enchantment value are readout only (upstream
+/// `GearArrowItem` never reads them — the arrow's drivers are ranged
+/// damage, projectile speed and accuracy, see `notes.md`).
+pub fn assemble_arrow(
+    heads: &Material,
+    rod: &Material,
+    fletching: &Material,
+) -> Result<GearStats, AssembleError> {
+    if heads.main == PartStats::DEFAULT {
+        return Err(AssembleError::NotGearMaterial(heads.id.to_owned()));
+    }
+    let modifiers = |property: Property| {
+        let mut all = heads.main.modifiers(property);
+        all.extend(rod.rod.modifiers(property));
+        all.extend(fletching.fletching.modifiers(property));
+        all
+    };
+    let durability = round_stat(fold(0.0, &modifiers(Property::Durability))).round();
+    if durability <= 0.0 {
+        return Err(AssembleError::NoDurability);
+    }
+    let mut enchantment_modifiers = modifiers(Property::EnchantmentValue);
+    enchantment_modifiers.push(Modifier::new(
+        ARROW_HEADS_ENCHANTMENT_MULTIPLY_TOTAL,
+        Operation::MultiplyTotal,
+    ));
+    Ok(GearStats {
+        durability: durability as u32,
+        harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
+        enchantment_value: round_stat(fold(0.0, &enchantment_modifiers)).round() as u32,
+        harvest_tier: heads.main.harvest_tier.unwrap_or(HarvestTier::Zero),
+        armor: 0.0,
+        armor_toughness: 0.0,
+        draw_speed: 0.0,
+        ranged_damage: round_stat(fold(0.0, &modifiers(Property::RangedDamage))),
+        attack_damage: 0.0,
+        projectile_speed: round_stat(fold(0.0, &modifiers(Property::ProjectileSpeed))),
+        projectile_accuracy: round_stat(fold(0.0, &modifiers(Property::ProjectileAccuracy))),
+    })
+}
+
+/// How many arrows one assembly makes: `GearArrowItem.construct`'s
+/// `clamp(round(folded durability / 32.5), 1, 64)` — iron (250) makes 8,
+/// diamond (1561) makes 48.
+pub fn arrow_stack_count(durability: u32) -> u32 {
+    let count = (durability as f32 / 32.5).round();
+    if count.is_finite() {
+        count.clamp(1.0, 64.0) as u32
+    } else {
+        1
+    }
+}
+
+/// The velocity multiplier a gear arrow's shot flies at: its folded
+/// `PROJECTILE_SPEED` (`GearArrowEntity.shootFromRotation` multiplies the
+/// shot velocity by it; iron + feather folds to 0.9508). A vanilla arrow
+/// contributes 1.0 (see the lib's ammo search).
+pub fn arrow_speed_multiplier(stats: &GearStats) -> f32 {
+    stats.projectile_speed
 }
 
 /// The hammer head part's own `durability` modifier
@@ -1364,6 +1521,7 @@ pub fn assemble_shears(head: &Material, rod: &Material) -> Result<GearStats, Ass
         ranged_damage: 0.0,
         attack_damage: 0.0,
         projectile_speed: 0.0,
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1461,6 +1619,7 @@ fn assemble_ranged_weapon(
         ranged_damage: round_stat(fold(0.0, &ranged_modifiers)),
         attack_damage: 0.0,
         projectile_speed: 0.0,
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1610,6 +1769,7 @@ fn assemble_area_digger(
         ranged_damage: 0.0,
         attack_damage: 0.0,
         projectile_speed: 0.0,
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1647,6 +1807,7 @@ fn assemble_armour(
         ranged_damage: 0.0,
         attack_damage: 0.0,
         projectile_speed: 0.0,
+        projectile_accuracy: 0.0,
     })
 }
 
@@ -1785,6 +1946,10 @@ impl GearRecord {
                 "projectile_speed".to_owned(),
                 Value::Double(f64::from(self.stats.projectile_speed)),
             ),
+            (
+                "projectile_accuracy".to_owned(),
+                Value::Double(f64::from(self.stats.projectile_accuracy)),
+            ),
         ]
     }
 
@@ -1871,6 +2036,11 @@ impl GearRecord {
         let projectile_speed = field("projectile_speed")
             .and_then(Value::as_double)
             .unwrap_or(0.0) as f32;
+        // Projectile accuracy is absent from records written before the
+        // arrow slice; it reads as 0 there.
+        let projectile_accuracy = field("projectile_accuracy")
+            .and_then(Value::as_double)
+            .unwrap_or(0.0) as f32;
         Ok(GearRecord {
             gear_type,
             parts,
@@ -1885,6 +2055,7 @@ impl GearRecord {
                 ranged_damage,
                 attack_damage,
                 projectile_speed,
+                projectile_accuracy,
             },
         })
     }
@@ -1987,6 +2158,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble crossbow <limbs> <rod> <cord>  build the crossbow",
         "/silentgear assemble shield <plate> <rod>     build the shield",
         "/silentgear assemble trident <prongs> <rod>    build the trident",
+        "/silentgear assemble arrow <heads> <rod> <fletching>  build the arrow",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -2043,6 +2215,21 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
             record.stats.projectile_speed
         );
     }
+    if record.gear_type == ARROW {
+        // The arrow's readout carries its projectile set beside the
+        // harvest readout upstream folds for it (the PROJECTILE groups).
+        return format!(
+            "durability={}/{} harvest_speed={} enchantment_value={} tier={} ranged_damage={} projectile_speed={} projectile_accuracy={}{broken}",
+            durability.remaining(damage),
+            durability.max(),
+            record.stats.harvest_speed,
+            record.stats.enchantment_value,
+            record.stats.harvest_tier.name(),
+            record.stats.ranged_damage,
+            record.stats.projectile_speed,
+            record.stats.projectile_accuracy
+        );
+    }
     if record.gear_type == BOW || record.gear_type == CROSSBOW {
         // The bow's and crossbow's readouts carry their ranged pair beside the harvest
         // set upstream folds for it (the SPECIAL/GENERAL/PROJECTILE
@@ -2075,7 +2262,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod or trident fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod, trident or arrow fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -2102,6 +2289,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == SHIELD
         || record.gear_type == FISHING_ROD
         || record.gear_type == TRIDENT
+        || record.gear_type == ARROW
     {
         return Ok(());
     }
@@ -2124,7 +2312,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// rule speeds by folded/6 inside the tool patch itself (see
 /// [`tool_patch`]), so a hook rescale would double-apply on ruled
 /// blocks and wrongly scale the unscaled 1.0 default speed off-rule.
-/// Armour (helmet, chestplate, leggings, boots, elytra), the shield, the fishing rod and the trident likewise return 1.0: they have no
+/// Armour (helmet, chestplate, leggings, boots, elytra), the shield, the fishing rod, the trident and the arrow likewise return 1.0: they have no
 /// mining to rescale.
 pub fn speed_factor(record: &GearRecord) -> f32 {
     if record.gear_type == SWORD
@@ -2140,6 +2328,7 @@ pub fn speed_factor(record: &GearRecord) -> f32 {
         || record.gear_type == SHIELD
         || record.gear_type == FISHING_ROD
         || record.gear_type == TRIDENT
+        || record.gear_type == ARROW
     {
         return 1.0;
     }
@@ -2415,6 +2604,14 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
                 ]),
             ),
         ];
+    }
+    if record.gear_type == ARROW {
+        // `GearArrowItem extends ArrowItem`: no max damage, no tool rules,
+        // no enchantable — the folded block lives only in the gear
+        // component, and its durability drives the assembled stack count
+        // ([`arrow_stack_count`]), never a damageable stack. The declared
+        // `minecraft:arrow` template carries everything else.
+        return Vec::new();
     }
     if record.gear_type == SWORD
         || record.gear_type == DAGGER
@@ -4552,6 +4749,127 @@ mod tests {
     #[test]
     fn a_trident_record_round_trips() {
         let record = trident_record("iron", "wood");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    fn arrow_record(heads: &str, rod: &str, fletching: &str) -> GearRecord {
+        let stats = assemble_arrow(
+            &material(heads).expect("arrow heads material"),
+            &material(rod).expect("arrow rod material"),
+            &material(fletching).expect("arrow fletching material"),
+        )
+        .expect("the arrow assembles");
+        GearRecord {
+            gear_type: ARROW.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{heads}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
+                (PartType::Fletching, format!("silentgear:{fletching}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn arrow_fold_values_and_stack_counts_follow_the_jar() {
+        // Jar: `arrow_heads` main + wood rod + feather fletching. The heads
+        // part's only modifier is enchantment MULTIPLY_TOTAL 0.0 (a no-op:
+        // the total is multiplied by 1 + 0.0); the fletching part carries
+        // none. Feather's fletching section folds accuracy 1.1 / speed 0.9
+        // with the heads' speed by weighted average; ranged/durability come
+        // from the heads material alone (neither other part carries them).
+        // Iron: durability 250 -> round(250/32.5) = 8 arrows; speed is the
+        // weighted average of 1.0 (weight 1.5) and 0.9 (weight 1.45) =
+        // 0.9508. Diamond: 1561 -> 48 arrows, speed 0.9/0.9 = 0.9.
+        let iron = arrow_record("iron", "wood", "feather");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.gear_type, ARROW);
+        assert_eq!(iron.stats.durability, 250);
+        assert_eq!(arrow_stack_count(iron.stats.durability), 8);
+        assert!((iron.stats.ranged_damage - 1.0).abs() < 1e-4);
+        assert!((iron.stats.projectile_speed - 0.9508).abs() < 1e-4);
+        assert!((iron.stats.projectile_accuracy - 1.1).abs() < 1e-4);
+        assert!((iron.stats.harvest_speed - 6.0).abs() < 1e-4);
+        assert_eq!(iron.stats.enchantment_value, 14);
+        assert_eq!(iron.stats.harvest_tier, HarvestTier::Iron);
+
+        let diamond = arrow_record("diamond", "wood", "feather");
+        assert_eq!(diamond.stats.durability, 1561);
+        assert_eq!(arrow_stack_count(diamond.stats.durability), 48);
+        assert!((diamond.stats.ranged_damage - 2.0).abs() < 1e-4);
+        assert!((diamond.stats.projectile_speed - 0.9).abs() < 1e-4);
+        assert!((diamond.stats.projectile_accuracy - 1.1).abs() < 1e-4);
+        assert_eq!(diamond.stats.enchantment_value, 10);
+        assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+
+        // `GearArrowItem.construct`: clamp(round(durability / 32.5), 1, 64).
+        assert_eq!(arrow_stack_count(0), 1);
+        assert_eq!(arrow_stack_count(32), 1);
+        assert_eq!(arrow_stack_count(100_000), 64);
+    }
+
+    #[test]
+    fn a_gear_arrow_drives_the_existing_bow_and_crossbow_shots() {
+        // `GearRangedWeapon.getArrowDamage`: a gear ammo contributes its
+        // folded ranged_damage where a vanilla arrow contributes 1.0. The
+        // port's existing shot functions take that contribution as their
+        // ammo parameter, so the iron gear arrow (1.0) totals the same as
+        // vanilla ammo and the diamond gear arrow (2.0) adds exactly +1.0.
+        let iron_bow = {
+            let stats = assemble_bow(
+                &material("iron").expect("iron"),
+                &material("wood").expect("wood"),
+                &material("string").expect("string"),
+            )
+            .expect("the bow assembles");
+            GearStats { ..stats }
+        };
+        let iron_arrow = arrow_record("iron", "wood", "feather");
+        let diamond_arrow = arrow_record("diamond", "wood", "feather");
+        // A hold past the iron bow's draw delay (20/1.11 = 18.02 ticks).
+        let (_, vanilla_base) = bow_shot(&iron_bow, 40, 1.0).expect("charged");
+        let (_, iron_base) =
+            bow_shot(&iron_bow, 40, iron_arrow.stats.ranged_damage).expect("charged");
+        let (_, diamond_base) =
+            bow_shot(&iron_bow, 40, diamond_arrow.stats.ranged_damage).expect("charged");
+        assert!((vanilla_base - 3.0).abs() < 1e-4);
+        assert!((iron_base - 3.0).abs() < 1e-4);
+        assert!((diamond_base - 4.0).abs() < 1e-4);
+
+        let iron_crossbow = assemble_crossbow(
+            &material("iron").expect("iron"),
+            &material("wood").expect("wood"),
+            &material("string").expect("string"),
+        )
+        .expect("the crossbow assembles");
+        // A hold past the iron crossbow's 23-tick charge.
+        let (_, cb_base) =
+            crossbow_shot(&iron_crossbow, 40, diamond_arrow.stats.ranged_damage).expect("charged");
+        assert!((cb_base - 5.0).abs() < 1e-4);
+        // The arrow entity's velocity multiplier is the folded projectile
+        // speed (`GearArrowEntity.shootFromRotation`).
+        assert!((arrow_speed_multiplier(&iron_arrow.stats) - 0.9508).abs() < 1e-4);
+    }
+
+    #[test]
+    fn an_arrow_patch_is_empty_and_it_is_not_rescaled() {
+        // `minecraft:arrow` carries no max_damage/tool/enchantable: the
+        // folded block lives only in the gear component, so assembly writes
+        // no vanilla patch, and there is no mining to rescale.
+        let diamond = arrow_record("diamond", "wood", "feather");
+        assert!(tool_patch(&diamond).is_empty());
+        assert!((speed_factor(&diamond) - 1.0).abs() < 1e-6);
+        assert!(!is_area_tool(ARROW));
+        assert_eq!(
+            stats_line_with_damage(&diamond, 0),
+            "durability=1561/1561 harvest_speed=8 enchantment_value=10 tier=diamond ranged_damage=2 projectile_speed=0.9 projectile_accuracy=1.1"
+        );
+    }
+
+    #[test]
+    fn an_arrow_record_round_trips() {
+        let record = arrow_record("iron", "wood", "feather");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
     }

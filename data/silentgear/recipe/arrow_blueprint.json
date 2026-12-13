@@ -1,0 +1,19 @@
+{
+  "category": "misc",
+  "group": "silentgear:blueprints/arrow",
+  "key": {
+    "#": "#silentgear:blueprint_paper",
+    "/": "#c:rods/wooden",
+    "@": "#c:feathers"
+  },
+  "pattern": [
+    "#",
+    "/",
+    "@"
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:arrow_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}

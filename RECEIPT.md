@@ -1,11 +1,11 @@
-# Package receipt — silentgear 0.2.21
+# Package receipt — silentgear 0.2.22
 
 | field | value |
 |---|---|
-| version | `0.2.21` |
+| version | `0.2.22` |
 | file | `silentgear.hmod` |
-| bytes | 171,747 |
-| sha256 | `d6a999b4780cdff8648ea223ee34b2bd35dd213d127c71d0e0665901c29b8e33` |
+| bytes | 181,339 |
+| sha256 | `a5fc09ae0589eedc12dad8b53e55b6dfdc2c85f473183fb1ed832fbe0a3d8ad3` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` |

@@ -65,6 +65,10 @@
     "silentgear:fishing_rod_blueprint",
     "silentgear:trident_prongs",
     "silentgear:trident",
-    "silentgear:trident_blueprint"
+    "silentgear:trident_blueprint",
+    "silentgear:arrow_heads",
+    "silentgear:fletching",
+    "silentgear:arrow",
+    "silentgear:arrow_blueprint"
   ]
 }

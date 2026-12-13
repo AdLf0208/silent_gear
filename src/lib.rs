@@ -11,7 +11,7 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield and fishing rod (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod, trident and arrow (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `bow-release` / `crossbow-release` (`release_using`, scoped) | [`BowRelease`] / [`CrossbowRelease`], `ItemPart`s on the bow / crossbow: `use_duration` 72000 plus the shot on release (the pin's vanilla bow and crossbow paths are exact-id only, so a mod bow/crossbow shoots through these parts) |
 //! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks, and a sickle's same-block plant neighbours, as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
@@ -71,6 +71,10 @@
 //! trident itself. Deviation: a player's thrown trident damage is
 //! fixed at 8.0 at this pin (the folded projectile damage has no
 //! per-stack surface) and riptide spin is not driven — see `notes.md`.
+//! The arrow takes no patch at all (`GearArrowItem extends ArrowItem`):
+//! its folded durability sets the assembled stack count, and a gear
+//! arrow carried as ammo contributes its folded ranged damage (and
+//! velocity multiplier) to the bow/crossbow release parts above.
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
@@ -83,22 +87,23 @@ use mod_api::{
 pub mod runtime;
 
 use runtime::{
-    AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BINDING, BLUEPRINT, BOOT_PLATES, BOOTS, BOOTS_BLUEPRINT,
-    BOW, BOW_BLUEPRINT, BOW_LIMBS, CHESTPLATE, CHESTPLATE_BLUEPRINT, CHESTPLATE_PLATES, COMPONENT,
-    CORD, CROSSBOW, CROSSBOW_BLUEPRINT, CROSSBOW_LIMBS, DAGGER, DAGGER_BLADE, DAGGER_BLUEPRINT,
-    ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS, EXCAVATOR, EXCAVATOR_BLUEPRINT, EXCAVATOR_HEAD,
-    FISHING_REEL_AND_HOOK, FISHING_ROD, FISHING_ROD_BLUEPRINT, GearRecord, HAMMER,
-    HAMMER_BLUEPRINT, HAMMER_HEAD, HEAD, HELMET, HELMET_BLUEPRINT, HELMET_PLATES, HOE,
-    HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE,
-    PartType, ROD, SHEAR_BLADES, SHEARS, SHEARS_BLUEPRINT, SHIELD, SHIELD_BLUEPRINT, SHIELD_PLATE,
-    SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT,
-    SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, TRIDENT, TRIDENT_BLUEPRINT,
-    TRIDENT_PRONGS, Value, aoe_break_speed, aoe_effective, aoe_similar, assemble, assemble_boots,
-    assemble_bow, assemble_chestplate, assemble_crossbow, assemble_elytra, assemble_excavator,
-    assemble_fishing_rod, assemble_hammer, assemble_helmet, assemble_leggings, assemble_shears,
-    assemble_shield, assemble_sickle, assemble_trident, bow_shot, crossbow_shot, help_lines,
-    is_area_tool, material, rescaled_speed, sickle_extra_is_target, stats_line_with_damage,
-    supported, tool_patch, trident_shot,
+    ARROW, ARROW_BLUEPRINT, ARROW_HEADS, AXE, AXE_BLUEPRINT, AXE_HEAD, Action, BINDING, BLUEPRINT,
+    BOOT_PLATES, BOOTS, BOOTS_BLUEPRINT, BOW, BOW_BLUEPRINT, BOW_LIMBS, CHESTPLATE,
+    CHESTPLATE_BLUEPRINT, CHESTPLATE_PLATES, COMPONENT, CORD, CROSSBOW, CROSSBOW_BLUEPRINT,
+    CROSSBOW_LIMBS, DAGGER, DAGGER_BLADE, DAGGER_BLUEPRINT, ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS,
+    EXCAVATOR, EXCAVATOR_BLUEPRINT, EXCAVATOR_HEAD, FISHING_REEL_AND_HOOK, FISHING_ROD,
+    FISHING_ROD_BLUEPRINT, FLETCHING, GearRecord, HAMMER, HAMMER_BLUEPRINT, HAMMER_HEAD, HEAD,
+    HELMET, HELMET_BLUEPRINT, HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES,
+    LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHEAR_BLADES, SHEARS,
+    SHEARS_BLUEPRINT, SHIELD, SHIELD_BLUEPRINT, SHIELD_PLATE, SHOVEL, SHOVEL_BLUEPRINT,
+    SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE,
+    SWORD_BLUEPRINT, TRIDENT, TRIDENT_BLUEPRINT, TRIDENT_PRONGS, Value, aoe_break_speed,
+    aoe_effective, aoe_similar, arrow_speed_multiplier, arrow_stack_count, assemble,
+    assemble_arrow, assemble_boots, assemble_bow, assemble_chestplate, assemble_crossbow,
+    assemble_elytra, assemble_excavator, assemble_fishing_rod, assemble_hammer, assemble_helmet,
+    assemble_leggings, assemble_shears, assemble_shield, assemble_sickle, assemble_trident,
+    bow_shot, crossbow_shot, help_lines, is_area_tool, material, rescaled_speed,
+    sickle_extra_is_target, stats_line_with_damage, supported, tool_patch, trident_shot,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -206,6 +211,8 @@ impl Hooks for Mod {
         r.item_part(trident, GearTooltip);
         let trident_release = r.item_key(TRIDENT);
         r.item_part(trident_release, TridentRelease);
+        let arrow = r.item_key(ARROW);
+        r.item_part(arrow, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -462,10 +469,61 @@ impl ItemPart for GearTooltip {
 const BOW_USE_DURATION: i32 = 72_000;
 
 /// The vanilla arrow item a Silent Gear bow draws. (Further
-/// `#minecraft:arrows` members — spectral/tipped arrows and gear
-/// arrows — are not exercised; a vanilla arrow contributes the 1.0
-/// `getArrowDamage` upstream gives non-gear ammo.)
+/// `#minecraft:arrows` members — spectral/tipped arrows — are not
+/// exercised; a vanilla arrow contributes the 1.0 `getArrowDamage`
+/// upstream gives non-gear ammo. A gear arrow (`silentgear:arrow`))
+/// contributes its folded `ranged_damage` instead — see [`carried_ammo`].)
 const VANILLA_ARROW: &str = "minecraft:arrow";
+
+/// What a ranged release found to shoot: the ammo's ranged-damage
+/// contribution (`GearRangedWeapon.getArrowDamage` — 1.0 for a vanilla
+/// arrow, the folded `ranged_damage` for a gear arrow), the velocity
+/// multiplier the shot flies at (the gear arrow's folded projectile
+/// speed, 1.0 for vanilla), and for a gear arrow the slot and stack it
+/// was found in (consumed by count on a fired shot, and carried as the
+/// summoned arrow's pickup stack).
+struct CarriedAmmo {
+    damage: f32,
+    speed_multiplier: f32,
+    gear_slot: Option<u32>,
+    gear_stack: Option<ItemStack>,
+}
+
+/// Finds the ammo a bow/crossbow release shoots, gear arrows first
+/// (recorded deviation: upstream searches the `#minecraft:arrows` tag in
+/// inventory order; this port's parts search the carried slots for a gear
+/// arrow stack first, then a vanilla arrow). `None` when neither is
+/// carried.
+fn carried_ammo(host: &dyn ServerHost, player: PlayerRef) -> Option<CarriedAmmo> {
+    let slots = player.inventory_slots(host)?;
+    let mut vanilla = false;
+    for (slot, stack) in &slots {
+        if !carried_slot(*slot) {
+            continue;
+        }
+        let id = stack.item().id(host);
+        if id == ARROW
+            && let Some(record) = gear_record(stack)
+            && record.gear_type == ARROW
+        {
+            return Some(CarriedAmmo {
+                damage: record.stats.ranged_damage,
+                speed_multiplier: arrow_speed_multiplier(&record.stats),
+                gear_slot: Some(*slot),
+                gear_stack: Some(stack.clone()),
+            });
+        }
+        if id == VANILLA_ARROW {
+            vanilla = true;
+        }
+    }
+    vanilla.then_some(CarriedAmmo {
+        damage: 1.0,
+        speed_multiplier: 1.0,
+        gear_slot: None,
+        gear_stack: None,
+    })
+}
 
 /// `Item.getUseDuration` / `Item.releaseUsing` for `silentgear:bow`:
 /// the pin's vanilla bow paths match the exact item id
@@ -543,12 +601,32 @@ fn bow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>) {
         return;
     };
     let charge = (BOW_USE_DURATION - event.time_left).max(0);
-    let Some((velocity_factor, base_damage)) = bow_shot(&record.stats, charge, 1.0) else {
+    // Gear ammo first (its folded ranged contribution and speed), else a
+    // vanilla arrow's 1.0; creative draws without ammo shoot vanilla.
+    let creative = player.is_creative(&*host).unwrap_or(false);
+    let ammo = carried_ammo(&*host, player);
+    let (ammo_damage, speed_multiplier) = match &ammo {
+        Some(found) => (found.damage, found.speed_multiplier),
+        None if creative => (1.0, 1.0),
+        None => return,
+    };
+    let Some((velocity_factor, base_damage)) = bow_shot(&record.stats, charge, ammo_damage) else {
         return;
     };
     let critical = velocity_factor >= 1.0;
-    let speed = f64::from(velocity_factor) * 3.0;
-    fire_ranged_shot(host, event, player, &record, speed, base_damage, critical);
+    let speed = f64::from(velocity_factor) * 3.0 * f64::from(speed_multiplier);
+    fire_ranged_shot(
+        host,
+        event,
+        player,
+        &record,
+        RangedShot {
+            speed,
+            base_damage,
+            critical,
+        },
+        ammo,
+    );
 }
 
 /// Lets go of a charged Silent Gear crossbow (see [`CrossbowRelease`]):
@@ -566,7 +644,14 @@ fn crossbow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>
         return;
     };
     let charge = (BOW_USE_DURATION - event.time_left).max(0);
-    let Some((power, base_damage)) = crossbow_shot(&record.stats, charge, 1.0) else {
+    let creative = player.is_creative(&*host).unwrap_or(false);
+    let ammo = carried_ammo(&*host, player);
+    let (ammo_damage, speed_multiplier) = match &ammo {
+        Some(found) => (found.damage, found.speed_multiplier),
+        None if creative => (1.0, 1.0),
+        None => return,
+    };
+    let Some((power, base_damage)) = crossbow_shot(&record.stats, charge, ammo_damage) else {
         return;
     };
     fire_ranged_shot(
@@ -574,9 +659,12 @@ fn crossbow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>
         event,
         player,
         &record,
-        f64::from(power),
-        base_damage,
-        true,
+        RangedShot {
+            speed: f64::from(power) * f64::from(speed_multiplier),
+            base_damage,
+            critical: true,
+        },
+        ammo,
     );
 }
 
@@ -750,25 +838,33 @@ fn riptide_level(stack: &ItemStack) -> i32 {
         .unwrap_or(0)
 }
 
-/// Summons one vanilla arrow for a ranged gear release at `speed`
-/// with `base_damage` (critical when `critical`), wears the drawn
-/// gear one point and consumes one arrow, both in survival only.
-/// A shot that cannot be summoned costs nothing.
+/// One computed ranged shot: its flight speed, the arrow's base damage
+/// (already folded with the ammo contribution), and whether it flies
+/// critical.
+struct RangedShot {
+    speed: f64,
+    base_damage: f32,
+    critical: bool,
+}
+
+/// Summons one vanilla arrow for a ranged gear release (the shot's
+/// parameters in [`RangedShot`], the ammo it was found with in `ammo`),
+/// wears the drawn gear one point and consumes one arrow, both in
+/// survival only. A shot that cannot be summoned costs nothing.
 fn fire_ranged_shot(
     host: &mut dyn ServerHost,
     event: &mut ReleaseUsingEvent<'_>,
     player: PlayerRef,
     record: &GearRecord,
-    speed: f64,
-    base_damage: f32,
-    critical: bool,
+    shot: RangedShot,
+    ammo: Option<CarriedAmmo>,
 ) {
+    let speed = shot.speed;
+    let base_damage = shot.base_damage;
+    let critical = shot.critical;
     let creative = player.is_creative(&*host).unwrap_or(false);
-    if !creative {
-        let carried = carried_items(&*host, player);
-        if slot_holding(&carried, VANILLA_ARROW).is_none() {
-            return;
-        }
+    if !creative && ammo.is_none() {
+        return;
     }
     let entity = player.entity();
     let Some(eye) = entity.eye_position(&*host) else {
@@ -795,6 +891,16 @@ fn fire_ranged_shot(
             "Owner".into(),
             Tag::List(vec![Tag::Int((uuid >> 64) as i32), Tag::Int(uuid as i32)]),
         );
+    }
+    if let Some(gear_stack) = ammo.as_ref().and_then(|found| found.gear_stack.as_ref()) {
+        // Upstream's `GearArrowEntity` carries the ammo stack itself as
+        // its pickup stack (`setArrowStack`, count 1): a gear arrow shot
+        // is picked back up as the gear arrow it was.
+        let mut one = gear_stack.clone();
+        let _ = one.set_count(1);
+        if let Some(item_nbt) = one.to_nbt(&*host) {
+            nbt.insert("item".into(), Tag::Compound(item_nbt));
+        }
     }
     let Some(id) = host.summon(host.dimension(), "minecraft:arrow", start, nbt) else {
         return;
@@ -827,7 +933,20 @@ fn fire_ranged_shot(
                 }
             }
         }
-        let _ = take_one(host, player, VANILLA_ARROW);
+        match ammo.as_ref().and_then(|found| found.gear_slot) {
+            Some(slot) => {
+                // One gear arrow spent from the stack it was found in.
+                if let Some(slots) = player.inventory_slots(&*host)
+                    && let Some((_, stack)) = slots.iter().find(|(found, _)| *found == slot)
+                {
+                    let split = stack.clone().split(1);
+                    let _ = player.set_inventory_slot(&mut *host, slot, split.remainder);
+                }
+            }
+            None => {
+                let _ = take_one(host, player, VANILLA_ARROW);
+            }
+        }
     }
     event.used = true;
 }
@@ -1211,6 +1330,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -1240,6 +1360,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -1269,6 +1390,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -1298,6 +1420,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -1327,6 +1450,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -1356,6 +1480,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -1385,6 +1510,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
@@ -1414,6 +1540,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
@@ -1443,6 +1570,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
@@ -1472,6 +1600,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
@@ -1501,6 +1630,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: ELYTRA_BLUEPRINT,
             second_item: BINDING,
@@ -1530,6 +1660,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: HAMMER_BLUEPRINT,
             second_item: ROD,
@@ -1559,6 +1690,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: EXCAVATOR_BLUEPRINT,
             second_item: ROD,
@@ -1588,6 +1720,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: SICKLE_BLUEPRINT,
             second_item: ROD,
@@ -1617,6 +1750,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: SHEARS_BLUEPRINT,
             second_item: ROD,
@@ -1646,6 +1780,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: BOW_BLUEPRINT,
             second_item: ROD,
@@ -1677,6 +1812,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: CROSSBOW_BLUEPRINT,
             second_item: ROD,
@@ -1708,6 +1844,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 FISHING_REEL_AND_HOOK,
                 TRIDENT_PRONGS,
+                ARROW_HEADS,
             ],
             blueprint: SHIELD_BLUEPRINT,
             second_item: ROD,
@@ -1736,6 +1873,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                ARROW_HEADS,
             ],
             blueprint: FISHING_ROD_BLUEPRINT,
             second_item: ROD,
@@ -1768,6 +1906,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                ARROW_HEADS,
             ],
             blueprint: TRIDENT_BLUEPRINT,
             second_item: ROD,
@@ -1775,6 +1914,38 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
             // The jar's trident recipe is a two-part gear: prongs
             // (`main`) + rod (no cord).
             third: None,
+        }),
+        "arrow" => Some(GearSpec {
+            output: ARROW,
+            head: ARROW_HEADS,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+                ELYTRA_WINGS,
+                HAMMER_HEAD,
+                EXCAVATOR_HEAD,
+                SICKLE_BLADE,
+                SHEAR_BLADES,
+                BOW_LIMBS,
+                CROSSBOW_LIMBS,
+                SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
+            ],
+            blueprint: ARROW_BLUEPRINT,
+            second_item: ROD,
+            second_kind: PartType::Rod,
+            // The jar's arrow recipe is a three-part gear: heads (`main`)
+            // + rod + fletching (`GearArrowItem`).
+            third: Some((FLETCHING, PartType::Fletching)),
         }),
         _ => None,
     }
@@ -1796,7 +1967,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod and trident, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod, trident and arrow, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -1809,7 +1980,11 @@ fn assemble_command(
     // word is required (the two-part gears ignore a fourth word's absence).
     let cord_material = if spec.third.is_some() {
         let Some(cord) = cord else {
-            return Err(format!("the {gear} needs a cord material."));
+            let third_name = match spec.third.map(|(_, kind)| kind) {
+                Some(PartType::Fletching) => "fletching",
+                _ => "cord",
+            };
+            return Err(format!("the {gear} needs a {third_name} material."));
         };
         let Some(material) = material(cord) else {
             return Err(format!("unknown material {cord}."));
@@ -1885,6 +2060,11 @@ fn assemble_command(
             .map_err(|error| error.to_string())?
     } else if spec.output == TRIDENT {
         assemble_trident(&head_material, &rod_material).map_err(|error| error.to_string())?
+    } else if spec.output == ARROW {
+        let fletching_material =
+            cord_material.expect("the arrow's fletching word was required above");
+        assemble_arrow(&head_material, &rod_material, &fletching_material)
+            .map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),
@@ -1912,6 +2092,12 @@ fn assemble_command(
         .and_then(|id| host.item_key(&id))
         .ok_or_else(|| format!("this world has no {}.", spec.output))?;
     let mut stack = ItemStack::of(key);
+    if spec.output == ARROW {
+        // `GearArrowItem.construct`: the folded durability sets how many
+        // arrows this assembly makes (iron 8, diamond 48), never a
+        // damageable stack.
+        let _ = stack.set_count(arrow_stack_count(record.stats.durability));
+    }
     if !write_gear(&mut stack, &record) {
         return Err("the gear component could not be written.".to_owned());
     }
@@ -2386,6 +2572,27 @@ mod tests {
         assert!(
             shield.other_heads.contains(&TRIDENT_PRONGS),
             "shield refuses trident prongs by name"
+        );
+    }
+
+    #[test]
+    fn the_arrow_spec_names_its_heads_blueprint_rod_and_fletching() {
+        // Jar gear recipe: `arrow_heads` + rod part_type + fletching
+        // part_type (three parts; `arrow_head` is only the compound
+        // recipe's name); the spec refuses the trident's prongs by name,
+        // and the trident spec refuses the arrow heads.
+        let spec = gear_spec("arrow").expect("the arrow is buildable");
+        assert_eq!(spec.output, ARROW);
+        assert_eq!(spec.head, ARROW_HEADS);
+        assert_eq!(spec.blueprint, ARROW_BLUEPRINT);
+        assert_eq!(spec.second_item, ROD);
+        assert_eq!(spec.second_kind, PartType::Rod);
+        assert_eq!(spec.third, Some((FLETCHING, PartType::Fletching)));
+        assert!(spec.other_heads.contains(&TRIDENT_PRONGS));
+        let trident = gear_spec("trident").expect("the trident is buildable");
+        assert!(
+            trident.other_heads.contains(&ARROW_HEADS),
+            "trident refuses arrow heads by name"
         );
     }
 }

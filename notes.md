@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.21**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.22**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -126,7 +126,14 @@ fifteenth tool family — `silentgear:trident` assembles from
 durability/harvest/enchantment modifiers: iron 250, diamond 1561)
 over the `minecraft:trident` template with a max_damage-only patch,
 its throw recorded `blocked(...)` there (the pin's trident paths are
-exact-id only and its thrown damage is fixed at 8.0). The other
+exact-id only and its thrown damage is fixed at 8.0). **0.2.22 (the
+arrow, below)**: gap 2's sixteenth tool family — `silentgear:arrow`
+assembles from `arrow_heads` + rod + **fletching** on the projectile
+fold (iron 250 -> a stack of 8, ranged_damage 1.0 / speed 0.9508 /
+accuracy 1.1) over the `minecraft:arrow` template with **no** vanilla
+patch, and is shot as ammo by the assembled bow/crossbow (folded
+base-damage differential parsed: diamond gear arrow + iron bow stuck
+at 4.0d vs vanilla's 3.0d). The other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -3820,26 +3827,225 @@ stick's 0). The folded projectile damage (iron 7.5, diamond 10.5) is
 `blocked(...)`: a player's thrown trident damage is fixed at 8.0 at
 this pin with no setter. Unit 107->113, red-first TDD (two reds).
 
+## Twenty-first gear: the arrow (0.2.22, 2026-12-14)
+
+Gap 2's sixteenth tool family, the first ammo gear, on projectile
+drivers no prior family had. Evidence:
+`../_shared/evidence/silentgear/arrow/` (`derivation.md`, stated before
+playing: jar spellings, part folds, `GearArrowItem` drivers with javap
+file:line, pin route citations, and the forwarded measurability probe
+before any ammo code; `probe-forwarded1.log`, `test-red.log`,
+`test-green*.log`, ladder logs, `e2e-default.log`, `e2e-selftest.log`,
+preserved default runs 1-5).
+
+**Shape verdict: three parts, heads + rod + fletching, verified from
+the jar.** Gear recipe `recipe/gear/arrow.json` = `silentgear:arrow_heads`
+item + `silentgear:rod` part_type + `silentgear:fletching` part_type
+(no cord — fletching takes the third slot; upstream
+`GearArrowItem.REQUIRED_PARTS = [MAIN, ROD, FLETCHING]`). Compound
+recipe `arrow_head.json` = blueprint + **1** main material, collapsed
+to the one heads-material word (gap 4); `arrow_head` is only that
+recipe's name — the part item is `arrow_heads`. Blueprint
+`silentgear:arrow_blueprint` (jar pattern `"#"`/`"/"`/`"@"` — blueprint
+paper over a wooden rod over a feather; the `#c:feathers` tag is
+declared by this port, as 26.3 ships no `c:` tags).
+
+**Fold verdict: the heads' enchantment MULTIPLY_TOTAL 0.0 (a no-op) is
+the only part modifier.** `arrow_heads.json` carries
+enchantment_value MULTIPLY_TOTAL 0.0 only (the running total is
+multiplied by 1 + 0.0); the fletching part carries no properties at
+all, and `GearTypes.ARROW` sets no durability stat or multiplier. The
+material table gains **`feather`** (jar fletching section: accuracy
+1.1 / speed 0.9; its main durability is 0, so as a heads material it
+refuses with no durability) and the `main` projectile_accuracy values
+per material. Folds (`assemble_arrow`): **iron — durability 250 (stack
+count round(250/32.5) = 8), ranged_damage 1.0, projectile_speed 0.9508
+(weighted average of the heads' 1.0 and feather's 0.9), accuracy 1.1,
+harvest readout 6/14/iron; diamond — 1561 (48), ranged 2.0, speed 0.9,
+accuracy 1.1, 8/10/diamond**. The jar's other fletching materials
+(`leaves`, `paper`) are not in the table this slice — their words
+refuse as unknown materials (recorded scope).
+
+**Drivers verdict: `GearArrowItem extends ArrowItem` (jar `javap`;
+upstream `GearArrowItem.java:66-79`) — folded durability sets the
+assembled stack count, folded ranged_damage is the ammo's base damage,
+folded speed/accuracy shape the flight.** `construct` makes
+`clamp(round(durability/32.5), 1, 64)` arrows (iron 8, diamond 48);
+`createArrow` sets the arrow entity's base damage to the ammo's folded
+`RANGED_DAMAGE`; `GearArrowEntity.shootFromRotation` multiplies the
+shot velocity by the folded `PROJECTILE_SPEED` and divides inaccuracy
+by the folded `PROJECTILE_ACCURACY`, and carries the ammo stack as its
+pickup. The weapons overwrite that base: `GearRangedWeapon.
+getArrowDamage` (gear ammo -> its folded ranged_damage, else 1.0)
+plus the bow's/crossbow's own folded ranged_damage
+(`GearBowItem.java:62-70`, `GearCrossbowItem.java:46-54`). Harvest
+speed/tier and enchantment are folded readout upstream never reads for
+arrows. Template: `minecraft:arrow` (26.3 measured: max_stack_size 64,
+no max_damage/tool/enchantable), so assembly patches **nothing** —
+the folded block lives only in the gear component and its durability
+drives the stack count, never a damageable stack (`tool_patch` empty
+for an arrow; `speed_factor` 1.0).
+
+**Pin route verdict: the item is template-carried; the shot rides the
+existing bow/crossbow release Parts, extended for gear ammo — and
+arrows (unlike a player's trident) are `set_base_damage`-settable.**
+The vanilla weapon paths match the literal ids (`using_item.rs:148`,
+`:152-153`, `:254-256`), so `fire_ranged_shot` (now behind a
+`RangedShot` struct) gains a gear-first ammo search: a carried
+`silentgear:arrow` gear stack contributes its folded ranged_damage and
+its speed multiplier, is consumed by exactly one from its stack, and
+is carried as the summoned arrow's pickup item (parsed in game:
+`item: {components: {"silentgear:gear": {...}}, count: 1, id:
+"silentgear:arrow"}` — the pickup carry surface measured present, no
+`blocked(...)` needed). The pre-code forwarded probe
+(`probe-forwarded1.log`, shared unmodded game) measured the vanilla
+baseline first: stuck arrow `damage: 2.0d`, presence/inGround parsed,
+consumption exactly 1, a no-ammo bow firing nothing. Recorded
+deviations: ammo precedence is gear-first, not upstream's tag-ordered
+search (the e2e carries one ammo kind per leg); projectile accuracy is
+folded and read out but not applied (this port's parts model no
+inaccuracy spread for any ammo); the jar's `#minecraft:arrows` entry
+is declared (the pin's `is_arrow` is tag-based, `crossbow.rs:37-39`)
+but a *vanilla* bow/crossbow shooting a gear arrow is not exercised or
+claimed — the proved consumption route is the mod Parts above.
+
+In-game run at `11cd443` on the launcher-built 0.2.22 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken or
+claimed), parsed values:
+
+- EG: `a silentgear:trident_prongs is not a silentgear:arrow_heads.`
+  and `a silentgear:arrow_heads is not a silentgear:trident_prongs.`
+  — verbatim, arrow/trident counts 0, refused part counts still 1 both
+  ways; `carry a silentgear:fletching first.` with heads count
+  unchanged (all prior refusal halves green in the same run).
+- EH differential: held vanilla `minecraft:arrow` — `count:1`, no
+  `silentgear:gear` (the chosen template).
+- EI: `Assembled silentgear:arrow from iron and wood: durability=250/250
+  harvest_speed=6 enchantment_value=14 tier=iron ranged_damage=1
+  projectile_speed=0.9508 projectile_accuracy=1.1`; held stack **count
+  8**, gear component with ranged_damage:1.0d, projectile_speed
+  0.9508…, parts main iron + rod wood + fletching feather; **no
+  max_damage and no tool patch keys** (both asserted); all four inputs
+  consumed.
+- EJ iron bow + iron gear arrow (1.2 s hold, survival, zero vanilla
+  arrows carried): stuck arrow `damage: 3.0d` (1.0 gear contribution +
+  2.0 bow ranged — exact), item field carrying the gear stack, gear
+  arrows **8 -> 7**, vanilla count still 0, bow damage 0 -> 1.
+- EJ2 the same bow with vanilla arrows: stuck `damage: 3.0d` again
+  (the iron differential is exactly zero — iron's folded ranged 1.0 is
+  the vanilla contribution), vanilla 8 -> 7, bow damage 1 -> 2.
+- EK: `Assembled silentgear:arrow from diamond and wood:
+  durability=1561/1561 harvest_speed=8 enchantment_value=10
+  tier=diamond ranged_damage=2 projectile_speed=0.9
+  projectile_accuracy=1.1` — stack count **48**; shot from the same
+  iron bow: stuck `damage: 4.0d` (2.0 + 2.0 — the **+1.0 folded
+  differential** over EJ2's vanilla 3.0d, parsed exact), gear arrows
+  48 -> 47, bow damage 2 -> 3.
+- EL: iron crossbow + diamond gear arrow (4.0 s charged hold): stuck
+  `damage: 5.0d` (2.0 + 3.0), gear arrows 47 -> 46, crossbow damage
+  0 -> 1.
+- Pickaxe … trident legs green in the same run (incl. trident EF throw
+  drop exactly 8 + pickup wear 1, fishing-rod EA/EA2, shield DU/DV
+  asserted unconditionally).
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through EJ2, then
+EK expects the vanilla-differential 3.0d -> `FAIL: SELFTEST inverted
+the diamond-arrow damage expectation: the stuck diamond gear arrow's
+damage is not the vanilla-differential 3.0d: … damage: 4.0d …` +
+`EXIT:1`. (The selftest point moved from EF's throw drop to EK's
+stuck-arrow damage; EF now asserts its exact 8 unconditionally.)
+
+Harness findings (not product defects; logs preserved, assertions
+never weakened): default run 1 the known DF bow-drop crit collision
+(both 11); run 2 the hammer wall ground-count flake (player picked up
+1 of 9 drops); run 3 the iron-axe 44-tick budget flake (timeout read
+43); run 4 the DF collision again; run 5 reached EJ with damage 3.0d
+and the pickup item carrying the gear component parsed — the run's
+own grep wanted `gear_type:"silentgear:arrow"` where the entity-data
+print writes `gear_type: "silentgear:arrow"` (space); fixed in
+`tools/` (not packed); run 6 PASS as above. The SELFTEST leg failed
+at EK on its first run, as derived.
+
+Ladder (build-slot leases, `CARGO_INCREMENTAL=0`; `BUILD_LOCAL` unset
+forwarded FIRST per step — test (red, green, green2 with one spec-list
+fix, and a final re-run over the clippy refactor), clippy (first
+forwarded run flagged `too_many_arguments` on `fire_ranged_shot`,
+fixed by bundling the shot triple into `RangedShot`), package builds
+x2 (byte-identical, `cmp` clean), check and fits all forwarded green;
+the forwarded fmt-check first failed on four real diffs
+(`fmt-check-forwarded.log`); those four hunks were applied by hand
+inside the port (transcribed from the forwarded diff) and the
+forwarded fmt-check re-verified EXIT:0 (`fmt.log`) — say-which:
+forwarded = test/clippy/fmt-check/build/check/fits; scoped-local =
+none (no local fmt lease was needed; the hunks were hand-applied in
+the port after the logged forwarded failure, the trident precedent
+without the killed lease); the launcher e2e legs lease themselves
+with `BUILD_LOCAL` unset): unit **118 passed** (was 113; red first:
+`test-red.log` TEST_EXIT:101, 19 missing-feature errors
+`ARROW`/`ARROW_HEADS`/`ARROW_BLUEPRINT`/`FLETCHING`/
+`PartType::Fletching`/`assemble_arrow`/`arrow_stack_count`/
+`arrow_speed_multiplier`/`projectile_accuracy`), clippy `-D warnings`
+EXIT:0, forwarded `cargo fmt --check` EXIT:0, package x2
+byte-identical, `check` EXIT:0 (`silentgear 0.2.22`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher
+legs above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.22)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 181,339 | `a5fc09ae0589eedc12dad8b53e55b6dfdc2c85f473183fb1ed832fbe0a3d8ad3` |
+
+319 entries (was 300; +19 arrow files: 4 declarations, 4 item
+definitions, 4 models, 4 textures, blueprint recipe, `c:feathers` and
+`minecraft:arrows` tags; creative tab +4 ids), no packed `Cargo.lock`.
+Publishable: **yes** by licence (MIT, rank 0) and by the green ladder +
+in-game proof; not published by this slice (the orchestrator appends
+it to the retained PR).
+
+### Changelog (0.2.22)
+
+Sixteenth tool family: `silentgear:arrow` assembles from
+`arrow_blueprint` + `arrow_heads` + rod + `fletching` (the jar's
+three-part projectile recipe; `arrow_head` is only the compound
+recipe's name) on the projectile fold — the heads part's enchantment
+MULTIPLY_TOTAL 0.0 (a no-op) is its only part modifier, and the new
+`feather` fletching material folds accuracy 1.1 / speed 0.9 (iron:
+durability 250, ranged_damage 1.0, projectile_speed 0.9508; diamond:
+1561, 2.0, 0.9) — over the `minecraft:arrow` template with **no**
+vanilla patch (the folded durability sets the assembled stack count:
+8 iron, 48 diamond). The bow/crossbow release parts now accept gear
+arrows as ammo: a gear arrow contributes its folded ranged_damage and
+speed multiplier, is consumed by one, and is carried as the summoned
+arrow's pickup stack. Proven in game (probe-measured first: vanilla
+stuck damage 2.0d): iron bow + iron gear arrow sticks at exactly 3.0d
+(gear 8->7, wear 1) where the same bow with vanilla arrows reads the
+same 3.0d (iron differential zero); diamond gear arrow + iron bow
+sticks at 4.0d (+1.0 folded differential, 48->47); iron crossbow +
+diamond gear arrow sticks at 5.0d (47->46). Unit 113->118, red-first
+TDD.
+
 ## Next slice
-Gap 2 — **the arrow family**: `silentgear:arrow` (the jar's
-projectile gear type under `GearTypes.PROJECTILE`, in the remaining
-list below), derivation-first from the jar: its recipe parts
-(`recipe/gear/arrow.json` + main part + blueprint spellings verified
-from the jar, not assumed), the part's own fold modifiers (verify
-from its `silentgear_parts/*.json`), its drivers (the arrow's base
-damage/damage-on-hit fold — upstream `GearArrowItem` — and how the
-bow and crossbow consume gear arrows as ammo, where this port's
-`fire_ranged_shot` currently carries only vanilla arrows), and the
-pin route (arrow entity summon already proven by the bow: folded
-base damage via `set_base_damage` is settable for arrows). Prove in
-game: cross-refusals both ways vs the nearest parts (counts
-unchanged parsed), iron arrow assembles exact per the derivation
-(components parsed), and a shot leg the derivation fixes (a gear
-arrow shot from the assembled iron bow — or the diamond bow —
-parsed with its folded base damage differential vs a vanilla arrow,
-consumption parsed; blocked only if a measured surface is absent).
-Tier `deep`: the projectile fold's drivers are their own derivation,
-not an inheritance.
+Gap 2 — **the curios family**: the jar's curio gear types
+(`silentgear:bracelet`, `silentgear:necklace` under `GearTypes.CURIO`
+in the remaining list above), derivation-first from the jar: their
+recipe parts and spellings verified from the jar (not assumed), each
+part's own fold modifiers from its `silentgear_parts/*.json`, their
+drivers (what the folded stats drive upstream — worn attribute rows,
+effects, abilities), and the pin route measured first (curios are an
+accessory-slot system: at this pin Horizon's own slot surfaces, the
+declared template's equippable slot, and whether any stamped surface
+writes worn rows for a mod curio item — probed before code, the
+trident/arrow lesson: presence and worn-effect oracles measured, not
+assumed). Absent a measured surface, record `blocked(<symbol>)` per
+part and keep the 0.2.22 legs green. Prove in game if the surface
+exists: cross-refusals both ways vs the nearest parts (counts
+unchanged parsed), iron assembly exact per the derivation (components
+parsed), and one worn-effect leg the derivation fixes (parsed
+attribute/effect differential vs the same slot empty or holding a
+vanilla equivalent); SELFTEST inverts it. Tier `deep`: the curio
+drivers are their own derivation, not an inheritance from the armour
+set.
 
 ## Skills
 
@@ -3952,10 +4158,19 @@ module would otherwise report dead code.
    release Part at the pin's fixed 8.0 damage with pickup wear exactly
    1; `blocked(projectile base-damage surface for a player's trident —
    pin fixes thrown trident damage at 8.0 and set_base_damage refuses
-   non-arrows)` and riptide spin not driven there).
+   non-arrows)` and riptide spin not driven there);
+   arrow tested (0.2.22, above — the projectile fold over
+   `arrow_heads` + rod + `fletching` (feather), no vanilla patch over
+   the `minecraft:arrow` template, stack count from folded durability
+   (iron 8, diamond 48); the bow/crossbow release parts consume gear
+   arrows (folded ranged contribution + speed multiplier, pickup stack
+   carried) with the folded base-damage differential parsed in game
+   (diamond gear arrow + iron bow 4.0d vs vanilla 3.0d); accuracy
+   folded but not applied and the vanilla-weapon tag route unclaimed,
+   recorded deviations there).
    The armour set is complete.
    Remaining:
-   arrows, curios. Attack damage/speed folds (every gear, incl.
+   curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger
    sections).
