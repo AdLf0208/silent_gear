@@ -42,7 +42,10 @@
 // and the crossbow slice `silentgear:crossbow` from
 // `silentgear:crossbow_limbs` + rod + `silentgear:cord` on the
 // charged-shot drivers (see [`assemble_crossbow`],
-// [`crossbow_charge_ticks`] and [`crossbow_shot`]).
+// [`crossbow_charge_ticks`] and [`crossbow_shot`]), and the shield
+// slice `silentgear:shield` from `silentgear:shield_plate` + rod on
+// its own armor-durability fold with vanilla template blocking (see
+// [`assemble_shield`] and [`tool_patch`]).
 // The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
@@ -92,6 +95,9 @@ pub const BOW: &str = "silentgear:bow";
 /// The twelfth tool family (jar gear type `silentgear:crossbow`, beside
 /// the bow's `ranged_weapon`).
 pub const CROSSBOW: &str = "silentgear:crossbow";
+/// The thirteenth tool family (jar gear type `silentgear:shield`, under
+/// `tool`).
+pub const SHIELD: &str = "silentgear:shield";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -126,6 +132,8 @@ pub const SHEARS_BLUEPRINT: &str = "silentgear:shears_blueprint";
 pub const BOW_BLUEPRINT: &str = "silentgear:bow_blueprint";
 /// The crossbow's reusable template (`silentgear:crossbow_blueprint`).
 pub const CROSSBOW_BLUEPRINT: &str = "silentgear:crossbow_blueprint";
+/// The shield's reusable template (`silentgear:shield_blueprint`).
+pub const SHIELD_BLUEPRINT: &str = "silentgear:shield_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -186,6 +194,10 @@ pub const BOW_LIMBS: &str = "silentgear:bow_limbs";
 /// item is `crossbow_limbs`; `crossbow_main` is only the compound-part
 /// recipe's name).
 pub const CROSSBOW_LIMBS: &str = "silentgear:crossbow_limbs";
+/// A shield's plate: the `main` part a shield needs (the jar's part item
+/// is `shield_plate`, singular; `shield_plate` is also only the
+/// compound-part recipe's name — there is no `shield_plates` item).
+pub const SHIELD_PLATE: &str = "silentgear:shield_plate";
 /// The bow's third part (`silentgear:cord`, part type
 /// `silentgear:cord` — the jar's only three-part gear recipe binds
 /// the limbs, it does not line them).
@@ -703,7 +715,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow and crossbow (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow and shield (got {})",
                     stat.join(", ")
                 )
             }
@@ -953,6 +965,52 @@ pub fn assemble_elytra(wings: &Material, binding: &Material) -> Result<GearStats
             as u32,
         harvest_tier: wings.main.harvest_tier.unwrap_or(HarvestTier::Zero),
         armor: round_stat(fold(0.0, &armor_modifiers)),
+        armor_toughness: 0.0,
+        draw_speed: 0.0,
+        ranged_damage: 0.0,
+    })
+}
+
+/// The shield's armour-durability multiplier (`GearTypes.SHIELD`:
+/// `.armorDurabilityMultiplier(22.466667f)` in the jar — `337f / 15f`
+/// in the upstream clone; max damage is
+/// `round(multiplier x folded armor_durability)`, upstream
+/// `GearShieldItem.getMaxDamage`).
+pub const SHIELD_DURABILITY_MULTIPLIER: f32 = 337.0 / 15.0;
+
+/// Assembles the shield's stat block from its plate (`main`) and rod
+/// parts. The shield durability stat is `ARMOR_DURABILITY` (jar
+/// `GearTypes.SHIELD`), folded plain and multiplied by 337/15: iron
+/// armor_durability 15 folds to durability **337**, diamond 33 to
+/// **741**. The jar's `shield_plate` part carries **no** fold modifiers
+/// of its own (only `repair_efficiency` 1.0 — verified from the jar for
+/// this slice, unlike the elytra wings' armor modifiers or the limbs'
+/// ranged ADDs), and the shield writes no worn armor rows and reads no
+/// harvest speed or tier: those folded values are readout only, and
+/// blocking rides the `minecraft:shield` template's own
+/// `blocks_attacks` component (see [`tool_patch`]).
+pub fn assemble_shield(plate: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
+    if plate.main == PartStats::DEFAULT {
+        return Err(AssembleError::NotGearMaterial(plate.id.to_owned()));
+    }
+    let modifiers = |property: Property| {
+        let mut all = plate.main.modifiers(property);
+        all.extend(rod.rod.modifiers(property));
+        all
+    };
+    let armor_durability = (SHIELD_DURABILITY_MULTIPLIER
+        * round_stat(fold(0.0, &modifiers(Property::ArmorDurability))))
+    .round();
+    if armor_durability <= 0.0 {
+        return Err(AssembleError::NoDurability);
+    }
+    Ok(GearStats {
+        durability: armor_durability as u32,
+        harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
+        enchantment_value: round_stat(fold(0.0, &modifiers(Property::EnchantmentValue))).round()
+            as u32,
+        harvest_tier: plate.main.harvest_tier.unwrap_or(HarvestTier::Zero),
+        armor: 0.0,
         armor_toughness: 0.0,
         draw_speed: 0.0,
         ranged_damage: 0.0,
@@ -1674,6 +1732,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble shears <head> <rod>      build the shears",
         "/silentgear assemble bow <limbs> <rod> <cord>  build the bow",
         "/silentgear assemble crossbow <limbs> <rod> <cord>  build the crossbow",
+        "/silentgear assemble shield <plate> <rod>     build the shield",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -1746,7 +1805,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow or crossbow fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow or shield fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -1770,6 +1829,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == SHEARS
         || record.gear_type == BOW
         || record.gear_type == CROSSBOW
+        || record.gear_type == SHIELD
     {
         return Ok(());
     }
@@ -1792,7 +1852,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// rule speeds by folded/6 inside the tool patch itself (see
 /// [`tool_patch`]), so a hook rescale would double-apply on ruled
 /// blocks and wrongly scale the unscaled 1.0 default speed off-rule.
-/// Armour (helmet, chestplate, leggings, boots, elytra) likewise returns 1.0: it has no
+/// Armour (helmet, chestplate, leggings, boots, elytra) and the shield likewise return 1.0: they have no
 /// mining to rescale.
 pub fn speed_factor(record: &GearRecord) -> f32 {
     if record.gear_type == SWORD
@@ -1805,6 +1865,7 @@ pub fn speed_factor(record: &GearRecord) -> f32 {
         || record.gear_type == LEGGINGS
         || record.gear_type == BOOTS
         || record.gear_type == ELYTRA
+        || record.gear_type == SHIELD
     {
         return 1.0;
     }
@@ -1985,7 +2046,11 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// by the release hook (see `notes.md`). A **crossbow** takes the same
 /// shape: `GearCrossbowItem extends CrossbowItem` is no digger either,
 /// so its patch is `minecraft:max_damage` only and its charged-shot
-/// drivers are [`crossbow_shot`]'s.
+/// drivers are [`crossbow_shot`]'s. A **shield** takes the same shape:
+/// `GearShieldItem extends ShieldItem` (the jar) is no digger and no
+/// armour piece — its blocking is vanilla's, carried in 26.3 by the
+/// declared `minecraft:shield` template's own `blocks_attacks`
+/// component, and its only per-stack stat is the folded durability.
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
     if record.gear_type == ELYTRA {
         // Upstream `GearElytraItem.buildAttributes` is not the armour
@@ -2072,6 +2137,7 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
         || record.gear_type == DAGGER
         || record.gear_type == BOW
         || record.gear_type == CROSSBOW
+        || record.gear_type == SHIELD
     {
         return vec![(
             "minecraft:max_damage".to_owned(),
@@ -3958,6 +4024,75 @@ mod tests {
     #[test]
     fn a_crossbow_record_round_trips() {
         let record = crossbow_record("iron", "wood", "string");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    fn shield_record(plate: &str, rod: &str) -> GearRecord {
+        let stats = assemble_shield(
+            &material(plate).expect("shield plate material"),
+            &material(rod).expect("shield rod material"),
+        )
+        .expect("the shield assembles");
+        GearRecord {
+            gear_type: SHIELD.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{plate}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn shield_fold_is_armor_durability_times_the_jar_multiplier() {
+        // Jar `silentgear_parts/shield_plate.json`: repair_efficiency
+        // 1.0 only — NO fold modifiers on any driven stat. Jar
+        // `GearTypes.SHIELD`: durability stat ARMOR_DURABILITY,
+        // multiplier 22.466667f (337/15). Iron armor_durability 15 ->
+        // 337; diamond 33 -> round(741.4) = 741. Enchantment/harvest
+        // fold plain (14/6 iron, 10/8 diamond).
+        let iron = shield_record("iron", "wood");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.gear_type, SHIELD);
+        assert_eq!(iron.stats.durability, 337);
+        assert!((iron.stats.harvest_speed - 6.0).abs() < 1e-4);
+        assert_eq!(iron.stats.enchantment_value, 14);
+        assert_eq!(iron.stats.harvest_tier, HarvestTier::Iron);
+
+        let diamond = shield_record("diamond", "wood");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 741);
+        assert!((diamond.stats.harvest_speed - 8.0).abs() < 1e-4);
+        assert_eq!(diamond.stats.enchantment_value, 10);
+        assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+    }
+
+    #[test]
+    fn a_shield_tool_patch_carries_max_damage_only() {
+        // `GearShieldItem extends ShieldItem` (not a digger, not
+        // armour): no tool rules and no worn rows, so the patch is
+        // max_damage only, like the sword/bow/crossbow; the template's
+        // own blocks_attacks component carries the blocking.
+        let patch = tool_patch(&shield_record("diamond", "wood"));
+        assert_eq!(patch.len(), 1);
+        assert_eq!(
+            patch[0],
+            ("minecraft:max_damage".to_owned(), Value::Int(741))
+        );
+    }
+
+    #[test]
+    fn a_shield_is_not_rescaled_and_is_not_an_area_tool() {
+        let diamond = shield_record("diamond", "wood");
+        assert!((speed_factor(&diamond) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 20.0) - 20.0).abs() < 1e-4);
+        assert!(!is_area_tool(SHIELD));
+    }
+
+    #[test]
+    fn a_shield_record_round_trips() {
+        let record = shield_record("iron", "wood");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
     }

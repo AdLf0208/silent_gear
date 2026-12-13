@@ -3305,29 +3305,198 @@ in their exact critical ranges (iron 20 in [13,20], diamond 20
 in [16,25]), and a 1.2s diamond hold shoots nothing at all. Unit
 91→97, red-first TDD.
 
+## Eighteenth gear: the shield (0.2.19, 2026-12-13)
+
+Gap 2's thirteenth tool family, on drivers no prior family had
+(blocking, not mining or shooting). Evidence:
+`../_shared/evidence/silentgear/shield/` (`derivation.md`, stated
+before playing with per-driver pin surface verdicts and measured-run
+amendments; `test-red.log`, `test-green.log`, ladder logs,
+`e2e-default.log`, `e2e-selftest.log`, plus preserved harness-failure
+runs 1–3 of the default leg and runs 1–2 of the selftest leg).
+
+**Shape verdict: two parts, singular plate, verified from the jar.**
+Gear recipe `recipe/gear/shield.json` = `silentgear:shield_plate`
+(singular — the brief's `shield_plates` spelling does not exist in
+the jar; `silentgear_parts/shield_plate.json`: gear_type shield,
+part_type main, ingredient item `shield_plate`) + rod part_type;
+compound recipe `shield_plate.json` = blueprint + **2** main
+materials, collapsed to the one plate-material word as every prior
+slice (gap 4). Blueprint `silentgear:shield_blueprint` (recipe
+pattern `#@#`/`///`/` # ` — the only blueprint recipe needing an
+ingot; this port declares `c:ingots/iron` with `minecraft:iron_ingot`,
+as the elytra slice declared `c:ingots/gold`).
+
+**Fold verdict: no part fold modifiers at all.** The jar plate's own
+properties are exactly `repair_efficiency: 1.0` — unlike the elytra
+wings, hammer/excavator heads, bow/crossbow limbs or shear blades, it
+appends nothing to any folded stat. The shield durability stat is
+`ARMOR_DURABILITY` at multiplier **22.466667f = 337/15** (jar
+`GearTypes.SHIELD` javap `ldc 22.466667f`; the clone spells it
+`337f / 15f`): durability = round((337/15) x folded
+armor_durability) — **iron 337, diamond 741** (round(741.4)), with
+enchantment/harvest folding plain (iron 14/6, diamond 10/8) as
+readout only (`assemble_shield`).
+
+**Drivers verdict: `GearShieldItem extends ShieldItem` (the jar) —
+vanilla blocking, durability-only fold.** The jar class declares no
+raise/block override: max damage is the fold above
+(`getMaxDamage` javap-verified), worn rows and tool rules are absent,
+and harvest speed/tier are never read. In 26.3 the blocking lives in
+the `minecraft:blocks_attacks` component, and the declared
+`minecraft:shield` template carries exactly vanilla's values (delay
+0.25 s, item damage threshold 3 / base 1 / factor 1,
+`bypasses_shield`, shield sounds; no `damage_reductions` field, which
+the pin codec defaults to the one 90-degree base-0 factor-1.0
+reduction — the same values the upstream clone's newer
+`GearShieldItem.onRecalculatePost` writes explicitly per stack).
+Assembly therefore patches **only** `minecraft:max_damage`
+(337/741); `speed_factor` is 1.0. Enchantable stays the template's
+(gap 7).
+
+**Pin surface verdict: the raise path is generic, so no mod Part and
+no `blocked(...)` for blocking.** Unlike the bow/crossbow exact-id
+paths, `raise_shield`/`blocks_attacks(stack)`
+(`game/items/shield.rs:62-96`) resolves the component from the stack
+or its item (`BlocksAttacks::of_stack`, `horizon-items/items.rs:371`),
+use duration 72000 comes from `stack_carries_blocks_attacks`
+(`item_use.rs:148`), and the using-tick holds a raised item
+generically (`using_item.rs:138`) — the elytra's template-carried
+`glider` precedent. The raise leg below is the proof burden for the
+inheritance, and it passed: the mod shield raised and blocked with
+no Part attached. Recorded deviations: enchantable stays the
+template's; a permanently-broken shield keeps the template component
+until vanilla break handling (upstream strips it on break — no gear
+models broken state); banner application and the blocking-model
+variant are not modelled (gap 6); axe-disable rides the same
+component but is not exercised.
+
+In-game run at `11cd443` on the launcher-built 0.2.19 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken or
+claimed), parsed values:
+
+- DQ: `a silentgear:elytra_wings is not a silentgear:shield_plate.`
+  and `a silentgear:shield_plate is not a silentgear:elytra_wings.`
+  — verbatim, shield and elytra counts 0, the refused part's count
+  still 1 both ways (all prior refusal halves green in the same run).
+- DR: `carry a silentgear:rod first.`, shield count 0, plate
+  count unchanged 1.
+- DS differential: held vanilla `minecraft:shield` — `count:1,
+  max_damage:336`, no `silentgear:gear` (the chosen template).
+- DT: `Assembled silentgear:shield from iron and wood:
+  durability=337/337 harvest_speed=6 enchantment_value=14 tier=iron`;
+  held `max_damage:337`, patch is `minecraft:max_damage:337` only
+  (no `minecraft:tool` and no `attribute_modifiers` key — both
+  asserted), gear component parts main iron + rod wood; all three
+  inputs consumed.
+- DU raise-and-block (6.0 s `ctl use-item --hold`, husk penned at
+  (0.5, 101, -3.5), player facing it): player health **20.0 -> 20.0
+  unchanged exact**, shield wear **0 -> 24** — six landed 3.0 husk
+  hits at the template item-damage function
+  (`floor(1 + 3.0) = 4` each; a shield that never raised would read
+  health down and wear 0).
+- DV differential (healed, stick in hand, same husk, same facing):
+  player health **20.0 -> 8.166666984558105** (drop ~11.83 over the
+  unblocked wait) — the husk lands hits in this geometry, so DU's
+  zero drop is the shield.
+- Pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate,
+  leggings, boots, elytra, hammer, excavator, sickle, shears, bow
+  and crossbow legs green in the same run.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through DT, then
+DU expects one unblocked 3.0 hit of damage -> `FAIL: SELFTEST
+inverted the raised-health expectation: the blocked player's health
+is not one unblocked 3.0 hit below the start: 20.0 -> 20.0` +
+`EXIT:1` (wear again 24). (The selftest point moved from the
+crossbow's DO wall damage to DU's raised health; DO now asserts its
+5.0d unconditionally.)
+
+Harness findings (not product defects; logs preserved in the
+evidence dir, assertions never weakened): default run 1 DP — the
+penned diamond-crossbow golem wandered east off the aim line during
+the 4.0 s hold (pos x 0.5 -> 3.93) and the shot missed (drop 0);
+run 2 the DF bow-drop crit collision (both drops 11); run 3 the
+known diamond-hammer ground-count flake (8 cobblestone entities
+counted, expected 9); run 4 PASS (crossbow drops iron 18 in
+[13, 20], diamond 24 in [16, 25]; DU wear 24). The final default run
+after the selftest-point move also PASSes with DU wear 24 and DV
+health 20.0 -> 8.166666984558105. Selftest run 1 still inverted at
+the old DO point (the move had not been applied when it started —
+preserved as `e2e-selftest-run1-oldpoint.txt`); run 2 hit the DF
+bow-drop flake; run 3 failed at DU as derived.
+
+Ladder (build-slot leases, `CARGO_INCREMENTAL=0`; forwarded first
+per step with `BUILD_LOCAL` unset — test/clippy/fmt-check/build/
+check/fits all ran forwarded green; the one scoped-local lease was
+fmt-apply with `BUILD_LOCAL=1`, whose failure is logged in
+`fmt-apply.log` (the local lease runs in the campaign root, where
+`cargo fmt` finds no manifest — exit 1 there), so the two rustfmt
+hunks from the forwarded fmt-check diff were applied by hand exactly
+as printed and the forwarded fmt-check re-verified EXIT:0; the
+launcher e2e legs lease themselves with `BUILD_LOCAL` unset): unit
+**102 passed** (was 97; red first: `test-red.log`, 8 missing-feature
+errors `SHIELD`/`SHIELD_PLATE`/`SHIELD_BLUEPRINT`/`assemble_shield`),
+clippy `-D warnings` EXIT:0, forwarded `cargo fmt --check` EXIT:0,
+package x2 byte-identical (`cmp` clean), `check` EXIT:0
+(`silentgear 0.2.19`), `fits` EXIT:0 (`11cd443  made for`),
+`verify-sdk-package.py` 1/1 EXIT:0, launcher legs above EXIT:0 /
+SELFTEST EXIT:1.
+
+### Package (0.2.19)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 158,327 | `1ea64cbd5c69afb79027245c64bd9c91ff06e8fd2494d3b5c8ece10ba8543bed` |
+
+274 entries (was 260; +14 shield files: 3 declarations, 3 item
+definitions, 3 models, 3 textures, blueprint recipe, `c:ingots/iron`
+tag), no packed `Cargo.lock`. Publishable: **yes** by licence (MIT,
+rank 0) and by the green ladder + in-game run above; not published by
+this slice (the orchestrator appends it to the retained PR).
+
+### Changelog (0.2.19)
+
+Thirteenth tool family: `silentgear:shield` assembles from
+`shield_blueprint` + `shield_plate` (singular in the jar) + rod on
+its own fold — durability = round((337/15) x folded
+armor_durability), the jar plate carrying no fold modifiers at all
+(iron 337, diamond 741) — over the `minecraft:shield` template with
+a max_damage-only patch. Because the pin's raise/blocks-attacks
+path is generic over the component (unlike the bow/crossbow
+exact-id paths), the template's own `blocks_attacks` carries the
+blocking with no mod Part: a raised shield stopped a penned husk's
+hits exactly (player health 20.0 unchanged, 24 wear = six landed
+3.0 hits at 4 wear each) while the same husk dropped a
+stick-holding player to 8.17 health. Also fixes a missing comma in
+`en_us.json` after `item.silentgear.bow_blueprint` (present since
+the bow slice) so the lang file parses. Unit 97->102, red-first TDD.
+
 ## Next slice
-Gap 2 — **thirteenth tool family (the shield)**: `silentgear:shield`
-(the jar's next gear type after the crossbow), parts from the jar
-(`recipe/gear/shield.json` + its plates part + blueprint
-`silentgear:shield_blueprint`), re-derived first from the jar:
-the plates part's own fold modifiers (verify from
-`silentgear_parts/shield_plates.json`, do not inherit another
-piece's), the `GearShieldItem` class and its drivers (blocking
-semantics: what component the shield carries in 26.3 —
-`minecraft:blocks_attacks` on the `minecraft:shield` template —
-what the folded stats drive (durability, any blocking damage
-reduction or cooldown), and whether folded speed/tier are read
-at all), and the template/patch choice (26.3 `minecraft:shield` —
-state what the patch overrides, and whether the pin's shield
-raise/blocks-attacks path or a mod Part carries a mod shield's
-blocking). Prove in game: cross-refusals both ways vs the
-nearest parts (elytra wings/binding counts unchanged), iron
-shield assembles exact per the derivation (components parsed),
-and a blocking leg the derivation fixes (raise the shield, a
-penned mob's hit parsed through ctl with and without the shield
-— damage negated/reduced exactly per derivation, wear parsed).
-Tier `deep`: the armour fold is proven, but the shield's
-blocking drivers are their own derivation.
+Gap 2 — **fourteenth tool family (the fishing rod)**:
+`silentgear:fishing_rod` (the jar's next gear type after the shield
+in the remaining list below), parts from the jar
+(`recipe/gear/fishing_rod.json` + its main part + blueprint
+`silentgear:fishing_rod_blueprint` — spellings verified from the jar,
+not assumed), re-derived first from the jar: the main part's own
+fold modifiers (verify from its `silentgear_parts/*.json`, do not
+inherit another gear's), the `GearFishingRodItem` class and its
+drivers (what the folded stats drive — durability, luck/speed or
+cast behaviour if any — and whether harvest speed/tier are read at
+all), and the template/patch route choice (26.3
+`minecraft:fishing_rod` — state what the patch overrides, and
+whether the pin's vanilla fishing path matches the exact vanilla id
+only (the bow/crossbow pattern, needing a mod use/release Part) or
+is generic over `minecraft:fishing_rod`-templated items (the shield
+pattern, template-carried)). Prove in game: cross-refusals both ways
+vs the nearest parts (counts unchanged parsed), iron fishing rod
+assembles exact per the derivation (components parsed), and a cast
+leg the derivation fixes (cast over water via ctl, the bobber entity
+parsed with/without the rod differential, wear parsed; a catch is
+RNG loot, so if the derivation shows no deterministic catch surface,
+assert the bobber/cast state exactly and record the catch as
+`blocked(...)` rather than asserting a random drop). Tier `deep`:
+the ranged fold is proven, but the fishing rod's cast drivers are
+their own derivation, not an inheritance.
 
 ## Skills
 
@@ -3415,10 +3584,16 @@ module would otherwise report dead code.
    `blocked(exact-id minecraft:crossbow use/tick/release path for
    silentgear:crossbow)` and
    `blocked(spawn_projectile_from_rotation for minecraft:arrow —
-   thrown kinds only)` as routes there).
+   thrown kinds only)` as routes there);
+   shield tested (0.2.19, above — its own armor-durability fold at
+   (337/15) x `armor_durability` over `shield_plate` + rod, the jar
+   plate carrying no fold modifiers, max_damage-only patch over the
+   `minecraft:shield` template whose `blocks_attacks` component
+   carries the raised blocking through the pin's generic raise path —
+   no `blocked(...)` for blocking there).
    The armour set is complete.
    Remaining:
-   shield, fishing rod,
+   fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger

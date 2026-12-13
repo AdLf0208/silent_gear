@@ -1205,6 +1205,7 @@
   "item.silentgear.excavator_blueprint": "Excavator Blueprint",
   "item.silentgear.sickle_blueprint": "Sickle Blueprint",
   "item.silentgear.shears_blueprint": "Shears Blueprint",
-  "item.silentgear.bow_blueprint": "Bow Blueprint"
+  "item.silentgear.bow_blueprint": "Bow Blueprint",
   "item.silentgear.crossbow_blueprint": "Crossbow Blueprint",
+  "item.silentgear.shield_blueprint": "Shield Blueprint"
 }

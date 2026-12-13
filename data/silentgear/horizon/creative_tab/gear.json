@@ -56,6 +56,9 @@
     "silentgear:bow_blueprint",
     "silentgear:crossbow_limbs",
     "silentgear:crossbow",
-    "silentgear:crossbow_blueprint"
+    "silentgear:crossbow_blueprint",
+    "silentgear:shield_plate",
+    "silentgear:shield",
+    "silentgear:shield_blueprint"
   ]
 }

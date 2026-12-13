@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:shield",
+  "components": {
+    "minecraft:item_model": "silentgear:shield",
+    "minecraft:item_name": {
+      "translate": "item.silentgear.shield"
+    }
+  }
+}
