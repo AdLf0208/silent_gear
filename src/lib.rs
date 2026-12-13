@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -11,7 +11,7 @@
 //! | `component-types` (`component_types`, 65) | [`Mod::component_types`] declares `silentgear:gear` |
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
-//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow and shield (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield and fishing rod (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `bow-release` / `crossbow-release` (`release_using`, scoped) | [`BowRelease`] / [`CrossbowRelease`], `ItemPart`s on the bow / crossbow: `use_duration` 72000 plus the shot on release (the pin's vanilla bow and crossbow paths are exact-id only, so a mod bow/crossbow shoots through these parts) |
 //! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks, and a sickle's same-block plant neighbours, as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
@@ -55,7 +55,13 @@
 //! (armor_durability x 337/15, the plate carries no fold modifiers),
 //! and its blocking needs no part — the pin's raise/blocks-attacks
 //! path is generic over the component, which the declared
-//! `minecraft:shield` template carries.
+//! `minecraft:shield` template carries. The fishing rod takes the
+//! max_damage-only shape too (`GearFishingRodItem extends
+//! FishingRodItem` in the jar): folded by [`runtime::assemble_fishing_rod`]
+//! (the reel part's durability x0.5 / enchantment x0.25 fold), and its
+//! cast/retrieve needs no part — the pin's rod path is generic over
+//! `minecraft:fishing_rod`-templated items, which the declared
+//! `minecraft:fishing_rod` template carries.
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
@@ -72,16 +78,17 @@ use runtime::{
     BOW, BOW_BLUEPRINT, BOW_LIMBS, CHESTPLATE, CHESTPLATE_BLUEPRINT, CHESTPLATE_PLATES, COMPONENT,
     CORD, CROSSBOW, CROSSBOW_BLUEPRINT, CROSSBOW_LIMBS, DAGGER, DAGGER_BLADE, DAGGER_BLUEPRINT,
     ELYTRA, ELYTRA_BLUEPRINT, ELYTRA_WINGS, EXCAVATOR, EXCAVATOR_BLUEPRINT, EXCAVATOR_HEAD,
-    GearRecord, HAMMER, HAMMER_BLUEPRINT, HAMMER_HEAD, HEAD, HELMET, HELMET_BLUEPRINT,
-    HELMET_PLATES, HOE, HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT,
-    LINING, PICKAXE, PartType, ROD, SHEAR_BLADES, SHEARS, SHEARS_BLUEPRINT, SHIELD,
-    SHIELD_BLUEPRINT, SHIELD_PLATE, SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE,
-    SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value,
-    aoe_break_speed, aoe_effective, aoe_similar, assemble, assemble_boots, assemble_bow,
-    assemble_chestplate, assemble_crossbow, assemble_elytra, assemble_excavator, assemble_hammer,
-    assemble_helmet, assemble_leggings, assemble_shears, assemble_shield, assemble_sickle,
-    bow_shot, crossbow_shot, help_lines, is_area_tool, material, rescaled_speed,
-    sickle_extra_is_target, stats_line_with_damage, supported, tool_patch,
+    FISHING_REEL_AND_HOOK, FISHING_ROD, FISHING_ROD_BLUEPRINT, GearRecord, HAMMER,
+    HAMMER_BLUEPRINT, HAMMER_HEAD, HEAD, HELMET, HELMET_BLUEPRINT, HELMET_PLATES, HOE,
+    HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE,
+    PartType, ROD, SHEAR_BLADES, SHEARS, SHEARS_BLUEPRINT, SHIELD, SHIELD_BLUEPRINT, SHIELD_PLATE,
+    SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT,
+    SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, aoe_break_speed, aoe_effective,
+    aoe_similar, assemble, assemble_boots, assemble_bow, assemble_chestplate, assemble_crossbow,
+    assemble_elytra, assemble_excavator, assemble_fishing_rod, assemble_hammer, assemble_helmet,
+    assemble_leggings, assemble_shears, assemble_shield, assemble_sickle, bow_shot, crossbow_shot,
+    help_lines, is_area_tool, material, rescaled_speed, sickle_extra_is_target,
+    stats_line_with_damage, supported, tool_patch,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -183,6 +190,8 @@ impl Hooks for Mod {
         r.item_part(crossbow_release, CrossbowRelease);
         let shield = r.item_key(SHIELD);
         r.item_part(shield, GearTooltip);
+        let fishing_rod = r.item_key(FISHING_ROD);
+        r.item_part(fishing_rod, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -1016,6 +1025,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -1043,6 +1053,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -1070,6 +1081,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -1097,6 +1109,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -1124,6 +1137,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -1151,6 +1165,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -1178,6 +1193,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
@@ -1205,6 +1221,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
@@ -1232,6 +1249,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
@@ -1259,6 +1277,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
@@ -1286,6 +1305,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: ELYTRA_BLUEPRINT,
             second_item: BINDING,
@@ -1313,6 +1333,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: HAMMER_BLUEPRINT,
             second_item: ROD,
@@ -1340,6 +1361,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: EXCAVATOR_BLUEPRINT,
             second_item: ROD,
@@ -1367,6 +1389,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: SICKLE_BLUEPRINT,
             second_item: ROD,
@@ -1394,6 +1417,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: SHEARS_BLUEPRINT,
             second_item: ROD,
@@ -1421,6 +1445,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHEAR_BLADES,
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: BOW_BLUEPRINT,
             second_item: ROD,
@@ -1450,6 +1475,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SICKLE_BLADE,
                 SHEAR_BLADES,
                 SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: CROSSBOW_BLUEPRINT,
             second_item: ROD,
@@ -1479,11 +1505,43 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHEAR_BLADES,
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
+                FISHING_REEL_AND_HOOK,
             ],
             blueprint: SHIELD_BLUEPRINT,
             second_item: ROD,
             second_kind: PartType::Rod,
             third: None,
+        }),
+        "fishing_rod" => Some(GearSpec {
+            output: FISHING_ROD,
+            head: FISHING_REEL_AND_HOOK,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+                ELYTRA_WINGS,
+                HAMMER_HEAD,
+                EXCAVATOR_HEAD,
+                SICKLE_BLADE,
+                SHEAR_BLADES,
+                BOW_LIMBS,
+                CROSSBOW_LIMBS,
+                SHIELD_PLATE,
+            ],
+            blueprint: FISHING_ROD_BLUEPRINT,
+            second_item: ROD,
+            second_kind: PartType::Rod,
+            // The jar's fishing rod recipe is a three-part gear like
+            // the bow's and crossbow's: reel (`main`) + rod + cord
+            // (`GearFishingRodItem`).
+            third: Some((CORD, PartType::Cord)),
         }),
         _ => None,
     }
@@ -1505,7 +1563,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow and shield, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield and fishing rod, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -1588,6 +1646,10 @@ fn assemble_command(
             .map_err(|error| error.to_string())?
     } else if spec.output == SHIELD {
         assemble_shield(&head_material, &rod_material).map_err(|error| error.to_string())?
+    } else if spec.output == FISHING_ROD {
+        let cord_material = cord_material.expect("the fishing rod's cord word was required above");
+        assemble_fishing_rod(&head_material, &rod_material, &cord_material)
+            .map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),
@@ -2047,6 +2109,27 @@ mod tests {
         assert!(
             elytra.other_heads.contains(&SHIELD_PLATE),
             "elytra refuses shield plates by name"
+        );
+    }
+
+    #[test]
+    fn the_fishing_rod_spec_names_its_reel_blueprint_rod_and_cord() {
+        // Jar gear recipe: `fishing_reel_and_hook` + rod part_type +
+        // cord part_type (the bow's three-part shape, its own reel);
+        // the spec refuses the shield's plate by name, and the shield
+        // spec refuses the reel.
+        let spec = gear_spec("fishing_rod").expect("the fishing rod is buildable");
+        assert_eq!(spec.output, FISHING_ROD);
+        assert_eq!(spec.head, FISHING_REEL_AND_HOOK);
+        assert_eq!(spec.blueprint, FISHING_ROD_BLUEPRINT);
+        assert_eq!(spec.second_item, ROD);
+        assert_eq!(spec.second_kind, PartType::Rod);
+        assert_eq!(spec.third, Some((CORD, PartType::Cord)));
+        assert!(spec.other_heads.contains(&SHIELD_PLATE));
+        let shield = gear_spec("shield").expect("the shield is buildable");
+        assert!(
+            shield.other_heads.contains(&FISHING_REEL_AND_HOOK),
+            "shield refuses fishing reels by name"
         );
     }
 }

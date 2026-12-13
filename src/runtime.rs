@@ -45,7 +45,11 @@
 // [`crossbow_charge_ticks`] and [`crossbow_shot`]), and the shield
 // slice `silentgear:shield` from `silentgear:shield_plate` + rod on
 // its own armor-durability fold with vanilla template blocking (see
-// [`assemble_shield`] and [`tool_patch`]).
+// [`assemble_shield`] and [`tool_patch`]), and the fishing rod slice
+// `silentgear:fishing_rod` from `silentgear:fishing_reel_and_hook` +
+// rod + `silentgear:cord` on the reel part's own MULTIPLY_BASE fold
+// with vanilla template casting (see [`assemble_fishing_rod`] and
+// [`tool_patch`]).
 // The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
@@ -98,6 +102,9 @@ pub const CROSSBOW: &str = "silentgear:crossbow";
 /// The thirteenth tool family (jar gear type `silentgear:shield`, under
 /// `tool`).
 pub const SHIELD: &str = "silentgear:shield";
+/// The fourteenth tool family (jar gear type `silentgear:fishing_rod`,
+/// under `tool`).
+pub const FISHING_ROD: &str = "silentgear:fishing_rod";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -134,6 +141,8 @@ pub const BOW_BLUEPRINT: &str = "silentgear:bow_blueprint";
 pub const CROSSBOW_BLUEPRINT: &str = "silentgear:crossbow_blueprint";
 /// The shield's reusable template (`silentgear:shield_blueprint`).
 pub const SHIELD_BLUEPRINT: &str = "silentgear:shield_blueprint";
+/// The fishing rod's reusable template (`silentgear:fishing_rod_blueprint`).
+pub const FISHING_ROD_BLUEPRINT: &str = "silentgear:fishing_rod_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -198,6 +207,10 @@ pub const CROSSBOW_LIMBS: &str = "silentgear:crossbow_limbs";
 /// is `shield_plate`, singular; `shield_plate` is also only the
 /// compound-part recipe's name — there is no `shield_plates` item).
 pub const SHIELD_PLATE: &str = "silentgear:shield_plate";
+/// A fishing reel and hook: the `main` part a fishing rod needs (the
+/// jar's part item is `fishing_reel_and_hook`; `fishing_rod_main` is
+/// only the compound-part recipe's name).
+pub const FISHING_REEL_AND_HOOK: &str = "silentgear:fishing_reel_and_hook";
 /// The bow's third part (`silentgear:cord`, part type
 /// `silentgear:cord` — the jar's only three-part gear recipe binds
 /// the limbs, it does not line them).
@@ -715,7 +728,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow and shield (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield and fishing rod (got {})",
                     stat.join(", ")
                 )
             }
@@ -1010,6 +1023,67 @@ pub fn assemble_shield(plate: &Material, rod: &Material) -> Result<GearStats, As
         enchantment_value: round_stat(fold(0.0, &modifiers(Property::EnchantmentValue))).round()
             as u32,
         harvest_tier: plate.main.harvest_tier.unwrap_or(HarvestTier::Zero),
+        armor: 0.0,
+        armor_toughness: 0.0,
+        draw_speed: 0.0,
+        ranged_damage: 0.0,
+    })
+}
+
+/// The fishing reel part's own `durability` modifier
+/// (`silentgear_parts/fishing_reel_and_hook.json`: MULTIPLY_BASE -0.5 —
+/// the folded durability halves).
+const FISHING_REEL_DURABILITY_MULTIPLY_BASE: f32 = -0.5;
+/// The fishing reel part's own `enchantment_value` modifier
+/// (MULTIPLY_BASE -0.75 — the folded enchantment value quarters).
+const FISHING_REEL_ENCHANTMENT_MULTIPLY_BASE: f32 = -0.75;
+
+/// Assembles the fishing rod's stat block from its reel (`main`), rod
+/// and cord parts — the bow's three-part shape, on the reel part's own
+/// fold: durability MULTIPLY_BASE -0.5 and enchantment MULTIPLY_BASE
+/// -0.75 (jar `silentgear_parts/fishing_reel_and_hook.json`; its
+/// attack-speed ADD 4.0 and repair efficiency 1.25 are not driven, as
+/// for every gear). The durability stat is the plain `DURABILITY` — jar
+/// `GearTypes.FISHING_ROD` sets no durability stat or multiplier, so
+/// max damage is the folded durability itself. Iron folds to
+/// 125/6/4/iron (14 x 0.25 = 3.5 rounds to 4), diamond to 781/8/3/
+/// diamond (1561 x 0.5 = 780.5 rounds to 781). The folded harvest
+/// speed/tier are readout only: upstream `GearFishingRodItem` never
+/// reads them, and its cast luck/lure come from enchantments alone
+/// (see [`tool_patch`]).
+pub fn assemble_fishing_rod(
+    reel: &Material,
+    rod: &Material,
+    cord: &Material,
+) -> Result<GearStats, AssembleError> {
+    if reel.main == PartStats::DEFAULT {
+        return Err(AssembleError::NotGearMaterial(reel.id.to_owned()));
+    }
+    let modifiers = |property: Property| {
+        let mut all = reel.main.modifiers(property);
+        all.extend(rod.rod.modifiers(property));
+        all.extend(cord.cord.modifiers(property));
+        all
+    };
+    let mut durability_modifiers = modifiers(Property::Durability);
+    durability_modifiers.push(Modifier::new(
+        FISHING_REEL_DURABILITY_MULTIPLY_BASE,
+        Operation::MultiplyBase,
+    ));
+    let durability = round_stat(fold(0.0, &durability_modifiers)).round();
+    if durability <= 0.0 {
+        return Err(AssembleError::NoDurability);
+    }
+    let mut enchantment_modifiers = modifiers(Property::EnchantmentValue);
+    enchantment_modifiers.push(Modifier::new(
+        FISHING_REEL_ENCHANTMENT_MULTIPLY_BASE,
+        Operation::MultiplyBase,
+    ));
+    Ok(GearStats {
+        durability: durability as u32,
+        harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
+        enchantment_value: round_stat(fold(0.0, &enchantment_modifiers)).round() as u32,
+        harvest_tier: reel.main.harvest_tier.unwrap_or(HarvestTier::Zero),
         armor: 0.0,
         armor_toughness: 0.0,
         draw_speed: 0.0,
@@ -1805,7 +1879,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow or shield fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield or fishing rod fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -1830,6 +1904,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == BOW
         || record.gear_type == CROSSBOW
         || record.gear_type == SHIELD
+        || record.gear_type == FISHING_ROD
     {
         return Ok(());
     }
@@ -1852,7 +1927,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// rule speeds by folded/6 inside the tool patch itself (see
 /// [`tool_patch`]), so a hook rescale would double-apply on ruled
 /// blocks and wrongly scale the unscaled 1.0 default speed off-rule.
-/// Armour (helmet, chestplate, leggings, boots, elytra) and the shield likewise return 1.0: they have no
+/// Armour (helmet, chestplate, leggings, boots, elytra), the shield and the fishing rod likewise return 1.0: they have no
 /// mining to rescale.
 pub fn speed_factor(record: &GearRecord) -> f32 {
     if record.gear_type == SWORD
@@ -1866,6 +1941,7 @@ pub fn speed_factor(record: &GearRecord) -> f32 {
         || record.gear_type == BOOTS
         || record.gear_type == ELYTRA
         || record.gear_type == SHIELD
+        || record.gear_type == FISHING_ROD
     {
         return 1.0;
     }
@@ -2050,7 +2126,13 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// `GearShieldItem extends ShieldItem` (the jar) is no digger and no
 /// armour piece — its blocking is vanilla's, carried in 26.3 by the
 /// declared `minecraft:shield` template's own `blocks_attacks`
-/// component, and its only per-stack stat is the folded durability.
+/// component, and its only per-stack stat is the folded durability. A
+/// **fishing rod** takes the same shape: `GearFishingRodItem extends
+/// FishingRodItem` (the jar) is no digger either — its cast/retrieve is
+/// vanilla's, carried in 26.3 by the declared `minecraft:fishing_rod`
+/// template through the pin's template-generic rod path, its
+/// luck/lure come from enchantments alone, and its only per-stack stat
+/// is the folded durability.
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
     if record.gear_type == ELYTRA {
         // Upstream `GearElytraItem.buildAttributes` is not the armour
@@ -2138,6 +2220,7 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
         || record.gear_type == BOW
         || record.gear_type == CROSSBOW
         || record.gear_type == SHIELD
+        || record.gear_type == FISHING_ROD
     {
         return vec![(
             "minecraft:max_damage".to_owned(),
@@ -4093,6 +4176,77 @@ mod tests {
     #[test]
     fn a_shield_record_round_trips() {
         let record = shield_record("iron", "wood");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    fn fishing_rod_record(reel: &str, rod: &str, cord: &str) -> GearRecord {
+        let stats = assemble_fishing_rod(
+            &material(reel).expect("fishing reel material"),
+            &material(rod).expect("fishing rod material"),
+            &material(cord).expect("fishing cord material"),
+        )
+        .expect("the fishing rod assembles");
+        GearRecord {
+            gear_type: FISHING_ROD.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{reel}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
+                (PartType::Cord, format!("silentgear:{cord}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn fishing_rod_fold_is_the_reel_parts_multiply_base_fold() {
+        // Jar `silentgear_parts/fishing_reel_and_hook.json`: durability
+        // MULTIPLY_BASE -0.5, enchantment MULTIPLY_BASE -0.75 (attack ADD
+        // and repair efficiency not driven). Durability stat is the plain
+        // DURABILITY (no multiplier, no override in `GearTypes.FISHING_ROD`).
+        // Iron: 250 x 0.5 = 125, enchantment 14 x 0.25 = 3.5 -> 4.
+        // Diamond: 1561 x 0.5 = 780.5 -> 781, enchantment 10 x 0.25 = 2.5 -> 3.
+        let iron = fishing_rod_record("iron", "wood", "string");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.gear_type, FISHING_ROD);
+        assert_eq!(iron.stats.durability, 125);
+        assert!((iron.stats.harvest_speed - 6.0).abs() < 1e-4);
+        assert_eq!(iron.stats.enchantment_value, 4);
+        assert_eq!(iron.stats.harvest_tier, HarvestTier::Iron);
+
+        let diamond = fishing_rod_record("diamond", "wood", "string");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 781);
+        assert!((diamond.stats.harvest_speed - 8.0).abs() < 1e-4);
+        assert_eq!(diamond.stats.enchantment_value, 3);
+        assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+    }
+
+    #[test]
+    fn a_fishing_rod_tool_patch_carries_max_damage_only() {
+        // `GearFishingRodItem extends FishingRodItem` (not a digger):
+        // no tool rules and no worn rows, so the patch is max_damage
+        // only, like the sword/bow/crossbow/shield; the template's own
+        // cast path carries the fishing.
+        let patch = tool_patch(&fishing_rod_record("diamond", "wood", "string"));
+        assert_eq!(patch.len(), 1);
+        assert_eq!(
+            patch[0],
+            ("minecraft:max_damage".to_owned(), Value::Int(781))
+        );
+    }
+
+    #[test]
+    fn a_fishing_rod_is_not_rescaled_and_is_not_an_area_tool() {
+        let diamond = fishing_rod_record("diamond", "wood", "string");
+        assert!((speed_factor(&diamond) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 20.0) - 20.0).abs() < 1e-4);
+        assert!(!is_area_tool(FISHING_ROD));
+    }
+
+    #[test]
+    fn a_fishing_rod_record_round_trips() {
+        let record = fishing_rod_record("iron", "wood", "string");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
     }

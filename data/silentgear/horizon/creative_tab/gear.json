@@ -59,6 +59,9 @@
     "silentgear:crossbow_blueprint",
     "silentgear:shield_plate",
     "silentgear:shield",
-    "silentgear:shield_blueprint"
+    "silentgear:shield_blueprint",
+    "silentgear:fishing_reel_and_hook",
+    "silentgear:fishing_rod",
+    "silentgear:fishing_rod_blueprint"
   ]
 }

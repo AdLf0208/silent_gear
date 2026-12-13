@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.18**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.20**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -107,7 +107,20 @@ own fold modifiers (enchantment MULTIPLY_BASE −0.45, draw ADD 1.0,
 ranged ADD **2.0** — not the bow's 1.0, verified from the jar) over
 the `minecraft:crossbow` template; the pin's vanilla crossbow paths
 are exact-id only, so the charged shot rides the bow's release-part
-route. The other
+route. **0.2.19 (the shield, below)**: gap 2's thirteenth tool family —
+`silentgear:shield` assembles on its own fold (durability =
+337/15 × `armor_durability`, the jar plate carrying no fold
+modifiers) over the `minecraft:shield` template, whose
+`blocks_attacks` component carries the raised blocking through the
+pin's generic raise path. **0.2.20 (the fishing rod, below)**: gap
+2's fourteenth tool family — `silentgear:fishing_rod` assembles
+from a `fishing_reel_and_hook` + rod + **cord** on the reel part's
+own fold (durability MULTIPLY_BASE -0.5, enchantment -0.75: iron
+125, diamond 781) over the `minecraft:fishing_rod` template, whose
+cast path the pin resolves generically over the template (no mod
+Part); bobber presence is parsed on a pressure-plate field and the
+pre-bite water reel's wear is exactly 0, with the catch recorded
+`blocked(...)` there. The other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -3471,32 +3484,203 @@ stick-holding player to 8.17 health. Also fixes a missing comma in
 `en_us.json` after `item.silentgear.bow_blueprint` (present since
 the bow slice) so the lang file parses. Unit 97->102, red-first TDD.
 
+## Nineteenth gear: the fishing rod (0.2.20, 2026-12-13)
+
+Gap 2's fourteenth tool family, on drivers no prior family had
+(casting, not mining, shooting or blocking). Evidence:
+`../_shared/evidence/silentgear/fishingrod/` (`derivation.md`, stated
+before playing with per-driver pin surface verdicts, probe
+amendments and the blocked surfaces; `test-red.log`,
+`test-green.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`, the preserved run-1 axe-budget and run-2
+cast-surface default failures, selftest runs 1–2 flake logs, and
+cast probes 1–10).
+
+**Shape verdict: three parts, reel + rod + cord, verified from the
+jar.** Gear recipe `recipe/gear/fishing_rod.json` =
+`silentgear:fishing_reel_and_hook` item + `silentgear:rod` part_type
++ `silentgear:cord` part_type; jar `getRequiredParts` = MAIN + ROD +
+CORD agrees. Compound recipe `fishing_rod_main.json` = blueprint +
+**2** main materials, collapsed to the one reel-material word as
+every prior slice (gap 4). Blueprint
+`silentgear:fishing_rod_blueprint` (recipe pattern `"  /"` /
+`" /#"` / `"/ #"`; both tags already declared).
+
+**Fold verdict: the reel part's own MULTIPLY_BASE modifiers.**
+`fishing_reel_and_hook.json` carries durability MULTIPLY_BASE -0.5
+and enchantment MULTIPLY_BASE -0.75 (attack-speed ADD 4.0 and repair
+efficiency 1.25 not driven, as for every gear). The durability stat
+is the plain `DURABILITY` — jar `GearTypes.FISHING_ROD` sets no
+durability stat or multiplier: iron 250 x 0.5 = **125** (enchantment
+14 x 0.25 = 3.5 -> 4), diamond 1561 x 0.5 = 780.5 -> **781**
+(enchantment 10 x 0.25 = 2.5 -> 3), harvest readout plain
+(`assemble_fishing_rod`, the bow's three-part fold shape with the
+reel's modifiers appended — a sixth fold shape).
+
+**Drivers verdict: `GearFishingRodItem extends FishingRodItem`
+(jar) — vanilla cast/retrieve; folded stats drive durability
+only.** The jar's `use` casts/retrieves vanilla-style (retrieve
+damage via `hurtAndBreak`; cast spawns a vanilla `FishingHook`
+whose luck and lure time come from enchantments alone — no folded
+stat drives cast behaviour, and folded harvest speed/tier are
+never read). Max damage is the folded durability above; assembly
+patches **only** `minecraft:max_damage` (125/781) over the declared
+`minecraft:fishing_rod` template (26.3 max_damage 64, enchantable
+1); `speed_factor` is 1.0. Enchantable stays the template's
+(gap 7); the reel's attack-speed ADD is not driven (upstream's rod
+also hits for 0 — recorded deviation).
+
+**Pin surface verdict: the cast path is generic over the template,
+so no mod Part — but the local player's hook has no client presence
+surface in integrated mode.** `use_fishing_rod` gates on
+`is_rod` = `i.is("minecraft:fishing_rod")` (template-aware,
+`fishing.rs:536-547`), reached from `use_hand` at
+`use_hand.rs:501`; the pin's own test casts a content rod
+(`ruby:rod`) through it (`item_use.rs:1548-1595`). Probes 1–10
+(preserved) measured the rest: the cast happens (a second press
+reels and wears — vanilla rod in the unmodded shared game likewise,
+probe 3 control), but `ctl state` `.fishing`, `projectiles`,
+`ctl entities` and `execute if entity
+@e[type=minecraft:fishing_bobber]` never surface the local player's
+server-resident hook in this integrated harness (the pin's
+lan_e2e surfaces it only in its LAN topology). Bobber presence is
+therefore parsed on an oak pressure-plate field the resting bobber
+presses (the pin's own lan_e2e plate check). Recorded
+`blocked(...)` surfaces, stated in `derivation.md`:
+`blocked(deterministic catch surface — bite timing
+(time_until_hooked) and the fishing loot roll are RNG; no hook to
+force a bite or fix the roll)` for the catch, and
+`blocked(exact wear delta for a resting ground-hook reel — server
+retrieve damage alternates 0/2 with the onGround phase at the reel
+tick)` for ground-reel wear. The exact wear delta that does exist
+— a pre-bite water reel (a bite cannot occur before ~100 ticks,
+`lure_wait` min 100) wears exactly 0 — is asserted. The exact-id
+`fishing_rod_cast` loot-ability query (`item_abilities.rs:17`) is
+recorded as a deviation (ability-gated loot contexts only; the
+cast path itself is template-generic).
+
+In-game run at `11cd443` on the launcher-built 0.2.20 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken
+or claimed), parsed values:
+
+- DW: `a silentgear:shield_plate is not a silentgear:fishing_reel_and_hook.`
+  and `a silentgear:fishing_reel_and_hook is not a silentgear:shield_plate.`
+  — verbatim, fishing rod and shield counts 0, the refused part's
+  count still 1 both ways (all prior refusal halves green in the
+  same run).
+- DX: `carry a silentgear:cord first.`, fishing rod count 0, reel
+  count unchanged 1.
+- DY differential: held vanilla `minecraft:fishing_rod` — `count:1,
+  max_damage:64`, no `silentgear:gear` (the chosen template).
+- DZ: `Assembled silentgear:fishing_rod from iron and wood:
+  durability=125/125 harvest_speed=6 enchantment_value=4 tier=iron`;
+  held `max_damage:125`, patch is `minecraft:max_damage:125` only
+  (no `minecraft:tool` and no `attribute_modifiers` key — both
+  asserted), gear component parts main iron + rod wood + cord
+  string; all four inputs consumed.
+- EA plate cast: plates powered **0 -> 2** after the cast (resting
+  bobber parsed present), reel -> **0** (absent), ground-reel wear
+  delta 0 on this run (the alternating {0, 2} set asserted, value
+  logged — see the blocked surface above).
+- EA2 water reel: damage **0 -> 0 exactly** on the pre-bite reel
+  (hook age ~20 ticks; a bite cannot occur before ~100).
+- EB differential: a plain stick on the same plate field powered
+  **0** plates.
+- DU/DV re-proven unconditionally in the same run: raised shield
+  health 20.0 -> 20.0 with wear 24; stick differential health drop
+  to 8.166667938232422. Pickaxe … shield legs green.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through DZ,
+then EA expects no plate powered after the cast -> `FAIL: SELFTEST
+inverted the bobber-presence expectation: the cast bobber pressed
+1 plate(s), expected 0` + `EXIT:1` (the pressed count varies 1–2
+with the landing cell; the inversion fails on any positive count).
+(The selftest point moved from DU's raised health to EA's plate
+presence; DU asserts its exact health unconditionally now.)
+
+Harness findings (not product defects; logs preserved, assertions
+never weakened; detail in `derivation.md` amendments): default
+run 1 the known iron-axe budget flake (43-tick timeout read against
+the 44-tick budget with burn damage carried); run 2 the original
+EA cast-surface failure that started the probe series (state
+`.fishing` null — the hook is server-resident); run 3 PASS.
+Selftest run 1 the known DF bow-drop crit collision (both 11);
+run 2 the crossbow golem wander (drop 0); run 3 failed at EA
+exactly as derived.
+
+Ladder (build-slot leases, `CARGO_INCREMENTAL=0`; `BUILD_LOCAL`
+unset forwarded FIRST per step — test (red and green, plus a
+post-fmt re-run), clippy (twice), package builds, check and fits
+all forwarded green; the forwarded fmt-check first failed in the
+campaign root with no manifest (`fmt-check-forwarded.log`,
+FMT_EXIT:1), so the one scoped-local lease was fmt-apply
+(`BUILD_LOCAL=1`, step `fmt-apply`, run inside `ports/silentgear`
+— EXIT:0), after which the forwarded fmt-check (invoked from the
+port dir) re-verified EXIT:0 (`fmt.log`); the launcher e2e legs
+lease themselves with `BUILD_LOCAL` unset): unit **107 passed**
+(was 102; red first: `test-red.log`, 8 missing-feature errors
+`FISHING_ROD`/`FISHING_REEL_AND_HOOK`/`FISHING_ROD_BLUEPRINT`/
+`assemble_fishing_rod`), clippy `-D warnings` EXIT:0, forwarded
+`cargo fmt --check` EXIT:0, package builds byte-identical (`cmp`
+clean), `check` EXIT:0 (`silentgear 0.2.20`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0,
+launcher legs above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.20)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 163,864 | `c598aeb3a9b8da722981ae2c862c4bee6ab996c9f688398829e9c5347ab4c909` |
+
+287 entries (was 274; +13 fishing-rod files: 3 declarations, 3
+item definitions, 3 models, 3 textures, blueprint recipe),
+no packed `Cargo.lock`. Publishable: **yes** by licence (MIT,
+rank 0) and by the green ladder + in-game run above; not published
+by this slice (the orchestrator appends it to the retained PR).
+
+### Changelog (0.2.20)
+
+Fourteenth tool family: `silentgear:fishing_rod` assembles from
+`fishing_reel_and_hook` + rod + `cord` (the jar's three-part
+recipe) on the reel part's own fold — durability MULTIPLY_BASE
+-0.5 (iron 125, diamond 781) and enchantment MULTIPLY_BASE -0.75
+(4/3) — over the `minecraft:fishing_rod` template with a
+max_damage-only patch. Because the pin's rod path is generic over
+the template (unlike the bow/crossbow exact-id paths), the
+template carries casting with no mod Part; in the integrated
+harness the local player's server-resident hook surfaces on no
+client readout, so bobber presence is parsed on a pressure-plate
+field the resting bobber powers (0 -> 2 -> 0 across cast/reel,
+0 for a stick), and a pre-bite water reel wears the rod by
+exactly 0. The catch itself is `blocked(...)` (bite timing and
+fishing loot are RNG with no forcing surface). Unit 102->107,
+red-first TDD.
+
 ## Next slice
-Gap 2 — **fourteenth tool family (the fishing rod)**:
-`silentgear:fishing_rod` (the jar's next gear type after the shield
-in the remaining list below), parts from the jar
-(`recipe/gear/fishing_rod.json` + its main part + blueprint
-`silentgear:fishing_rod_blueprint` — spellings verified from the jar,
-not assumed), re-derived first from the jar: the main part's own
-fold modifiers (verify from its `silentgear_parts/*.json`, do not
-inherit another gear's), the `GearFishingRodItem` class and its
-drivers (what the folded stats drive — durability, luck/speed or
-cast behaviour if any — and whether harvest speed/tier are read at
-all), and the template/patch route choice (26.3
-`minecraft:fishing_rod` — state what the patch overrides, and
-whether the pin's vanilla fishing path matches the exact vanilla id
-only (the bow/crossbow pattern, needing a mod use/release Part) or
-is generic over `minecraft:fishing_rod`-templated items (the shield
-pattern, template-carried)). Prove in game: cross-refusals both ways
-vs the nearest parts (counts unchanged parsed), iron fishing rod
-assembles exact per the derivation (components parsed), and a cast
-leg the derivation fixes (cast over water via ctl, the bobber entity
-parsed with/without the rod differential, wear parsed; a catch is
-RNG loot, so if the derivation shows no deterministic catch surface,
-assert the bobber/cast state exactly and record the catch as
-`blocked(...)` rather than asserting a random drop). Tier `deep`:
-the ranged fold is proven, but the fishing rod's cast drivers are
-their own derivation, not an inheritance.
+Gap 2 — **fifteenth tool family (the trident)**:
+`silentgear:trident` (the next gear type in the remaining list
+below), parts from the jar (`recipe/gear/trident.json` + its main
+part + blueprint `silentgear:trident_blueprint` — spellings
+verified from the jar, not assumed), re-derived first from the
+jar: the main part's own fold modifiers (verify from its
+`silentgear_parts/*.json`, do not inherit another gear's), the
+`GearTridentItem` class and its drivers (what the folded stats
+drive — durability, thrown damage/speed or loyalty behaviour if
+any — and whether harvest speed/tier are read at all), and the
+template/patch route choice (26.3 `minecraft:trident` — state
+what the patch overrides, and whether the pin's vanilla trident
+throw/release paths match the exact vanilla id only (the
+bow/crossbow pattern, needing a mod use/release Part) or are
+generic over `minecraft:trident`-templated items (the
+shield/fishing-rod pattern, template-carried)). Prove in game:
+cross-refusals both ways vs the nearest parts (counts unchanged
+parsed), iron trident assembles exact per the derivation
+(components parsed), and a throw leg the derivation fixes (a
+thrown trident entity parsed with/without the gear differential
+and wear parsed; a hit only if a deterministic surface exists,
+else `blocked(...)` stated). Tier `deep`: the ranged fold is
+proven, but the trident's throw drivers are their own
+derivation, not an inheritance.
 
 ## Skills
 
@@ -3590,10 +3774,21 @@ module would otherwise report dead code.
    plate carrying no fold modifiers, max_damage-only patch over the
    `minecraft:shield` template whose `blocks_attacks` component
    carries the raised blocking through the pin's generic raise path —
-   no `blocked(...)` for blocking there).
+   no `blocked(...)` for blocking there);
+   fishing rod tested (0.2.20, above — the reel part's own
+   durability MULTIPLY_BASE -0.5 / enchantment -0.75 fold over
+   `fishing_reel_and_hook` + rod + cord, max_damage-only patch over
+   the `minecraft:fishing_rod` template whose generic cast path
+   carries the casting with no mod Part; bobber presence parsed on
+   a pressure-plate field, pre-bite water reel wear exactly 0;
+   `blocked(deterministic catch surface — bite timing
+   (time_until_hooked) and the fishing loot roll are RNG; no hook
+   to force a bite or fix the roll)` and
+   `blocked(exact wear delta for a resting ground-hook reel —
+   server retrieve damage alternates 0/2 with the onGround phase
+   at the reel tick)` there).
    The armour set is complete.
    Remaining:
-   fishing rod,
    trident, arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger
