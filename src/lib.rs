@@ -1,4 +1,4 @@
-//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod).
+//! Silent Gear for Horizon — gears assembled from parts with material stats (pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod, trident).
 //!
 //! Upstream assembles a gear from a blueprint, a head and a rod, folds the parts' material
 //! properties into one stat block and stores it on the assembled stack. This package does the
@@ -61,7 +61,16 @@
 //! (the reel part's durability x0.5 / enchantment x0.25 fold), and its
 //! cast/retrieve needs no part — the pin's rod path is generic over
 //! `minecraft:fishing_rod`-templated items, which the declared
-//! `minecraft:fishing_rod` template carries.
+//! `minecraft:fishing_rod` template carries. The trident takes the
+//! max_damage-only shape too (`GearTridentItem extends TridentItem` in
+//! the jar): folded by [`runtime::assemble_trident`] (the plain fold —
+//! the prongs carry no durability/harvest/enchantment modifiers, the
+//! prongs' throw-set ADDs folded beside it), and its throw is driven
+//! by [`TridentRelease`] — the pin's vanilla trident paths match the
+//! exact id `minecraft:trident` only, so the part summons the thrown
+//! trident itself. Deviation: a player's thrown trident damage is
+//! fixed at 8.0 at this pin (the folded projectile damage has no
+//! per-stack surface) and riptide spin is not driven — see `notes.md`.
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
@@ -83,12 +92,13 @@ use runtime::{
     HOE_BLUEPRINT, HOE_HEAD, LEGGING_PLATES, LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE,
     PartType, ROD, SHEAR_BLADES, SHEARS, SHEARS_BLUEPRINT, SHIELD, SHIELD_BLUEPRINT, SHIELD_PLATE,
     SHOVEL, SHOVEL_BLUEPRINT, SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT,
-    SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, Value, aoe_break_speed, aoe_effective,
-    aoe_similar, assemble, assemble_boots, assemble_bow, assemble_chestplate, assemble_crossbow,
-    assemble_elytra, assemble_excavator, assemble_fishing_rod, assemble_hammer, assemble_helmet,
-    assemble_leggings, assemble_shears, assemble_shield, assemble_sickle, bow_shot, crossbow_shot,
-    help_lines, is_area_tool, material, rescaled_speed, sickle_extra_is_target,
-    stats_line_with_damage, supported, tool_patch,
+    SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE, SWORD_BLUEPRINT, TRIDENT, TRIDENT_BLUEPRINT,
+    TRIDENT_PRONGS, Value, aoe_break_speed, aoe_effective, aoe_similar, assemble, assemble_boots,
+    assemble_bow, assemble_chestplate, assemble_crossbow, assemble_elytra, assemble_excavator,
+    assemble_fishing_rod, assemble_hammer, assemble_helmet, assemble_leggings, assemble_shears,
+    assemble_shield, assemble_sickle, assemble_trident, bow_shot, crossbow_shot, help_lines,
+    is_area_tool, material, rescaled_speed, sickle_extra_is_target, stats_line_with_damage,
+    supported, tool_patch, trident_shot,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -192,6 +202,10 @@ impl Hooks for Mod {
         r.item_part(shield, GearTooltip);
         let fishing_rod = r.item_key(FISHING_ROD);
         r.item_part(fishing_rod, GearTooltip);
+        let trident = r.item_key(TRIDENT);
+        r.item_part(trident, GearTooltip);
+        let trident_release = r.item_key(TRIDENT);
+        r.item_part(trident_release, TridentRelease);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -564,6 +578,176 @@ fn crossbow_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>
         base_damage,
         true,
     );
+}
+
+/// `Item.getUseDuration` / `Item.releaseUsing` for
+/// `silentgear:trident`: the pin's vanilla trident paths (use, use
+/// tick, release) all match the exact item id `minecraft:trident`
+/// only, so a templated mod trident never throws through them and
+/// this part carries the throw itself — the bow's release-part route.
+/// Deviations at this pin (see `notes.md`): a player's thrown
+/// trident damage is fixed at 8.0 (the folded projectile damage,
+/// iron 7.5 / diamond 10.5, has no per-stack surface), and a riptide
+/// trident's spin attack is not driven (a riptide hold releases to
+/// nothing here).
+struct TridentRelease;
+
+#[mod_api::horizon_part]
+impl ItemPart for TridentRelease {
+    fn use_duration(&self, _host: &dyn Host, event: &mut UseDurationEvent<'_>) {
+        event.duration = BOW_USE_DURATION;
+    }
+
+    fn release_using(&self, host: HostSide<'_>, event: &mut ReleaseUsingEvent<'_>) {
+        let HostSide::Server(host) = host else {
+            return;
+        };
+        trident_release(host, event);
+    }
+}
+
+/// Lets go of a charged Silent Gear trident (see [`TridentRelease`]):
+/// once the hold reached the folded throw time
+/// ([`runtime::trident_shot`]), summons one `minecraft:trident`
+/// carrying the worn stack itself (one wear, as upstream's
+/// `hurtAndBreak` before the spawn) at the folded velocity; in
+/// survival the held slot empties (the thrown copy is the held
+/// stack), in creative it keeps the worn copy. A throw that cannot
+/// be summoned, or whose next wear would break the trident, costs
+/// nothing.
+fn trident_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>) {
+    let Some(record) = gear_record(event.stack) else {
+        return;
+    };
+    if record.gear_type != TRIDENT {
+        return;
+    }
+    if riptide_level(event.stack) > 0 {
+        // Upstream spin-attacks a riptide trident in water or rain;
+        // that surface is blocked at this pin (see `notes.md`), so a
+        // riptide hold releases to nothing rather than throwing.
+        return;
+    }
+    let Some(player) = host.players().acting_player() else {
+        return;
+    };
+    let charge = (BOW_USE_DURATION - event.time_left).max(0);
+    let Some(velocity) = trident_shot(&record.stats, charge) else {
+        return;
+    };
+    let worn_damage = event.stack.damage() + 1;
+    if worn_damage >= record.stats.durability {
+        return;
+    }
+    let creative = player.is_creative(&*host).unwrap_or(false);
+    let Some(slots) = player.inventory_slots(&*host) else {
+        return;
+    };
+    let Some((slot, _)) = slots.iter().find(|(_, carried)| {
+        carried.same_item(event.stack) && carried.same_components(event.stack)
+    }) else {
+        return;
+    };
+    let slot = *slot;
+    let entity = player.entity();
+    let Some(eye) = entity.eye_position(&*host) else {
+        return;
+    };
+    let Some([yaw, pitch]) = entity.rotation(&*host) else {
+        return;
+    };
+    let look = view_vector(yaw, pitch);
+    let speed = f64::from(velocity);
+    let motion = [look[0] * speed, look[1] * speed, look[2] * speed];
+    let start = [eye[0], eye[1] - 0.1, eye[2]];
+    let mut worn = event.stack.clone();
+    worn.set_damage(worn_damage);
+    let Some(item_nbt) = worn.to_nbt(&*host) else {
+        return;
+    };
+    let mut nbt: Compound = [
+        (
+            "Motion".into(),
+            Tag::List(vec![
+                Tag::Double(motion[0].to_bits()),
+                Tag::Double(motion[1].to_bits()),
+                Tag::Double(motion[2].to_bits()),
+            ]),
+        ),
+        ("pickup".into(), Tag::Byte(if creative { 2 } else { 1 })),
+        ("item".into(), Tag::Compound(item_nbt)),
+    ]
+    .into_iter()
+    .collect();
+    if let Some(uuid) = entity.uuid(&mut *host) {
+        // `Projectile`'s Owner is a vanilla UUID int array; a tag list
+        // does not parse and the trident loads ownerless.
+        nbt.insert(
+            "Owner".into(),
+            Tag::IntArray(vec![
+                (uuid >> 96) as i32,
+                (uuid >> 64) as i32,
+                (uuid >> 32) as i32,
+                uuid as i32,
+            ]),
+        );
+    }
+    let Some(id) = host.summon(host.dimension(), "minecraft:trident", start, nbt) else {
+        return;
+    };
+    let _ = id;
+    let next = if creative { Some(worn) } else { None };
+    let _ = player.set_inventory_slot(&mut *host, slot, next);
+    event.used = true;
+}
+
+/// The `minecraft:enchantments` component descriptor, for the one
+/// enchantment read this port makes (riptide, above). The 26.3 shape
+/// is the bare level map; a pre-1.21.5 `{levels: {…}}` wrapper reads
+/// through the same map.
+struct EnchantmentsTag;
+
+impl Component for EnchantmentsTag {
+    type Value = Tag;
+
+    fn id(&self) -> &str {
+        "minecraft:enchantments"
+    }
+
+    fn decode(&self, value: &Tag) -> Option<Tag> {
+        matches!(value, Tag::Compound(_)).then(|| value.clone())
+    }
+
+    fn encode(&self, value: Tag) -> Tag {
+        value
+    }
+}
+
+/// The riptide level on a stack (0 when unriptide-enchanted or the
+/// component cannot be read).
+fn riptide_level(stack: &ItemStack) -> i32 {
+    let Some(data) = stack.get(&EnchantmentsTag) else {
+        return 0;
+    };
+    let Tag::Compound(map) = &data else {
+        return 0;
+    };
+    let wrapped = map
+        .iter()
+        .find(|(key, _)| key.to_string_lossy() == "levels")
+        .and_then(|(_, value)| match value {
+            Tag::Compound(inner) => Some(inner),
+            _ => None,
+        });
+    let levels = wrapped.unwrap_or(map);
+    levels
+        .iter()
+        .find(|(key, _)| key.to_string_lossy() == "minecraft:riptide")
+        .and_then(|(_, value)| match value {
+            Tag::Int(level) => Some(*level),
+            _ => None,
+        })
+        .unwrap_or(0)
 }
 
 /// Summons one vanilla arrow for a ranged gear release at `speed`
@@ -1026,6 +1210,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: BLUEPRINT,
             second_item: ROD,
@@ -1054,6 +1239,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: AXE_BLUEPRINT,
             second_item: ROD,
@@ -1082,6 +1268,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: SHOVEL_BLUEPRINT,
             second_item: ROD,
@@ -1110,6 +1297,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: HOE_BLUEPRINT,
             second_item: ROD,
@@ -1138,6 +1326,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: SWORD_BLUEPRINT,
             second_item: ROD,
@@ -1166,6 +1355,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: DAGGER_BLUEPRINT,
             second_item: ROD,
@@ -1194,6 +1384,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: HELMET_BLUEPRINT,
             second_item: LINING,
@@ -1222,6 +1413,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: CHESTPLATE_BLUEPRINT,
             second_item: LINING,
@@ -1250,6 +1442,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: LEGGINGS_BLUEPRINT,
             second_item: LINING,
@@ -1278,6 +1471,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: BOOTS_BLUEPRINT,
             second_item: LINING,
@@ -1306,6 +1500,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: ELYTRA_BLUEPRINT,
             second_item: BINDING,
@@ -1334,6 +1529,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: HAMMER_BLUEPRINT,
             second_item: ROD,
@@ -1362,6 +1558,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: EXCAVATOR_BLUEPRINT,
             second_item: ROD,
@@ -1390,6 +1587,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: SICKLE_BLUEPRINT,
             second_item: ROD,
@@ -1418,6 +1616,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: SHEARS_BLUEPRINT,
             second_item: ROD,
@@ -1446,6 +1645,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 CROSSBOW_LIMBS,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: BOW_BLUEPRINT,
             second_item: ROD,
@@ -1476,6 +1676,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 SHEAR_BLADES,
                 SHIELD_PLATE,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: CROSSBOW_BLUEPRINT,
             second_item: ROD,
@@ -1506,6 +1707,7 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
                 BOW_LIMBS,
                 CROSSBOW_LIMBS,
                 FISHING_REEL_AND_HOOK,
+                TRIDENT_PRONGS,
             ],
             blueprint: SHIELD_BLUEPRINT,
             second_item: ROD,
@@ -1543,6 +1745,37 @@ fn gear_spec(gear: &str) -> Option<GearSpec> {
             // (`GearFishingRodItem`).
             third: Some((CORD, PartType::Cord)),
         }),
+        "trident" => Some(GearSpec {
+            output: TRIDENT,
+            head: TRIDENT_PRONGS,
+            other_heads: &[
+                HEAD,
+                AXE_HEAD,
+                SHOVEL_HEAD,
+                HOE_HEAD,
+                SWORD_BLADE,
+                DAGGER_BLADE,
+                HELMET_PLATES,
+                CHESTPLATE_PLATES,
+                LEGGING_PLATES,
+                BOOT_PLATES,
+                ELYTRA_WINGS,
+                HAMMER_HEAD,
+                EXCAVATOR_HEAD,
+                SICKLE_BLADE,
+                SHEAR_BLADES,
+                BOW_LIMBS,
+                CROSSBOW_LIMBS,
+                SHIELD_PLATE,
+                FISHING_REEL_AND_HOOK,
+            ],
+            blueprint: TRIDENT_BLUEPRINT,
+            second_item: ROD,
+            second_kind: PartType::Rod,
+            // The jar's trident recipe is a two-part gear: prongs
+            // (`main`) + rod (no cord).
+            third: None,
+        }),
         _ => None,
     }
 }
@@ -1563,7 +1796,7 @@ fn assemble_command(
 ) -> Result<String, String> {
     let Some(spec) = gear_spec(gear) else {
         return Err(format!(
-            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield and fishing rod, not {gear}."
+            "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod and trident, not {gear}."
         ));
     };
     let Some(head_material) = material(head) else {
@@ -1650,6 +1883,8 @@ fn assemble_command(
         let cord_material = cord_material.expect("the fishing rod's cord word was required above");
         assemble_fishing_rod(&head_material, &rod_material, &cord_material)
             .map_err(|error| error.to_string())?
+    } else if spec.output == TRIDENT {
+        assemble_trident(&head_material, &rod_material).map_err(|error| error.to_string())?
     } else {
         let parts = [
             (PartType::Main, head_material),
@@ -2130,6 +2365,27 @@ mod tests {
         assert!(
             shield.other_heads.contains(&FISHING_REEL_AND_HOOK),
             "shield refuses fishing reels by name"
+        );
+    }
+
+    #[test]
+    fn the_trident_spec_names_its_prongs_blueprint_and_rod() {
+        // Jar gear recipe: `trident_prongs` + rod part_type (a two-part
+        // gear, no cord; `trident_head` is only the compound recipe's
+        // name); the spec refuses the shield's plate by name, and the
+        // shield spec refuses the prongs.
+        let spec = gear_spec("trident").expect("the trident is buildable");
+        assert_eq!(spec.output, TRIDENT);
+        assert_eq!(spec.head, TRIDENT_PRONGS);
+        assert_eq!(spec.blueprint, TRIDENT_BLUEPRINT);
+        assert_eq!(spec.second_item, ROD);
+        assert_eq!(spec.second_kind, PartType::Rod);
+        assert_eq!(spec.third, None);
+        assert!(spec.other_heads.contains(&SHIELD_PLATE));
+        let shield = gear_spec("shield").expect("the shield is buildable");
+        assert!(
+            shield.other_heads.contains(&TRIDENT_PRONGS),
+            "shield refuses trident prongs by name"
         );
     }
 }

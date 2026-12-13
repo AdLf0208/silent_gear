@@ -49,7 +49,9 @@
 // `silentgear:fishing_rod` from `silentgear:fishing_reel_and_hook` +
 // rod + `silentgear:cord` on the reel part's own MULTIPLY_BASE fold
 // with vanilla template casting (see [`assemble_fishing_rod`] and
-// [`tool_patch`]).
+// [`tool_patch`]), and the trident slice `silentgear:trident` from
+// `silentgear:trident_prongs` + rod on the plain fold with a
+// max_damage-only patch (see [`assemble_trident`] and [`tool_patch`]).
 // The
 // material property fold follows Silent Gear's
 // `NumberProperty.compute` (see `FINDINGS.md`), and the result is written
@@ -105,6 +107,9 @@ pub const SHIELD: &str = "silentgear:shield";
 /// The fourteenth tool family (jar gear type `silentgear:fishing_rod`,
 /// under `tool`).
 pub const FISHING_ROD: &str = "silentgear:fishing_rod";
+/// The fifteenth tool family (jar gear type `silentgear:trident`, under
+/// `hybrid_weapon`).
+pub const TRIDENT: &str = "silentgear:trident";
 /// The reusable template the assembly consumes.
 pub const BLUEPRINT: &str = "silentgear:pickaxe_blueprint";
 /// The axe's reusable template (`silentgear:axe_blueprint`).
@@ -143,6 +148,8 @@ pub const CROSSBOW_BLUEPRINT: &str = "silentgear:crossbow_blueprint";
 pub const SHIELD_BLUEPRINT: &str = "silentgear:shield_blueprint";
 /// The fishing rod's reusable template (`silentgear:fishing_rod_blueprint`).
 pub const FISHING_ROD_BLUEPRINT: &str = "silentgear:fishing_rod_blueprint";
+/// The trident's reusable template (`silentgear:trident_blueprint`).
+pub const TRIDENT_BLUEPRINT: &str = "silentgear:trident_blueprint";
 /// The `main` part a pickaxe needs.
 pub const HEAD: &str = "silentgear:pickaxe_head";
 /// The `rod` part a pickaxe needs.
@@ -211,6 +218,10 @@ pub const SHIELD_PLATE: &str = "silentgear:shield_plate";
 /// jar's part item is `fishing_reel_and_hook`; `fishing_rod_main` is
 /// only the compound-part recipe's name).
 pub const FISHING_REEL_AND_HOOK: &str = "silentgear:fishing_reel_and_hook";
+/// A trident's prongs: the `main` part a trident needs (the jar's part
+/// item is `trident_prongs`; `trident_head` is only the compound-part
+/// recipe's name — there is no `trident_head` item).
+pub const TRIDENT_PRONGS: &str = "silentgear:trident_prongs";
 /// The bow's third part (`silentgear:cord`, part type
 /// `silentgear:cord` — the jar's only three-part gear recipe binds
 /// the limbs, it does not line them).
@@ -333,6 +344,14 @@ pub struct PartStats {
     /// crossbow's added arrow base damage; folded only by
     /// [`assemble_bow`] / [`assemble_crossbow`]).
     pub ranged_damage: Option<Modifier>,
+    /// `GearProperties.ATTACK_DAMAGE` for this part (the trident's
+    /// folded projectile damage input; folded only by
+    /// [`assemble_trident`]).
+    pub attack_damage: Option<Modifier>,
+    /// `GearProperties.PROJECTILE_SPEED` for this part (the trident's
+    /// folded throw velocity multiplier; folded only by
+    /// [`assemble_trident`]).
+    pub projectile_speed: Option<Modifier>,
 }
 
 impl PartStats {
@@ -351,6 +370,8 @@ impl PartStats {
             Property::ArmorToughness => self.armor_toughness,
             Property::DrawSpeed => self.draw_speed,
             Property::RangedDamage => self.ranged_damage,
+            Property::AttackDamage => self.attack_damage,
+            Property::ProjectileSpeed => self.projectile_speed,
         };
         one.into_iter().collect()
     }
@@ -383,6 +404,10 @@ pub enum Property {
     DrawSpeed,
     /// Ranged damage (the bow's and crossbow's added arrow base damage).
     RangedDamage,
+    /// Attack damage (the trident's projectile-damage input).
+    AttackDamage,
+    /// Projectile speed (the trident's throw velocity multiplier).
+    ProjectileSpeed,
 }
 
 /// Silent Gear's harvest tiers, in the order the game adds them.
@@ -466,6 +491,8 @@ const MATERIALS: [Material; 9] = [
             enchantment_value: Some(Modifier::average(14.0)),
             draw_speed: Some(Modifier::average(0.1)),
             ranged_damage: Some(Modifier::average(1.0)),
+            attack_damage: Some(Modifier::average(2.0)),
+            projectile_speed: Some(Modifier::average(1.0)),
             harvest_tier: Some(HarvestTier::Iron),
             armor_durability: Some(Modifier::average(15.0)),
             armor_helmet: Some(Modifier::average(2.0)),
@@ -488,6 +515,8 @@ const MATERIALS: [Material; 9] = [
             enchantment_value: Some(Modifier::average(15.0)),
             draw_speed: Some(Modifier::average(0.0)),
             ranged_damage: Some(Modifier::average(0.0)),
+            attack_damage: Some(Modifier::average(0.0)),
+            projectile_speed: Some(Modifier::average(1.0)),
             harvest_tier: Some(HarvestTier::Wood),
             armor_durability: Some(Modifier::average(8.0)),
             armor_helmet: Some(Modifier::average(1.0)),
@@ -510,6 +539,8 @@ const MATERIALS: [Material; 9] = [
             enchantment_value: Some(Modifier::average(5.0)),
             draw_speed: Some(Modifier::average(-0.2)),
             ranged_damage: Some(Modifier::average(0.0)),
+            attack_damage: Some(Modifier::average(1.0)),
+            projectile_speed: Some(Modifier::average(1.0)),
             harvest_tier: Some(HarvestTier::Stone),
             armor_durability: Some(Modifier::average(5.0)),
             armor_helmet: Some(Modifier::average(1.0)),
@@ -535,6 +566,8 @@ const MATERIALS: [Material; 9] = [
             enchantment_value: Some(Modifier::average(10.0)),
             draw_speed: Some(Modifier::average(-0.2)),
             ranged_damage: Some(Modifier::average(2.0)),
+            attack_damage: Some(Modifier::average(3.0)),
+            projectile_speed: Some(Modifier::average(0.9)),
             harvest_tier: Some(HarvestTier::Diamond),
             armor_durability: Some(Modifier::average(33.0)),
             armor_helmet: Some(Modifier::average(3.0)),
@@ -560,6 +593,8 @@ const MATERIALS: [Material; 9] = [
             enchantment_value: Some(Modifier::average(22.0)),
             draw_speed: Some(Modifier::average(0.3)),
             ranged_damage: Some(Modifier::average(0.0)),
+            attack_damage: Some(Modifier::average(0.0)),
+            projectile_speed: Some(Modifier::average(1.1)),
             harvest_tier: Some(HarvestTier::Gold),
             armor_durability: Some(Modifier::average(7.0)),
             armor_helmet: Some(Modifier::average(2.0)),
@@ -585,6 +620,8 @@ const MATERIALS: [Material; 9] = [
             enchantment_value: Some(Modifier::average(3.0)),
             draw_speed: Some(Modifier::average(-0.3)),
             ranged_damage: Some(Modifier::average(1.0)),
+            attack_damage: Some(Modifier::average(2.0)),
+            projectile_speed: Some(Modifier::average(1.0)),
             harvest_tier: Some(HarvestTier::Stone),
             armor_durability: Some(Modifier::average(4.0)),
             armor_helmet: Some(Modifier::average(0.5)),
@@ -658,6 +695,8 @@ impl PartStats {
         armor_toughness: None,
         draw_speed: None,
         ranged_damage: None,
+        attack_damage: None,
+        projectile_speed: None,
     };
 }
 
@@ -678,6 +717,8 @@ pub const ITEM_STATS: GearStats = GearStats {
     armor_toughness: 0.0,
     draw_speed: 0.0,
     ranged_damage: 0.0,
+    attack_damage: 0.0,
+    projectile_speed: 0.0,
 };
 
 /// The combined stats of an assembled gear.
@@ -699,6 +740,10 @@ pub struct GearStats {
     pub draw_speed: f32,
     /// The bow's/crossbow's folded ranged damage (0 for every other gear).
     pub ranged_damage: f32,
+    /// The trident's folded attack damage (0 for every other gear).
+    pub attack_damage: f32,
+    /// The trident's folded projectile speed (0 for every other gear).
+    pub projectile_speed: f32,
 }
 
 /// Why an assembly was refused.
@@ -728,7 +773,7 @@ impl fmt::Display for AssembleError {
             AssembleError::Unsupported(stat) => {
                 write!(
                     f,
-                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield and fishing rod (got {})",
+                    "this slice builds only the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod and trident (got {})",
                     stat.join(", ")
                 )
             }
@@ -848,6 +893,8 @@ pub fn assemble(parts: &[(PartType, Material)]) -> Result<GearStats, AssembleErr
         armor_toughness: 0.0,
         draw_speed: 0.0,
         ranged_damage: 0.0,
+        attack_damage: 0.0,
+        projectile_speed: 0.0,
     })
 }
 
@@ -981,6 +1028,8 @@ pub fn assemble_elytra(wings: &Material, binding: &Material) -> Result<GearStats
         armor_toughness: 0.0,
         draw_speed: 0.0,
         ranged_damage: 0.0,
+        attack_damage: 0.0,
+        projectile_speed: 0.0,
     })
 }
 
@@ -1027,6 +1076,8 @@ pub fn assemble_shield(plate: &Material, rod: &Material) -> Result<GearStats, As
         armor_toughness: 0.0,
         draw_speed: 0.0,
         ranged_damage: 0.0,
+        attack_damage: 0.0,
+        projectile_speed: 0.0,
     })
 }
 
@@ -1088,7 +1139,109 @@ pub fn assemble_fishing_rod(
         armor_toughness: 0.0,
         draw_speed: 0.0,
         ranged_damage: 0.0,
+        attack_damage: 0.0,
+        projectile_speed: 0.0,
     })
+}
+
+/// Assembles the trident's stat block from its prongs (`main`) and rod
+/// parts. The trident is a hybrid weapon (`GearTridentItem extends
+/// TridentItem`): the harvest fold is the plain one — the jar's
+/// `trident_prongs` part carries **no** durability / harvest-speed /
+/// enchantment modifiers of its own (attack/draw/ranged ADDs only, on
+/// the projectile set the throw drivers read — see `notes.md`), and
+/// `GearTypes.TRIDENT` sets no durability stat or multiplier. Iron
+/// folds to 250/6/14/iron, diamond to 1561/8/10/diamond, verified from
+/// the jar for this slice (the sickle's shape, not inherited blindly).
+pub fn assemble_trident(prongs: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
+    if prongs.main == PartStats::DEFAULT {
+        return Err(AssembleError::NotGearMaterial(prongs.id.to_owned()));
+    }
+    let modifiers = |property: Property| {
+        let mut all = prongs.main.modifiers(property);
+        all.extend(rod.rod.modifiers(property));
+        all
+    };
+    let durability = round_stat(fold(0.0, &modifiers(Property::Durability))).round();
+    if durability <= 0.0 {
+        return Err(AssembleError::NoDurability);
+    }
+    // The prongs part's own throw-set modifiers (jar
+    // `silentgear_parts/trident_prongs.json`): draw ADD 1.0, ranged
+    // ADD 1.0, attack ADD 4.0. No projectile-speed modifier, and none
+    // on the harvest set above.
+    let mut draw_modifiers = modifiers(Property::DrawSpeed);
+    draw_modifiers.push(Modifier::new(TRIDENT_PRONGS_DRAW_ADD, Operation::Add));
+    let mut ranged_modifiers = modifiers(Property::RangedDamage);
+    ranged_modifiers.push(Modifier::new(TRIDENT_PRONGS_RANGED_ADD, Operation::Add));
+    let mut attack_modifiers = modifiers(Property::AttackDamage);
+    attack_modifiers.push(Modifier::new(TRIDENT_PRONGS_ATTACK_ADD, Operation::Add));
+    Ok(GearStats {
+        durability: durability as u32,
+        harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
+        enchantment_value: round_stat(fold(0.0, &modifiers(Property::EnchantmentValue))).round()
+            as u32,
+        harvest_tier: prongs.main.harvest_tier.unwrap_or(HarvestTier::Zero),
+        armor: 0.0,
+        armor_toughness: 0.0,
+        draw_speed: round_stat(fold(0.0, &draw_modifiers)),
+        ranged_damage: round_stat(fold(0.0, &ranged_modifiers)),
+        attack_damage: round_stat(fold(0.0, &attack_modifiers)),
+        projectile_speed: round_stat(fold(0.0, &modifiers(Property::ProjectileSpeed))),
+    })
+}
+
+/// The prongs part's own `draw_speed` modifier (ADD 1.0).
+const TRIDENT_PRONGS_DRAW_ADD: f32 = 1.0;
+/// The prongs part's own `ranged_damage` modifier (ADD 1.0).
+const TRIDENT_PRONGS_RANGED_ADD: f32 = 1.0;
+/// The prongs part's own `attack_damage` modifier (ADD 4.0).
+const TRIDENT_PRONGS_ATTACK_ADD: f32 = 4.0;
+
+/// The trident's throw time in ticks for a folded draw speed:
+/// `floor(10 / draw_speed)`, a non-positive or non-finite speed
+/// counting as 1 (`GearTridentItem.getUseTimeRequiredToThrow`).
+/// Iron (1.1) throws after 9 ticks, diamond (0.8) after 12.
+pub fn trident_throw_time(draw_speed: f32) -> i32 {
+    let speed = if draw_speed.is_finite() && draw_speed > 0.0 {
+        draw_speed
+    } else {
+        1.0
+    };
+    (10.0 / speed).floor() as i32
+}
+
+/// The thrown trident's velocity for a folded projectile speed:
+/// `clamp(2.5 × mult, 0, 4)`, a non-positive or non-finite multiplier
+/// counting as 1 (`GearTridentItem.releaseUsing`).
+pub fn trident_projectile_velocity(projectile_speed: f32) -> f32 {
+    let mult = if projectile_speed.is_finite() && projectile_speed > 0.0 {
+        projectile_speed
+    } else {
+        1.0
+    };
+    (2.5 * mult).clamp(0.0, 4.0)
+}
+
+/// The thrown trident's folded projectile damage upstream:
+/// `ATTACK_DAMAGE × (1 + (RANGED_DAMAGE − 1) / 4)`
+/// (`GearTridentItem.getProjectileAttackDamage`; iron 7.5, diamond
+/// 10.5). At this pin a player's thrown trident damage is fixed at
+/// 8.0 and no surface sets it per stack — see `notes.md`
+/// (`blocked(...)`); this pure value is the readout and the target a
+/// future surface must meet.
+pub fn trident_projectile_damage(stats: &GearStats) -> f32 {
+    stats.attack_damage * (1.0 + (stats.ranged_damage - 1.0) / 4.0)
+}
+
+/// What a released trident hold does, from the folded stats: the
+/// throw velocity once the hold reached [`trident_throw_time`], or
+/// `None` for no throw.
+pub fn trident_shot(stats: &GearStats, charge_ticks: i32) -> Option<f32> {
+    if charge_ticks < trident_throw_time(stats.draw_speed) {
+        return None;
+    }
+    Some(trident_projectile_velocity(stats.projectile_speed))
 }
 
 /// The hammer head part's own `durability` modifier
@@ -1209,6 +1362,8 @@ pub fn assemble_shears(head: &Material, rod: &Material) -> Result<GearStats, Ass
         armor_toughness: 0.0,
         draw_speed: 0.0,
         ranged_damage: 0.0,
+        attack_damage: 0.0,
+        projectile_speed: 0.0,
     })
 }
 
@@ -1304,6 +1459,8 @@ fn assemble_ranged_weapon(
         armor_toughness: 0.0,
         draw_speed: round_stat(fold(0.0, &draw_modifiers)),
         ranged_damage: round_stat(fold(0.0, &ranged_modifiers)),
+        attack_damage: 0.0,
+        projectile_speed: 0.0,
     })
 }
 
@@ -1451,6 +1608,8 @@ fn assemble_area_digger(
         armor_toughness: 0.0,
         draw_speed: 0.0,
         ranged_damage: 0.0,
+        attack_damage: 0.0,
+        projectile_speed: 0.0,
     })
 }
 
@@ -1486,6 +1645,8 @@ fn assemble_armour(
         armor_toughness: round_stat(fold(0.0, &modifiers(Property::ArmorToughness))),
         draw_speed: 0.0,
         ranged_damage: 0.0,
+        attack_damage: 0.0,
+        projectile_speed: 0.0,
     })
 }
 
@@ -1616,6 +1777,14 @@ impl GearRecord {
                 "ranged_damage".to_owned(),
                 Value::Double(f64::from(self.stats.ranged_damage)),
             ),
+            (
+                "attack_damage".to_owned(),
+                Value::Double(f64::from(self.stats.attack_damage)),
+            ),
+            (
+                "projectile_speed".to_owned(),
+                Value::Double(f64::from(self.stats.projectile_speed)),
+            ),
         ]
     }
 
@@ -1694,6 +1863,14 @@ impl GearRecord {
         let ranged_damage = field("ranged_damage")
             .and_then(Value::as_double)
             .unwrap_or(0.0) as f32;
+        // Attack/projectile-speed are absent from records written
+        // before the trident slice; they read as 0 there.
+        let attack_damage = field("attack_damage")
+            .and_then(Value::as_double)
+            .unwrap_or(0.0) as f32;
+        let projectile_speed = field("projectile_speed")
+            .and_then(Value::as_double)
+            .unwrap_or(0.0) as f32;
         Ok(GearRecord {
             gear_type,
             parts,
@@ -1706,6 +1883,8 @@ impl GearRecord {
                 armor_toughness,
                 draw_speed,
                 ranged_damage,
+                attack_damage,
+                projectile_speed,
             },
         })
     }
@@ -1807,6 +1986,7 @@ pub fn help_lines() -> Vec<&'static str> {
         "/silentgear assemble bow <limbs> <rod> <cord>  build the bow",
         "/silentgear assemble crossbow <limbs> <rod> <cord>  build the crossbow",
         "/silentgear assemble shield <plate> <rod>     build the shield",
+        "/silentgear assemble trident <prongs> <rod>    build the trident",
         "/silentgear stats                           the held gear's stat block",
         "/silentgear help                            this text",
     ]
@@ -1847,6 +2027,22 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
             record.stats.harvest_tier.name()
         );
     }
+    if record.gear_type == TRIDENT {
+        // The trident's readout carries its throw set beside the harvest
+        // set upstream folds for it (the HYBRID_WEAPON groups).
+        return format!(
+            "durability={}/{} harvest_speed={} enchantment_value={} tier={} draw_speed={} ranged_damage={} attack_damage={} projectile_speed={}{broken}",
+            durability.remaining(damage),
+            durability.max(),
+            record.stats.harvest_speed,
+            record.stats.enchantment_value,
+            record.stats.harvest_tier.name(),
+            record.stats.draw_speed,
+            record.stats.ranged_damage,
+            record.stats.attack_damage,
+            record.stats.projectile_speed
+        );
+    }
     if record.gear_type == BOW || record.gear_type == CROSSBOW {
         // The bow's and crossbow's readouts carry their ranged pair beside the harvest
         // set upstream folds for it (the SPECIAL/GENERAL/PROJECTILE
@@ -1879,7 +2075,7 @@ pub fn stats_line_with_damage(record: &GearRecord, damage: u32) -> String {
 /// correct-for-drops, wear and max damage by the vanilla component patch
 /// [`tool_patch`] writes at assembly. Enchantment value stays the item's (14,
 /// iron) — gap 7, disclosed, and not one of the four. So any structurally
-/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield or fishing rod fold is supported;
+/// valid pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod or trident fold is supported;
 /// another gear type is refused. (A sword's or dagger's folded durability
 /// is driven per stack and its mining speeds are the item template's fixed
 /// rules — [`tool_patch`] and [`speed_factor`] carry the sword-branch
@@ -1905,6 +2101,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
         || record.gear_type == CROSSBOW
         || record.gear_type == SHIELD
         || record.gear_type == FISHING_ROD
+        || record.gear_type == TRIDENT
     {
         return Ok(());
     }
@@ -1927,7 +2124,7 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
 /// rule speeds by folded/6 inside the tool patch itself (see
 /// [`tool_patch`]), so a hook rescale would double-apply on ruled
 /// blocks and wrongly scale the unscaled 1.0 default speed off-rule.
-/// Armour (helmet, chestplate, leggings, boots, elytra), the shield and the fishing rod likewise return 1.0: they have no
+/// Armour (helmet, chestplate, leggings, boots, elytra), the shield, the fishing rod and the trident likewise return 1.0: they have no
 /// mining to rescale.
 pub fn speed_factor(record: &GearRecord) -> f32 {
     if record.gear_type == SWORD
@@ -1942,6 +2139,7 @@ pub fn speed_factor(record: &GearRecord) -> f32 {
         || record.gear_type == ELYTRA
         || record.gear_type == SHIELD
         || record.gear_type == FISHING_ROD
+        || record.gear_type == TRIDENT
     {
         return 1.0;
     }
@@ -2132,7 +2330,10 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// vanilla's, carried in 26.3 by the declared `minecraft:fishing_rod`
 /// template through the pin's template-generic rod path, its
 /// luck/lure come from enchantments alone, and its only per-stack stat
-/// is the folded durability.
+/// is the folded durability. A **trident** takes the same shape:
+/// `GearTridentItem extends TridentItem` (the jar) is no digger either —
+/// its only per-stack stat at this pin is the folded durability (its
+/// throw drivers are `blocked(...)` at this pin; see `notes.md`).
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
     if record.gear_type == ELYTRA {
         // Upstream `GearElytraItem.buildAttributes` is not the armour
@@ -2221,6 +2422,7 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
         || record.gear_type == CROSSBOW
         || record.gear_type == SHIELD
         || record.gear_type == FISHING_ROD
+        || record.gear_type == TRIDENT
     {
         return vec![(
             "minecraft:max_damage".to_owned(),
@@ -4247,6 +4449,109 @@ mod tests {
     #[test]
     fn a_fishing_rod_record_round_trips() {
         let record = fishing_rod_record("iron", "wood", "string");
+        let fields = record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    fn trident_record(prongs: &str, rod: &str) -> GearRecord {
+        let stats = assemble_trident(
+            &material(prongs).expect("trident prongs material"),
+            &material(rod).expect("trident rod material"),
+        )
+        .expect("the trident assembles");
+        GearRecord {
+            gear_type: TRIDENT.to_owned(),
+            parts: vec![
+                (PartType::Main, format!("silentgear:{prongs}")),
+                (PartType::Rod, format!("silentgear:{rod}")),
+            ],
+            stats,
+        }
+    }
+
+    #[test]
+    fn trident_fold_is_the_plain_fold() {
+        // Jar `silentgear_parts/trident_prongs.json` carries attack/draw/
+        // ranged ADDs only — no durability, harvest-speed or enchantment
+        // modifiers — and `GearTypes.TRIDENT` sets no durability stat
+        // or multiplier, so the fold is the plain DURABILITY fold:
+        // iron 250/6/14/iron, diamond 1561/8/10/diamond (the sickle shape,
+        // verified from the jar for this slice, not inherited).
+        let iron = trident_record("iron", "wood");
+        assert_eq!(supported(&iron), Ok(()));
+        assert_eq!(iron.gear_type, TRIDENT);
+        assert_eq!(iron.stats.durability, 250);
+        assert!((iron.stats.harvest_speed - 6.0).abs() < 1e-4);
+        assert_eq!(iron.stats.enchantment_value, 14);
+        assert_eq!(iron.stats.harvest_tier, HarvestTier::Iron);
+        // Throw drivers (jar prongs ADDs on the projectile set): iron
+        // draw 0.1+1.0, ranged 1.0+1.0, attack 2.0+4.0, speed 1.0.
+        assert!((iron.stats.draw_speed - 1.1).abs() < 1e-4);
+        assert!((iron.stats.ranged_damage - 2.0).abs() < 1e-4);
+        assert!((iron.stats.attack_damage - 6.0).abs() < 1e-4);
+        assert!((iron.stats.projectile_speed - 1.0).abs() < 1e-4);
+
+        let diamond = trident_record("diamond", "wood");
+        assert_eq!(supported(&diamond), Ok(()));
+        assert_eq!(diamond.stats.durability, 1561);
+        assert!((diamond.stats.harvest_speed - 8.0).abs() < 1e-4);
+        assert_eq!(diamond.stats.enchantment_value, 10);
+        assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+        assert!((diamond.stats.draw_speed - 0.8).abs() < 1e-4);
+        assert!((diamond.stats.ranged_damage - 3.0).abs() < 1e-4);
+        assert!((diamond.stats.attack_damage - 7.0).abs() < 1e-4);
+        assert!((diamond.stats.projectile_speed - 0.9).abs() < 1e-4);
+    }
+
+    #[test]
+    fn trident_throw_drivers_follow_the_jar_formulas() {
+        // `GearTridentItem.getUseTimeRequiredToThrow`: floor(10/draw),
+        // a zero/non-finite draw counting as 1.
+        assert_eq!(trident_throw_time(1.1), 9);
+        assert_eq!(trident_throw_time(0.8), 12);
+        assert_eq!(trident_throw_time(0.0), 10);
+        assert_eq!(trident_throw_time(f32::NAN), 10);
+        // `getProjectileSpeedMultiplier` → velocity clamp(2.5×mult, 0, 4).
+        assert!((trident_projectile_velocity(1.0) - 2.5).abs() < 1e-6);
+        assert!((trident_projectile_velocity(0.9) - 2.25).abs() < 1e-6);
+        assert!((trident_projectile_velocity(0.0) - 2.5).abs() < 1e-6);
+        assert_eq!(trident_projectile_velocity(100.0), 4.0);
+        // `getProjectileAttackDamage`: attack × (1 + (ranged−1)/4).
+        let iron = trident_record("iron", "wood");
+        assert!((trident_projectile_damage(&iron.stats) - 7.5).abs() < 1e-4);
+        let diamond = trident_record("diamond", "wood");
+        assert!((trident_projectile_damage(&diamond.stats) - 10.5).abs() < 1e-4);
+        // A shot needs the folded charge: iron 8 ticks is not enough, 9 is.
+        assert_eq!(trident_shot(&iron.stats, 8), None);
+        assert_eq!(trident_shot(&iron.stats, 9), Some(2.5));
+        assert_eq!(trident_shot(&diamond.stats, 11), None);
+        assert!((trident_shot(&diamond.stats, 12).expect("charged") - 2.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_trident_tool_patch_carries_max_damage_only() {
+        // `GearTridentItem extends TridentItem` (not a digger): no tool
+        // rules and no worn rows, so the patch is max_damage only, like
+        // the sword/bow/crossbow/shield/fishing rod.
+        let patch = tool_patch(&trident_record("diamond", "wood"));
+        assert_eq!(patch.len(), 1);
+        assert_eq!(
+            patch[0],
+            ("minecraft:max_damage".to_owned(), Value::Int(1561))
+        );
+    }
+
+    #[test]
+    fn a_trident_is_not_rescaled_and_is_not_an_area_tool() {
+        let diamond = trident_record("diamond", "wood");
+        assert!((speed_factor(&diamond) - 1.0).abs() < 1e-6);
+        assert!((rescaled_speed(&diamond, 20.0) - 20.0).abs() < 1e-4);
+        assert!(!is_area_tool(TRIDENT));
+    }
+
+    #[test]
+    fn a_trident_record_round_trips() {
+        let record = trident_record("iron", "wood");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
     }

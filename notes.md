@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.20**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.21**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -120,7 +120,13 @@ own fold (durability MULTIPLY_BASE -0.5, enchantment -0.75: iron
 cast path the pin resolves generically over the template (no mod
 Part); bobber presence is parsed on a pressure-plate field and the
 pre-bite water reel's wear is exactly 0, with the catch recorded
-`blocked(...)` there. The other
+`blocked(...)` there. **0.2.21 (the trident, below)**: gap 2's
+fifteenth tool family — `silentgear:trident` assembles from
+`trident_prongs` + rod on the plain fold (the jar prongs carry no
+durability/harvest/enchantment modifiers: iron 250, diamond 1561)
+over the `minecraft:trident` template with a max_damage-only patch,
+its throw recorded `blocked(...)` there (the pin's trident paths are
+exact-id only and its thrown damage is fixed at 8.0). The other
 tools/armour, traits, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -3656,35 +3662,188 @@ exactly 0. The catch itself is `blocked(...)` (bite timing and
 fishing loot are RNG with no forcing surface). Unit 102->107,
 red-first TDD.
 
+## Twentieth gear: the trident (0.2.21, 2026-12-13)
+
+Gap 2's fifteenth tool family, on throw drivers no prior family had.
+Evidence: `../_shared/evidence/silentgear/trident/` (`derivation.md`,
+stated before playing: jar spellings, part folds, `GearTridentItem`
+drivers with javap file:line, pin route citations, and the
+measurability probe before any throw code; `probe-forwarded2.log`,
+`test-red*.log`, `test-green*.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`, preserved default runs 1–4 and selftest run 1).
+
+**Shape verdict: two parts, prongs + rod, verified from the jar.**
+Gear recipe `recipe/gear/trident.json` = `silentgear:trident_prongs`
+item + `silentgear:rod` part_type (no cord — unlike the bow/crossbow/
+fishing rod). Compound recipe `trident_head.json` = blueprint + **3**
+main materials, collapsed to the one prongs-material word (gap 4);
+`trident_head` is only that recipe's name — the part item is
+`trident_prongs`. Blueprint `silentgear:trident_blueprint` (jar
+pattern `"#H#"`/`"#T#"`/`" # "`, heart of the sea over a vanilla
+trident; both tags already declared).
+
+**Fold verdict: plain harvest fold, prongs throw-set ADDs beside it.**
+`trident_prongs.json` carries **no** durability, harvest-speed or
+enchantment modifiers (attack_damage ADD 4.0, attack_speed ADD 1.1,
+draw_speed ADD 1.0, ranged_damage ADD 1.0, repair_efficiency 1.0), and
+`GearTypes.TRIDENT` (HYBRID_WEAPON) sets no durability stat or
+multiplier — so iron folds 250/6/14/iron and diamond 1561/8/10/diamond
+on the harvest set by the plain fold, and the throw set folds draw
+1.1/0.8, ranged 2.0/3.0, attack 6.0/7.0, projectile_speed 1.0/0.9
+(iron/diamond; `assemble_trident`, new `attack_damage`/
+`projectile_speed` properties on the material table, jar-verified
+for every material that carries them).
+
+**Drivers verdict: `GearTridentItem extends TridentItem` (jar;
+`javap-geartridentitem.txt`) — throw time, velocity and projectile
+damage are folded, harvest speed/tier are never read.** Throw time
+`floor(10/draw)` (iron 9, diamond 12 ticks), velocity
+`clamp(2.5 × projectile_speed, 0, 4)`, projectile damage
+`attack × (1 + (ranged−1)/4)` (iron **7.5**, diamond **10.5**), wear 1
+with the held stack becoming the thrown copy, loyalty from the
+stack's enchantments. Max damage is the folded durability; assembly
+patches **only** `minecraft:max_damage` (250/1561) over the declared
+`minecraft:trident` template (26.3: max_damage 250, enchantable 1,
+attack rows +8.0/−2.9 kept — melee attack folds are not driven for
+any gear, recorded deviation); `speed_factor` is 1.0.
+
+**Pin route verdict: exact-id only — a mod release Part carries the
+throw; presence/wear/damage-8 are deterministic, folded damage is
+not.** `use_trident`, the use tick and the release all match the
+literal `minecraft:trident` id (`trident.rs:70-73`,
+`using_item.rs:158-161,258`), so the template alone is inert and
+`TridentRelease` (the bow's route) summons the thrown trident
+carrying the worn stack, wearing/removing it as upstream does. The
+pre-code probe measured the surface first (`probe-forwarded2.log`):
+a vanilla throw parses on `data get entity` (entity present, item
+damage 1), drops a penned golem **exactly 8**, pickup wear **exactly
+1**; a stick drops 0. But a player's thrown damage is pinned at that
+fixed 8.0 (`evaluate_weapon_damage(..., 8.0)`, `trident.rs:776-782`;
+"a trident's is fixed", `native_projectile_refs.rs:326`) and
+`projectile_set_base_damage` refuses non-arrows (SDK
+`host/projectiles.rs`, hooks notes) — so the folded 7.5/10.5 cannot
+be driven. Recorded surfaces, stated in `derivation.md`:
+`blocked(projectile base-damage surface for a player's trident —
+pin fixes thrown trident damage at 8.0 and set_base_damage refuses
+non-arrows)` and riptide spin not driven (a riptide hold releases to
+nothing on this Part; upstream spin-attacks). Enchantable stays the
+template's 1 (gap 7). Harness finding from default run 4 (preserved):
+`Owner` must be a vanilla UUID **int array** — a tag list parses
+ownerless and the summoned trident vanishes (run 4: inventory −1,
+drop 0, no entity); fixed, run 5 parses `Owner: [I; …]`.
+
+In-game run at `11cd443` on the launcher-built 0.2.21 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken
+or claimed), parsed values:
+
+- EC: `a silentgear:shield_plate is not a silentgear:trident_prongs.`
+  and `a silentgear:trident_prongs is not a silentgear:shield_plate.`
+  — verbatim, trident and shield counts 0, refused part counts still
+  1 both ways (all prior refusal halves green in the same run).
+- ED differential: held vanilla `minecraft:trident` — `count:1,
+  max_damage:250`, no `silentgear:gear` (the chosen template).
+- EE: `Assembled silentgear:trident from iron and wood:
+  durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron
+  draw_speed=1.1 ranged_damage=2 attack_damage=6 projectile_speed=1`;
+  held `max_damage:250`, patch is `minecraft:max_damage:250` only (no
+  `minecraft:tool`, no `attribute_modifiers` — both asserted), gear
+  component parts main iron + rod wood; all three inputs consumed.
+- EF throw: golem health **100.0 -> 92.0 (drop exactly 8)**; entity
+  data parses carrying `id: "silentgear:trident"` with
+  `"minecraft:damage": 1` and `Owner: [I; …]`, `DealtDamage: 1b`;
+  survival inventory count 0 after the throw; pickup returns the
+  trident at **damage exactly 1**.
+- Fishing-rod plate cast/reel, shield DU/DV and all eighteen prior
+  gear legs green in the same run.
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through EE, then
+EF expects a 0 drop instead of the measured 8 -> `FAIL: SELFTEST
+inverted the throw-drop expectation: the golem dropped 8 health,
+expected 0` + `EXIT:1`. (The selftest point moved from EA's plate
+presence to EF's throw drop; EA asserts its presence unconditionally
+now.)
+
+Harness findings (not product defects; logs preserved, assertions
+never weakened): default run 1 a harness double-give of the trident
+blueprint (count 2 at EE — fixed by clearing first in `tools/`);
+run 2 the known DF bow-drop crit collision (both 11); run 3 the
+shovel gate-budget tick flake; run 4 the Owner int-array defect
+above; run 5 PASS. Selftest run 1 the excavator mixed-wall
+drop-count flake (7 vs 8 drops on the ground); run 2 failed at EF
+exactly as derived.
+
+Ladder (build-slot leases, `CARGO_INCREMENTAL=0`; `BUILD_LOCAL`
+unset forwarded FIRST per step — test (red, red-2 and green, plus
+final re-runs), clippy, package builds x2 (byte-identical, `cmp`
+clean), check and fits all forwarded green; the forwarded fmt-check
+failed first on three real diffs (`fmt-check-forwarded.log`); the
+scoped-local fmt-apply lease was killed while waiting in the local
+queue, so its three hunks were applied by hand inside the port
+(transcribed from the forwarded diff) and the forwarded fmt-check
+re-verified EXIT:0 (`fmt.log`) — say-which: forwarded =
+test/clippy/fmt-check/build/check/fits; scoped-local = the killed
+fmt-apply attempt only, hunks applied in-port; the launcher e2e legs
+lease themselves with `BUILD_LOCAL` unset): unit **113 passed**
+(was 107; reds first: 4 missing-feature errors, then the throw-driver
+errors), clippy `-D warnings` EXIT:0, forwarded `cargo fmt --check`
+EXIT:0, `check` EXIT:0 (`silentgear 0.2.21`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher
+legs above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.21)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 171,747 | `d6a999b4780cdff8648ea223ee34b2bd35dd213d127c71d0e0665901c29b8e33` |
+
+300 entries (was 287; +13 trident files: 3 declarations, 3 item
+definitions, 3 models, 3 textures, blueprint recipe; the creative tab
+gained the three ids), no packed `Cargo.lock`. Publishable: **yes**
+by licence (MIT, rank 0) and by the green ladder + in-game run above;
+not published by this slice (the orchestrator appends it to the
+retained PR).
+
+### Changelog (0.2.21)
+
+Fifteenth tool family: `silentgear:trident` assembles from
+`trident_prongs` + rod (the jar's two-part recipe) on the plain fold
+(iron 250/6/14, diamond 1561/8/10 — the prongs carry no
+durability/harvest/enchantment modifiers) with the prongs' throw-set
+ADDs folded beside it (iron draw 1.1, ranged 2, attack 6, projectile
+speed 1), over the `minecraft:trident` template with a
+max_damage-only patch. Because the pin's trident paths are exact-id
+only, a release Part carries the throw (charge `floor(10/draw)`,
+folded velocity, summoning the worn stack, survival removal,
+creative copy kept, pickup wear exactly 1 — all probe-measured
+before code: presence on `data get`, drop exactly 8 against a
+stick's 0). The folded projectile damage (iron 7.5, diamond 10.5) is
+`blocked(...)`: a player's thrown trident damage is fixed at 8.0 at
+this pin with no setter. Unit 107->113, red-first TDD (two reds).
+
 ## Next slice
-Gap 2 — **fifteenth tool family (the trident)**:
-`silentgear:trident` (the next gear type in the remaining list
-below), parts from the jar (`recipe/gear/trident.json` + its main
-part + blueprint `silentgear:trident_blueprint` — spellings
-verified from the jar, not assumed), re-derived first from the
-jar: the main part's own fold modifiers (verify from its
-`silentgear_parts/*.json`, do not inherit another gear's), the
-`GearTridentItem` class and its drivers (what the folded stats
-drive — durability, thrown damage/speed or loyalty behaviour if
-any — and whether harvest speed/tier are read at all), and the
-template/patch route choice (26.3 `minecraft:trident` — state
-what the patch overrides, and whether the pin's vanilla trident
-throw/release paths match the exact vanilla id only (the
-bow/crossbow pattern, needing a mod use/release Part) or are
-generic over `minecraft:trident`-templated items (the
-shield/fishing-rod pattern, template-carried)). Prove in game:
-cross-refusals both ways vs the nearest parts (counts unchanged
-parsed), iron trident assembles exact per the derivation
-(components parsed), and a throw leg the derivation fixes (a
-thrown trident entity parsed with/without the gear differential
-and wear parsed; a hit only if a deterministic surface exists,
-else `blocked(...)` stated). Tier `deep`: the ranged fold is
-proven, but the trident's throw drivers are their own
-derivation, not an inheritance.
+Gap 2 — **the arrow family**: `silentgear:arrow` (the jar's
+projectile gear type under `GearTypes.PROJECTILE`, in the remaining
+list below), derivation-first from the jar: its recipe parts
+(`recipe/gear/arrow.json` + main part + blueprint spellings verified
+from the jar, not assumed), the part's own fold modifiers (verify
+from its `silentgear_parts/*.json`), its drivers (the arrow's base
+damage/damage-on-hit fold — upstream `GearArrowItem` — and how the
+bow and crossbow consume gear arrows as ammo, where this port's
+`fire_ranged_shot` currently carries only vanilla arrows), and the
+pin route (arrow entity summon already proven by the bow: folded
+base damage via `set_base_damage` is settable for arrows). Prove in
+game: cross-refusals both ways vs the nearest parts (counts
+unchanged parsed), iron arrow assembles exact per the derivation
+(components parsed), and a shot leg the derivation fixes (a gear
+arrow shot from the assembled iron bow — or the diamond bow —
+parsed with its folded base damage differential vs a vanilla arrow,
+consumption parsed; blocked only if a measured surface is absent).
+Tier `deep`: the projectile fold's drivers are their own derivation,
+not an inheritance.
 
 ## Skills
 
-Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-review, rust-port
 
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` were run before
 hand-back (see the ladder above); `#[expect(…, reason = "…")]` is used only where the injected
@@ -3787,9 +3946,16 @@ module would otherwise report dead code.
    `blocked(exact wear delta for a resting ground-hook reel —
    server retrieve damage alternates 0/2 with the onGround phase
    at the reel tick)` there).
+   trident tested (0.2.21, above — the plain fold over
+   `trident_prongs` + rod with the prongs' throw-set ADDs, max_damage-only
+   patch over the `minecraft:trident` template; the throw rides a
+   release Part at the pin's fixed 8.0 damage with pickup wear exactly
+   1; `blocked(projectile base-damage surface for a player's trident —
+   pin fixes thrown trident damage at 8.0 and set_base_damage refuses
+   non-arrows)` and riptide spin not driven there).
    The armour set is complete.
    Remaining:
-   trident, arrows, curios. Attack damage/speed folds (every gear, incl.
+   arrows, curios. Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger
    sections).

@@ -62,6 +62,9 @@
     "silentgear:shield_blueprint",
     "silentgear:fishing_reel_and_hook",
     "silentgear:fishing_rod",
-    "silentgear:fishing_rod_blueprint"
+    "silentgear:fishing_rod_blueprint",
+    "silentgear:trident_prongs",
+    "silentgear:trident",
+    "silentgear:trident_blueprint"
   ]
 }

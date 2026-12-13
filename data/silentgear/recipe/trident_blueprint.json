@@ -1,0 +1,19 @@
+{
+  "category": "misc",
+  "group": "silentgear:blueprints/trident",
+  "key": {
+    "#": "#silentgear:blueprint_paper",
+    "H": "minecraft:heart_of_the_sea",
+    "T": "minecraft:trident"
+  },
+  "pattern": [
+    "#H#",
+    "#T#",
+    " # "
+  ],
+  "result": {
+    "count": 1,
+    "id": "silentgear:trident_blueprint"
+  },
+  "type": "minecraft:crafting_shaped"
+}
