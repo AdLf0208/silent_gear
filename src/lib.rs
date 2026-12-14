@@ -79,9 +79,10 @@
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
     CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound, Flow, Hand,
-    Hooks, Host, HostBlockStates, HostSide, Identifier, ItemPart, ItemStack, PlayerBreakSpeedEvent,
-    PlayerDestroyedBlockEvent, PlayerRef, RegisterCommandsEvent, Registrar, RegistrationContext,
-    ReleaseUsingEvent, RunModCommandEvent, ServerHost, Tag, Text, TooltipEvent, UseDurationEvent,
+    Hooks, Host, HostBlockStates, HostSide, Identifier, ItemPart, ItemStack, LightLayer,
+    PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent, PlayerRef, RegisterCommandsEvent, Registrar,
+    RegistrationContext, ReleaseUsingEvent, RunModCommandEvent, ServerHost, Tag, Text,
+    TooltipEvent, UseDurationEvent,
 };
 
 pub mod runtime;
@@ -103,8 +104,9 @@ use runtime::{
     assemble_crossbow, assemble_elytra, assemble_excavator, assemble_fishing_rod, assemble_hammer,
     assemble_helmet, assemble_leggings, assemble_shears, assemble_shield, assemble_sickle,
     assemble_trident, bow_shot, crossbow_shot, effective_harvest_speed, help_lines, is_area_tool,
-    material, rescaled_speed_with_harvest, sickle_extra_is_target, stats_line_with_damage,
-    supported, tool_patch, traits_readout, trident_shot,
+    lustrous_level, material, rescaled_speed_with_harvest, sickle_extra_is_target,
+    speed_with_lustrous, stats_line_with_damage, supported, tool_patch, traits_readout,
+    trident_shot,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -297,15 +299,15 @@ impl Hooks for Mod {
             // trait-adjusted effective speed. Gears without a harvest
             // number trait are unchanged.
             let harvest_speed = effective_harvest_speed(&record, stack.damage());
+            let base: &dyn Host = match &host {
+                HostSide::Server(server) => &**server,
+                HostSide::Client(client) => &**client,
+            };
             if is_area_tool(&record.gear_type) {
                 // `IAoeTool`'s BreakSpeed handler on top of the digger
                 // rescale: isolated effective block x1.5, a plane dig at
                 // the hardest neighbour's pace. Unreadable world facts
                 // fall back to the plain digger rescale.
-                let base: &dyn Host = match &host {
-                    HostSide::Server(server) => &**server,
-                    HostSide::Client(client) => &**client,
-                };
                 match aoe_analysis(base, player, &stack, &record, event.pos) {
                     Some(analysis) => {
                         event.new_speed = aoe_break_speed_with_harvest(
@@ -325,6 +327,27 @@ impl Hooks for Mod {
             } else {
                 event.new_speed =
                     rescaled_speed_with_harvest(&record, event.new_speed, harvest_speed);
+            }
+            // Lustrous (`GearEvents.onBreakSpeed`): on top of the speed
+            // computed so far, only on a correct-for-drops dig, reading the
+            // stored light at the player's block position (upstream samples
+            // the player, not the dug block). No trait level, no read.
+            if lustrous_level(&record) > 0 {
+                let (correct, block_light, sky_light) =
+                    match (player.level(base), entity_block_pos(base, player)) {
+                        (Some(level), Some(pos)) => (
+                            level.block_state(base, event.pos).is_some_and(|state| {
+                                base.block_states()
+                                    .is_correct_tool_for_drops(state, &stack)
+                                    .unwrap_or(false)
+                            }),
+                            level.brightness(base, LightLayer::Block, pos),
+                            level.brightness(base, LightLayer::Sky, pos),
+                        ),
+                        _ => (false, None, None),
+                    };
+                event.new_speed =
+                    speed_with_lustrous(&record, event.new_speed, correct, block_light, sky_light);
             }
         }
         Flow::Continue
@@ -1172,6 +1195,22 @@ fn held_gear(host: &HostSide<'_>, player_id: u32) -> Option<(PlayerRef, ItemStac
     let held = living.hand_item(base, Hand::Main)?;
     let record = gear_record(&held)?;
     Some((player, held, record))
+}
+
+/// The player's block position (`Entity.blockPosition`): the server read
+/// upstream uses, with the both-sides position floored per component (what
+/// `blockPosition` computes) where that read is refused, on the client.
+fn entity_block_pos(host: &dyn Host, player: PlayerRef) -> Option<[i32; 3]> {
+    let entity = player.entity();
+    entity.block_position(host).or_else(|| {
+        entity.position(host).map(|pos| {
+            [
+                pos[0].floor() as i32,
+                pos[1].floor() as i32,
+                pos[2].floor() as i32,
+            ]
+        })
+    })
 }
 
 /// Upstream's guessed harvest level for a block (`IAoeTool`'s

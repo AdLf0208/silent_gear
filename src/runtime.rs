@@ -1477,6 +1477,58 @@ pub fn effective_harvest_speed(record: &GearRecord, damage: u32) -> f32 {
     (base + bonus).clamp(0.0, i32::MAX as f32)
 }
 
+/// The aggregated lustrous level on `record` (0 when the trait is absent or
+/// filtered out — a diamond sword's definition condition fails upstream).
+pub fn lustrous_level(record: &GearRecord) -> u32 {
+    record_traits(record)
+        .iter()
+        .find(|trait_| trait_.id == "silentgear:lustrous")
+        .map_or(0, |trait_| trait_.level)
+}
+
+/// The light lustrous reads at the player's block position
+/// (`GearEvents.getLightForLustrousTrait`): the brighter of the stored sky
+/// light and three quarters of the stored block light, integer maths. Both
+/// layers are stored nibbles (0..15); out-of-range reads clamp.
+pub fn lustrous_light(block_light: i32, sky_light: i32) -> i32 {
+    let block = block_light.clamp(0, 15);
+    let sky = sky_light.clamp(0, 15);
+    sky.max(block * 3 / 4)
+}
+
+/// The speed lustrous adds at `level` and `light`
+/// (`GearEvents.getLustrousSpeedBonus`): `4 * level * light / 15`, integer
+/// division.
+pub fn lustrous_speed_bonus(level: u32, light: i32) -> i32 {
+    4 * level as i32 * light.clamp(0, 15) / 15
+}
+
+/// [`speed`], already rescaled to the gear's effective harvest speed (and
+/// area-adjusted upstream-style), plus lustrous's additive bonus
+/// (`GearEvents.onBreakSpeed`: `setNewSpeed(getNewSpeed() + bonus)`) — only
+/// on a correct-for-drops dig, with both light layers readable, at a
+/// positive finite speed. Everything else is left untouched.
+pub fn speed_with_lustrous(
+    record: &GearRecord,
+    speed: f32,
+    correct_for_drops: bool,
+    block_light: Option<i32>,
+    sky_light: Option<i32>,
+) -> f32 {
+    if !(correct_for_drops && speed > 0.0 && speed.is_finite()) {
+        return speed;
+    }
+    let (Some(block), Some(sky)) = (block_light, sky_light) else {
+        return speed;
+    };
+    let bonus = lustrous_speed_bonus(lustrous_level(record), lustrous_light(block, sky));
+    if bonus > 0 {
+        speed + bonus as f32
+    } else {
+        speed
+    }
+}
+
 /// The stat block the carried `silentgear:pickaxe` item is defined with
 /// (vanilla's iron pickaxe components).
 pub const ITEM_STATS: GearStats = GearStats {
@@ -5775,6 +5827,91 @@ mod tests {
         assert_eq!(
             traits_readout(&iron_record),
             "traits: malleable=3, flexible=2"
+        );
+    }
+
+    #[test]
+    fn lustrous_light_takes_sky_or_three_quarters_block() {
+        // `GearEvents.getLightForLustrousTrait`: max(sky, block * 3 / 4),
+        // integer maths, each layer a stored 0..15 nibble.
+        assert_eq!(lustrous_light(0, 15), 15);
+        assert_eq!(lustrous_light(15, 0), 11);
+        assert_eq!(lustrous_light(8, 8), 8);
+        assert_eq!(lustrous_light(12, 3), 9);
+        assert_eq!(lustrous_light(0, 0), 0);
+        assert_eq!(lustrous_light(-4, 20), 15);
+    }
+
+    #[test]
+    fn lustrous_bonus_is_four_level_light_over_fifteen() {
+        // `GearEvents.getLustrousSpeedBonus`: 4 * level * light / 15.
+        assert_eq!(lustrous_speed_bonus(1, 15), 4);
+        assert_eq!(lustrous_speed_bonus(1, 0), 0);
+        assert_eq!(lustrous_speed_bonus(1, 14), 3);
+        assert_eq!(lustrous_speed_bonus(2, 15), 8);
+        assert_eq!(lustrous_speed_bonus(5, 7), 9);
+        assert_eq!(lustrous_speed_bonus(0, 15), 0);
+    }
+
+    #[test]
+    fn lustrous_adds_to_the_current_speed_only_when_correct() {
+        // A diamond pickaxe's rescaled stone speed is its folded 8; at sky
+        // light 15 lustrous 1 adds exactly 4 (12, the 4-tick dig), in
+        // darkness nothing (8, the 6-tick dig). Wrong-tool digs, unreadable
+        // light, a non-positive speed and gears without the trait (iron
+        // pickaxe, diamond sword) are left untouched.
+        let diamond = record("diamond", "wood");
+        assert_eq!(lustrous_level(&diamond), 1);
+        assert_eq!(
+            speed_with_lustrous(&diamond, 8.0, true, Some(0), Some(15)),
+            12.0
+        );
+        assert_eq!(
+            speed_with_lustrous(&diamond, 8.0, true, Some(0), Some(0)),
+            8.0
+        );
+        assert_eq!(
+            speed_with_lustrous(&diamond, 8.0, false, Some(0), Some(15)),
+            8.0
+        );
+        assert_eq!(
+            speed_with_lustrous(&diamond, 8.0, true, None, Some(15)),
+            8.0
+        );
+        assert_eq!(speed_with_lustrous(&diamond, 8.0, true, Some(0), None), 8.0);
+        assert_eq!(
+            speed_with_lustrous(&diamond, 0.0, true, Some(0), Some(15)),
+            0.0
+        );
+        // Block light counts at three quarters: 15 -> light 11 -> +2 (44/15).
+        assert_eq!(
+            speed_with_lustrous(&diamond, 8.0, true, Some(15), Some(0)),
+            10.0
+        );
+        let iron = record("iron", "wood");
+        assert_eq!(lustrous_level(&iron), 0);
+        assert_eq!(
+            speed_with_lustrous(&iron, 6.0, true, Some(0), Some(15)),
+            6.0
+        );
+        let mut sword = record("diamond", "wood");
+        sword.gear_type = SWORD.to_owned();
+        assert_eq!(lustrous_level(&sword), 0);
+        assert_eq!(
+            speed_with_lustrous(&sword, 8.0, true, Some(0), Some(15)),
+            8.0
+        );
+        // The shears branch: the patch owns the rule speed (20 on cobweb),
+        // and a correct dig still gains the additive bonus on top.
+        let shears = shears_record("diamond", "wood");
+        assert_eq!(lustrous_level(&shears), 1);
+        assert_eq!(
+            speed_with_lustrous(&shears, 20.0, true, Some(0), Some(15)),
+            24.0
+        );
+        assert_eq!(
+            speed_with_lustrous(&shears, 20.0, false, Some(0), Some(15)),
+            20.0
         );
     }
 }

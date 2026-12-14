@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.23**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.24**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -143,7 +143,11 @@ aggregation + conditions for this port's materials, and the
 `number_property_modifier` harvest-speed bonus applied dynamically in the
 break-speed hook (gold soft: pristine stone 4 ticks, worn-to-half stone
 5 ticks, proven in game); every other trait family is gated per surface
-and recorded tested/blocked/deferred in the traits section below. The other
+and recorded tested/blocked/deferred in the traits section below. **0.2.24
+(lustrous, below)**: gap 3's hardcoded break-speed trait — `+4*level*light/15`
+in `player_break_speed` at the player's block position (diamond pickaxe:
+stone in exactly 4 ticks at sky 15 vs exactly 6 in a sealed darkness box,
+proven in game; a diamond sword carries no lustrous). The other
 tools/armour, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
@@ -4312,7 +4316,7 @@ tested/blocked/deferred per surface in notes. Unit 118-122, red-first TDD.
 | number_property_modifier (harvest_speed surface) | tested (EN pristine 4 ticks, EO worn 5 ticks at ratio 0.5, EP condition-off readout; EF-EK/EL + prior legs green same run) |
 | number_property_modifier (armor/ranged/attack/enchantment/draw surfaces) | blocked(no dynamic worn-stat recalc surface at assembly — bonuses are ratio-dynamic upstream and this port's patches are static; pure mechanism carried + unit-tested) |
 | durability | gated PRESENT (destroyed_block + set_damage + with_random), deferred — RNG wear would churn every prior exact-wear leg |
-| lustrous (hardcoded break speed) | gated PRESENT (hook:player_break_speed + LevelRef::brightness), deferred — re-derives every diamond-main harvest leg |
+| lustrous (hardcoded break speed) | tested in 0.2.24 (EQ lit 4 ticks / dark 6 parsed, ER sword traits-line lustrous-absent; every diamond-main harvest leg re-derived, see the lustrous section) |
 | ancient (hardcoded XP) | gated PRESENT (hook:break_block.exp_to_drop), deferred |
 | attribute | blocked(no reachable instance — bastion setting-section/curios, flutter feather-main vs fletching, others absent from table) |
 | wielder_effect, self_repair, item_magnet, cancel_effects | blocked(no material instance in port table; hook:inventory_tick present) |
@@ -4324,31 +4328,194 @@ tested/blocked/deferred per surface in notes. Unit 118-122, red-first TDD.
 | flammable / brilliant / snow_walker / widen / spoon / oxidation / confetti / indestructible / jabberwocky / multi_break / red_card / turtle / void_ward | blocked(per-row symbols in derivation.md: hook:furnace_fuel_burn_time absent, makesPiglinsNeutral absent, no powder-snow override, upgrade parts only (gap 5), not in jar, 0 used-section instances) |
 | curios bracelet/necklace | blocked(no mod-slot surface) — unchanged, not retried |
 
+## Lustrous: the hardcoded break-speed trait (0.2.24, 2026-12-14)
+
+Gap 3's second landed family. Evidence:
+`../_shared/evidence/silentgear/lustrous/gate.md` (gate logged before
+any code) plus the ladder and e2e logs in that directory. This slice
+finished a predecessor session that died on a provider outage after
+building the package: gate, runtime, glue and package were adopted
+after re-verification from the logs and tree (runtime and lib bytes in
+the delivered package are identical to the tree; fresh forwarded
+test/clippy/fmt/build x2/check/fits/verify all reproduce the same
+package digest). The CX harness pattern, the EQ rig preconditions,
+these notes and the slice report were redone (below).
+
+### Gate (pin `11cd443`, surface re-read)
+
+- Upstream (`GearEvents.java:194-220`, logged in gate.md from the
+  upstream clone at derivation time; the clone is since deleted):
+  `onBreakSpeed` fires only for a `GearItem` whose tool is correct for
+  drops; `level = getTraitLevel(LUSTROUS)`; `light =
+  getLightForLustrousTrait(player.level(), player.blockPosition())`
+  (the player's block position, not the dug block's) =
+  `max(skyLight, blockLight * 3 / 4)` in integer arithmetic; bonus =
+  `4 * level * light / 15` (integer division), added to
+  `getNewSpeed()` to compose with other speed changes.
+- Jar (`silentgear_traits/lustrous.json`, re-read this slice): empty
+  effects, `max_level` 5, definition condition
+  `gear_type = silentgear:harvest_tool`. Diamond main carries lustrous
+  1 under `or(material_count >= 3, material_ratio >= 0.5)`; diamond
+  rod carries lustrous 4 under `material_ratio >= 0.5`. Aggregation
+  landed in 0.2.23 already puts lustrous=1 on a diamond-main+wood-rod
+  pickaxe and filters it off a diamond sword.
+- Pin surface: `LevelRef::brightness(host, LightLayer, pos)` (stored
+  light of one layer, `None` when unloaded — no bonus then),
+  `PlayerRef::level(host)`, `EntityRef::block_position(host)`, and
+  `BlockStates::is_correct_tool_for_drops(state, stack)`. The hook
+  already writes `new_speed` back.
+- Composition (source-measured, gate.md): the number-property bonus
+  lands inside the final harvest property first (`GearData.java`),
+  the AoE handler then multiplies `getNewSpeed()`, lustrous adds last.
+  Port order in the one hook: effective-harvest rescale, AoE factor,
+  then `+ 4*level*light/15` when correct-for-drops and the current
+  speed is positive and finite. The AoE-vs-lustrous handler order is
+  not pinned upstream (both default priority) — a deviation risk
+  confined to diamond hammer/excavator at light > 0; non-AoE gears are
+  identical under either order. Their re-derived ticks below are
+  stated under the port's order.
+
+Verdict: gated PRESENT and expressible. Proceeded TDD-first
+(forwarded test red: 27 missing-function errors, `test-red.log`;
+green: 125 passed, was 122).
+
+### Landed scope
+
+- Runtime (`src/runtime.rs`): `lustrous_level`, `lustrous_light`
+  (clamp + `max(sky, block*3/4)`), `lustrous_speed_bonus`
+  (`4*level*light/15`), `speed_with_lustrous` (adds only when
+  correct-for-drops, both light layers readable, speed positive and
+  finite). 3 new tests.
+- Glue (`src/lib.rs`): after the rescale/AoE drivers in
+  `player_break_speed`, when `lustrous_level > 0`, read correct-for-
+  drops at `event.pos` and both light layers at the player's block
+  position, then apply `speed_with_lustrous`. No component or readout
+  change (the traits line already listed lustrous since 0.2.23).
+
+### Re-derived diamond-main legs (blast radius, all green same run)
+
+Every diamond-main harvest leg digs with the player in the open arena
+cell (stored sky 15), so each gains +4 (level 1). Ticks =
+ceil(hardness*30 / final speed). Changed legs, reason "speed 8 -> 12
+(folded 8 + lustrous 4)" unless stated:
+
+| Leg | Was | Now |
+|---|---|---|
+| F diamond pickaxe stone | 6 @8 | 4 @12 |
+| G/H diamond obsidian (iron timeout window narrows to >125) | 188 @8 | 125 @12 |
+| M diamond axe oak log | 8 @8 | 5 @12 |
+| N diamond axe creaking heart | 38 @8 | 25 @12 |
+| U diamond shovel muddy roots | 3 @8 | 2 @12 |
+| AB diamond hoe sculk catalyst | 12 @8 | 8 @12 |
+| BV diamond hammer isolated stone | 8 (4x1.5) | 5 (4x1.5+4=10) |
+| BW diamond hammer stone wall | 12 (4) | 6 (4+4=8) |
+| CD diamond excavator isolated dirt | 3 (4x1.5) | 2 (4x1.5+4=10) |
+| CE diamond excavator dirt wall | 4 (4) | 2 (4+4=8) |
+| CF diamond excavator mixed wall | 6 (4x0.5/0.7) | 3 (4x0.5/0.7+4) |
+| CX diamond shears cobweb | 6 @20 | 5 @24 (rule 20 + 4; wool/glow-lichen unchanged, not correct-for-drops) |
+
+Unchanged: T dirt 2, AA hay 2, CN sickle 1 (same ceil at 12), sword/
+dagger legs (lustrous level 0), EN/EO gold, EP, EF-EK/EL. No assertion
+was weakened; iron-side expectations are untouched throughout.
+
+### Harness findings (CX/EQ rigs, measured)
+
+The CX cobweb dig read 6 ticks in three full runs (stone burn 0.25s,
+stone burn 0.75s + sync_tick, obsidian burn) while an isolated fresh
+dig read 5 (`probe2.log` dig1). Root cause, measured not assumed: the
+CL/CN/CU lichen rows leave a stone ceiling at y103
+(`fill -1 103 0 7 103 0 minecraft:stone`) directly over the player
+cell (0,101,0), never cleared, so stored sky light there is occluded
+and lustrous read <15 (any bonus <=3 gives 6 ticks at this boundary).
+Clearing the ceiling parsed sky `f` but block `6` — the glow_lichen
+row at y102 in the same cells emits block light 7. CX now clears both
+rows and asserts the parsed player-cell light (sky `f`, block `0`)
+before digging; EQ re-clears both rows before its lit rig (the CX
+lichen leg re-places a lichen at (2,102,0)). The obsidian-burn variant
+also errored on aim at CX (`no face of block [5, 101, 0] is visible`,
+run5 log) — recorded, not used. SELFTEST point moved EO -> EQ.
+
+### In-game proof (0.2.24, launcher-built, headless — no screenshot)
+
+`lustrous/e2e-default.log` PASS + `EXIT:0`, one run: EQ diamond
+pickaxe traits `brittle=2, lustrous=1, flexible=2`; lit rig parsed
+sky `f`/block `0` at the player cell, stone in exactly **4 ticks**
+(drop, damage 0->1); sealed darkness box parsed sky `0`/block `0`,
+same gear stone in exactly **6 ticks** (drop, damage 1->2); ER diamond
+sword traits parsed exact `traits: brittle=2, flexible=2` (lustrous
+absent). EN/EO/EP gold legs and EF-EK/EL green in the same run.
+`lustrous/e2e-selftest.log`: FAIL at EQ (`ticks are 4, expected
+exactly 6`) + `EXIT:1`. Control game refuses the ids (run head). The
+CX cobweb read 5 in both the default and SELFTEST runs.
+
+Pin note: the campaign pin moved to `7ec3f5b` during this slice; per
+the 2026-12-14 ruling in-flight `11cd443` slices finish as briefed.
+This package is therefore still an `11cd443` package; the re-cut at
+`7ec3f5b` is future work (next slice below), not part of 0.2.24.
+
+### Package (0.2.24)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 189,665 | `3e0ac35489f263bd5174bf4ec23095cbc2fb346319bdea3882bda89171d77e5b` |
+
+319 entries (code-only slice), no packed `Cargo.lock`. Rebuilt twice
+byte-identical (forwarded; first build2 attempt's trailing evidence
+copy failed on the remote after the build itself succeeded at the same
+digest — re-run clean, `build2.log`). Publishable: **yes** by licence
+(MIT, rank 0) and by the green ladder + in-game run; not published by
+this slice (the orchestrator appends it via the publisher).
+
+### Changelog (0.2.24)
+
+Lustrous trait: the hardcoded break-speed bonus from upstream
+(`+4*level*light/15`, light at the player's block position =
+max(sky, block*3/4), correct-for-drops only) now applies in the
+break-speed hook on top of the rescaled/AoE speed. A diamond pickaxe
+breaks stone in exactly 4 ticks at sky 15 and exactly 6 in darkness
+(parsed in game); a diamond sword carries no lustrous. Every
+diamond-main harvest leg was re-derived at +4 and re-proven in the
+same run (pickaxe stone 4, obsidian 125, axe log 5 / heart 25, shovel
+roots 2, hoe sculk 8, hammer 5/6, excavator 2/2/3, shears cobweb 5).
+Unit 122 -> 125, red-first TDD. Curios rows unchanged
+(blocked(no mod-slot surface)).
+
+### Coverage (lustrous slice)
+
+| Family | Status |
+|---|---|
+| lustrous (hardcoded break speed) | tested (EQ lit 4 / dark 6 ticks parsed with player-cell light parsed both rigs; ER sword traits-line lustrous-absent parsed; CX shears cobweb 5 at rule 20+4; SELFTEST inverts EQ, EXIT:1) |
+| durability, ancient | gated PRESENT, deferred — unchanged from traits slice |
+| all other Gap 3 families | unchanged (blocked per the traits coverage table) |
+| curios bracelet/necklace | blocked(no mod-slot surface) — unchanged, not retried |
+
 ## Next slice
-Gap 3 — **lustrous, the hardcoded break-speed trait** (the traits
-derivation's gated-present deferred family; evidence in
-`../_shared/evidence/silentgear/traits/derivation.md`). Family: the
-empty-effects hardcoded traits on the break-speed surface — lustrous
-only reaches a used section (diamond main/rod). Why it fits the tier:
-the surface is the same `hook:player_break_speed` this slice already
-drives, plus `LevelRef::brightness(host, LightLayer, pos)` for the
-light input (`GearEvents.java:197-220`: bonus =
-`4 * level * light / 15`, light = max(sky, block*3/4), only when the
-tool is correct for drops; aggregation already lands lustrous=1 on a
-diamond pickaxe and filters it off a diamond sword). In-game assertion
-that proves it: a diamond pickaxe at surface light 15 gains +4 speed —
-stone in exactly 4 ticks (speed 12, was 6 at speed 8) parsed, vs the
-same gear in darkness (light 0, bonus 0) at exactly 6 ticks, and a
-diamond sword's traits line still carrying no lustrous; SELFTEST
-inverts the lit tick count; EF-EK/EL, EN/EO/EP and every prior leg green
-in the same run (each diamond-main harvest leg's exact ticks must be
-re-derived at its cell's light — that re-derivation is the slice's
-blast radius and its evidence). The curios re-probe obligation stands
-unchanged: at the next pin move, re-check the five absent slot surfaces
-in `../_shared/evidence/silentgear/curios/derivation.md` before other
-work; curios rows stay `blocked(no mod-slot surface)` until then. The
-durability family follows after lustrous (its harness-wide statistical
-wear rework is the larger job). Tier `deep` either way.
+Gap 3 — **durability, the wear-modification trait family** (the
+traits derivation's gated-PRESENT deferred family; gap 3 above).
+Family: `DurabilityTraitEffect` wear negation/extra (malleable,
+flexible, brittle, bending, sturdy) — chance per damage event,
+applied sequentially in trait order upstream. Why it fits the tier:
+the surface is present at this pin (`hook:player_destroyed_block` +
+`ItemStack::set_damage` + `LevelRef::with_random` /
+`LegacyRandom::next_float`, derivation.md), and the trait carry from
+0.2.23 already aggregates every level it needs. First step of that
+slice is the standing pin obligation, not new behaviour: re-cut this
+package at the new pin `7ec3f5b` (the pin moved mid-slice, 2026-12-14
+ruling) and re-probe the five absent curios slot surfaces in
+`../_shared/evidence/silentgear/curios/derivation.md` before other
+work; curios rows stay `blocked(no mod-slot surface)` unless the
+re-probe finds one. In-game assertion that proves durability: an
+iron pickaxe (malleable=1 main + flexible=2 rod — negation chances
+from the jar params) breaks stone 20 times in survival in one run and
+the parsed total wear is strictly below 20 while a same-run control
+gear with no durability trait (diamond, brittle=2 is an *extra*-wear
+trait — use its parsed wear as the opposite-sign leg) reads at/above
+its deterministic expectation, with the SELFTEST point inverting the
+wear bound; every prior exact-wear leg must be re-derived
+statistically or scoped to gears with no durability trait (that
+rework is the slice's blast radius and must be stated per leg, not
+weakened silently). Tier `deep`. The ancient XP family (gated
+PRESENT via `hook:break_block.exp_to_drop`) follows after durability.
 
 ## Skills
 
@@ -4487,8 +4654,8 @@ module would otherwise report dead code.
    bonus (dynamic at the damage ratio) are landed and proven in game (see
    *Traits: carry + aggregation + harvest number-property family* above).
    Remaining per family, with gate symbols in that section's coverage
-   table: durability and lustrous gated PRESENT but deferred, ancient
-   gated PRESENT but deferred; attribute/wielder/self-repair/magnet/
+   table: lustrous landed in 0.2.24 (see its section), durability and
+   ancient gated PRESENT but deferred; attribute/wielder/self-repair/magnet/
    cancel/extra-damage/target-effect/wind-blast/block-mining-speed/
    block-placer/block-filler/bonus-drops/enchantment/fireproof/negate/
    synergy/attach blocked per absent material, absent part, or absent
