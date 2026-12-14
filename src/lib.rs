@@ -12,6 +12,7 @@
 //! | `register-commands` (`register_commands`, 8) | [`Mod::register_commands`] |
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
 //! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod, trident and arrow (`tooltip` is a scoped hook, not a `Hooks` method) |
+//! | `durability-trait-wear` (`damage_item`, scoped) | [`GearDurabilityWear`], an `ItemPart` on every gear item: rolls the gear's aggregated durability traits (malleable/flat negations, brittle/bending extra wear) sequentially against the wear amount, upstream's `Item.damageItem` point |
 //! | `bow-release` / `crossbow-release` (`release_using`, scoped) | [`BowRelease`] / [`CrossbowRelease`], `ItemPart`s on the bow / crossbow: `use_duration` 72000 plus the shot on release (the pin's vanilla bow and crossbow paths are exact-id only, so a mod bow/crossbow shoots through these parts) |
 //! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks, and a sickle's same-block plant neighbours, as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
@@ -78,11 +79,11 @@
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
     self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
-    CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound, Flow, Hand,
-    Hooks, Host, HostBlockStates, HostSide, Identifier, ItemPart, ItemStack, LightLayer,
-    PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent, PlayerRef, RegisterCommandsEvent, Registrar,
-    RegistrationContext, ReleaseUsingEvent, RunModCommandEvent, ServerHost, Tag, Text,
-    TooltipEvent, UseDurationEvent,
+    CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound, DamageItemEvent,
+    Flow, Hand, Hooks, Host, HostBlockStates, HostSide, Identifier, ItemPart, ItemStack, LevelRef,
+    LightLayer, PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent, PlayerRef, RandomSource,
+    RegisterCommandsEvent, Registrar, RegistrationContext, ReleaseUsingEvent, RunModCommandEvent,
+    ServerHost, Tag, Text, TooltipEvent, UseDurationEvent,
 };
 
 pub mod runtime;
@@ -103,10 +104,10 @@ use runtime::{
     arrow_stack_count, assemble, assemble_arrow, assemble_boots, assemble_bow, assemble_chestplate,
     assemble_crossbow, assemble_elytra, assemble_excavator, assemble_fishing_rod, assemble_hammer,
     assemble_helmet, assemble_leggings, assemble_shears, assemble_shield, assemble_sickle,
-    assemble_trident, bow_shot, crossbow_shot, effective_harvest_speed, help_lines, is_area_tool,
-    lustrous_level, material, rescaled_speed_with_harvest, sickle_extra_is_target,
-    speed_with_lustrous, stats_line_with_damage, supported, tool_patch, traits_readout,
-    trident_shot,
+    assemble_trident, bow_shot, crossbow_shot, durability_adjusted_wear, durability_roll_count,
+    effective_harvest_speed, help_lines, is_area_tool, lustrous_level, material,
+    rescaled_speed_with_harvest, sickle_extra_is_target, speed_with_lustrous,
+    stats_line_with_damage, supported, tool_patch, traits_readout, trident_shot,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -167,55 +168,43 @@ impl Hooks for Mod {
     /// Attaches the tooltip Part to the assembled gear's item. `tooltip` is a scoped hook, so it
     /// is a Part method: the game asks it only for this item's stacks.
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
-        // Bound first: `registrar.item_part(registrar.item_key(id), part)` is a double `&mut`.
-        let pickaxe = r.item_key(PICKAXE);
-        r.item_part(pickaxe, GearTooltip);
-        let axe = r.item_key(AXE);
-        r.item_part(axe, GearTooltip);
-        let shovel = r.item_key(SHOVEL);
-        r.item_part(shovel, GearTooltip);
-        let hoe = r.item_key(HOE);
-        r.item_part(hoe, GearTooltip);
-        let sword = r.item_key(SWORD);
-        r.item_part(sword, GearTooltip);
-        let dagger = r.item_key(DAGGER);
-        r.item_part(dagger, GearTooltip);
-        let helmet = r.item_key(HELMET);
-        r.item_part(helmet, GearTooltip);
-        let chestplate = r.item_key(CHESTPLATE);
-        r.item_part(chestplate, GearTooltip);
-        let leggings = r.item_key(LEGGINGS);
-        r.item_part(leggings, GearTooltip);
-        let boots = r.item_key(BOOTS);
-        r.item_part(boots, GearTooltip);
-        let elytra = r.item_key(ELYTRA);
-        r.item_part(elytra, GearTooltip);
-        let hammer = r.item_key(HAMMER);
-        r.item_part(hammer, GearTooltip);
-        let excavator = r.item_key(EXCAVATOR);
-        r.item_part(excavator, GearTooltip);
-        let sickle = r.item_key(SICKLE);
-        r.item_part(sickle, GearTooltip);
-        let shears = r.item_key(SHEARS);
-        r.item_part(shears, GearTooltip);
-        let bow = r.item_key(BOW);
-        r.item_part(bow, GearTooltip);
+        // Every assembled gear item hears the tooltip and the durability
+        // wear rolls (both are scoped item hooks). Bound first:
+        // `registrar.item_part(registrar.item_key(id), part)` is a double `&mut`.
+        for id in [
+            PICKAXE,
+            AXE,
+            SHOVEL,
+            HOE,
+            SWORD,
+            DAGGER,
+            HELMET,
+            CHESTPLATE,
+            LEGGINGS,
+            BOOTS,
+            ELYTRA,
+            HAMMER,
+            EXCAVATOR,
+            SICKLE,
+            SHEARS,
+            BOW,
+            CROSSBOW,
+            SHIELD,
+            FISHING_ROD,
+            TRIDENT,
+            ARROW,
+        ] {
+            let tooltip_key = r.item_key(id);
+            r.item_part(tooltip_key, GearTooltip);
+            let wear_key = r.item_key(id);
+            r.item_part(wear_key, GearDurabilityWear);
+        }
         let bow_release = r.item_key(BOW);
         r.item_part(bow_release, BowRelease);
-        let crossbow = r.item_key(CROSSBOW);
-        r.item_part(crossbow, GearTooltip);
         let crossbow_release = r.item_key(CROSSBOW);
         r.item_part(crossbow_release, CrossbowRelease);
-        let shield = r.item_key(SHIELD);
-        r.item_part(shield, GearTooltip);
-        let fishing_rod = r.item_key(FISHING_ROD);
-        r.item_part(fishing_rod, GearTooltip);
-        let trident = r.item_key(TRIDENT);
-        r.item_part(trident, GearTooltip);
         let trident_release = r.item_key(TRIDENT);
         r.item_part(trident_release, TridentRelease);
-        let arrow = r.item_key(ARROW);
-        r.item_part(arrow, GearTooltip);
     }
 
     /// Registers the item component an assembled gear carries, before content (and so the
@@ -508,6 +497,65 @@ impl ItemPart for GearTooltip {
     }
 }
 
+/// Rolls a gear's durability traits against one wear event and returns the
+/// wear to apply. Draws come from the wearing level's own stream
+/// (`LevelRef::with_random`, in vanilla's order — upstream draws from its
+/// own stream instead, recorded in `notes.md`); a gear with no durability
+/// trait, a non-positive amount, or no readable level consumes no draw and
+/// the amount passes through untouched.
+fn adjusted_wear_for_level(
+    host: &mut dyn ServerHost,
+    level: Option<LevelRef>,
+    record: &GearRecord,
+    amount: i32,
+) -> i32 {
+    if amount <= 0 {
+        return amount;
+    }
+    let rolls = durability_roll_count(record);
+    if rolls == 0 {
+        return amount;
+    }
+    let Some(level) = level else {
+        return amount;
+    };
+    let draws = level.with_random(&mut *host, |random| {
+        (0..rolls)
+            .map(|_| random.next_float())
+            .collect::<Vec<f32>>()
+    });
+    match draws {
+        Some(draws) => durability_adjusted_wear(record, amount, &draws),
+        None => amount,
+    }
+}
+
+/// The wear-modification trait rolls (`DurabilityTraitEffect` upstream):
+/// `hook:damage_item` is the pin's mirror of upstream's `Item.damageItem`
+/// override, asked once per wear on every engine path (mining — including
+/// area extras and the sword template's per-block wear — melee hits,
+/// armour hurt, shield blocks, fishing reels, elytra falls), after
+/// Unbreaking. The aggregated traits roll sequentially in trait-list order
+/// against the running amount; the result is written back to `amount`.
+struct GearDurabilityWear;
+
+#[mod_api::horizon_part]
+impl ItemPart for GearDurabilityWear {
+    fn damage_item(&self, host: &mut dyn ServerHost, event: &mut DamageItemEvent<'_>) -> Flow {
+        let Some(record) = gear_record(event.stack) else {
+            return Flow::Continue;
+        };
+        if durability_roll_count(&record) == 0 {
+            return Flow::Continue;
+        }
+        let level = event
+            .entity
+            .and_then(|living| living.entity().level(&*host));
+        event.amount = adjusted_wear_for_level(host, level, &record, event.amount);
+        Flow::Continue
+    }
+}
+
 /// The bow's use duration when drawn: held until let go, as vanilla's
 /// bow (72000 ticks), so a right-click hold charges the bow.
 const BOW_USE_DURATION: i32 = 72_000;
@@ -767,7 +815,12 @@ fn trident_release(host: &mut dyn ServerHost, event: &mut ReleaseUsingEvent<'_>)
     let Some(velocity) = trident_shot(&record.stats, charge) else {
         return;
     };
-    let worn_damage = event.stack.damage() + 1;
+    // The throw's one wear rolls the gear's durability traits like any
+    // other (`GearTridentItem.damageItem` upstream); the glue writes it
+    // itself here, so the roll happens here too.
+    let throw_level = player.level(&*host);
+    let wear = adjusted_wear_for_level(host, throw_level, &record, 1);
+    let worn_damage = event.stack.damage() + wear as u32;
     if worn_damage >= record.stats.durability {
         return;
     }
@@ -960,11 +1013,15 @@ fn fire_ranged_shot(
     if !creative {
         // One wear on the drawn gear (the stack the release names),
         // removed when it reaches the folded durability; one arrow
-        // consumed from the carried slots.
+        // consumed from the carried slots. The wear rolls the gear's
+        // durability traits here because the glue applies it itself
+        // (upstream's `hurtAndBreak` would roll them in `damageItem`).
+        let shot_level = player.level(&*host);
+        let wear = adjusted_wear_for_level(host, shot_level, record, 1);
         if let Some(slots) = player.inventory_slots(&*host) {
             for (slot, carried) in slots {
                 if carried.same_item(event.stack) && carried.same_components(event.stack) {
-                    let damage = carried.damage() + 1;
+                    let damage = carried.damage() + wear as u32;
                     let next = if damage >= record.stats.durability {
                         None
                     } else {

@@ -1529,6 +1529,97 @@ pub fn speed_with_lustrous(
     }
 }
 
+/// One durability wear modifier a trait carries
+/// (`DurabilityTraitEffect`'s activation chance and effect scale).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DurabilityMod {
+    /// The activation chance per aggregated trait level (the jar's
+    /// `activation_chance`); the roll fires below chance × level.
+    pub chance_per_level: f32,
+    /// The fixed wear change on activation (the jar's `effect_scale`):
+    /// negative negates wear, positive adds it. It does not scale with level.
+    pub scale: i32,
+}
+
+/// The durability wear modifiers of the jar's five wear-modification traits
+/// (`silentgear_traits/<trait>.json`, one `durability` effect each):
+/// malleable and sturdy negate at 0.1/0.175 per level, flexible negates at
+/// 0.075, brittle and bending add at 0.1/0.075. Sturdy has no instance on
+/// this port's material table, so it never fires in game here; it is carried
+/// so the family table is the jar's, exactly as for the number-property
+/// traits. Every other trait id carries none.
+pub fn durability_mods(trait_id: &str) -> &'static [DurabilityMod] {
+    let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
+    match short {
+        "malleable" => &[DurabilityMod {
+            chance_per_level: 0.1,
+            scale: -1,
+        }],
+        "flexible" => &[DurabilityMod {
+            chance_per_level: 0.075,
+            scale: -1,
+        }],
+        "brittle" => &[DurabilityMod {
+            chance_per_level: 0.1,
+            scale: 1,
+        }],
+        "bending" => &[DurabilityMod {
+            chance_per_level: 0.075,
+            scale: 1,
+        }],
+        "sturdy" => &[DurabilityMod {
+            chance_per_level: 0.175,
+            scale: -1,
+        }],
+        _ => &[],
+    }
+}
+
+/// How many random draws one wear event on `record` may consume: one per
+/// durability effect on its aggregated traits, in trait-list order. The glue
+/// provisions exactly this many draws from the level stream (and none when
+/// it is 0, so gears without a wear trait neither roll nor move the stream).
+pub fn durability_roll_count(record: &GearRecord) -> usize {
+    record_traits(record)
+        .iter()
+        .map(|trait_| durability_mods(trait_.id).len())
+        .sum()
+}
+
+/// The wear `amount` a gear takes after its durability traits roll, applying
+/// them sequentially in aggregated trait order upstream-style
+/// (`TraitHelper.activateTraits` threading the running amount through
+/// `DurabilityTraitEffect.onDurabilityDamage`): a trait fires when its draw
+/// is below chance × level, adding its fixed scale to the running amount,
+/// and no trait rolls once the running amount reaches 0 (upstream's
+/// `damageTaken != 0` guard, per effect). `draws` are consumed in roll order,
+/// one per roll; a missing draw (the glue had no level stream to provision)
+/// never fires. A non-positive `amount` is returned untouched (the
+/// `damage_item` contract: 0 or less leaves the item whole).
+pub fn durability_adjusted_wear(record: &GearRecord, amount: i32, draws: &[f32]) -> i32 {
+    if amount <= 0 {
+        return amount;
+    }
+    let mut running = amount;
+    let mut draw = 0usize;
+    for trait_ in record_traits(record) {
+        if running == 0 {
+            break;
+        }
+        for wear_mod in durability_mods(trait_.id) {
+            if running == 0 {
+                break;
+            }
+            let rolled = draws.get(draw).copied();
+            draw += 1;
+            if rolled.is_some_and(|value| value < wear_mod.chance_per_level * trait_.level as f32) {
+                running += wear_mod.scale;
+            }
+        }
+    }
+    running
+}
+
 /// The stat block the carried `silentgear:pickaxe` item is defined with
 /// (vanilla's iron pickaxe components).
 pub const ITEM_STATS: GearStats = GearStats {
@@ -5913,5 +6004,133 @@ mod tests {
             speed_with_lustrous(&shears, 20.0, false, Some(0), Some(15)),
             20.0
         );
+    }
+
+    #[test]
+    fn durability_params_carry_the_jar_chances_and_scales() {
+        // Jar `silentgear_traits/*.json` durability effects (re-read this
+        // slice): chance per level and the fixed scale, one effect each.
+        let want = [
+            ("silentgear:malleable", 0.1, -1),
+            ("silentgear:flexible", 0.075, -1),
+            ("silentgear:brittle", 0.1, 1),
+            ("silentgear:bending", 0.075, 1),
+            ("silentgear:sturdy", 0.175, -1),
+        ];
+        for (id, chance, scale) in want {
+            let mods = durability_mods(id);
+            assert_eq!(mods.len(), 1, "{id}");
+            assert!((mods[0].chance_per_level - chance).abs() < 1e-6, "{id}");
+            assert_eq!(mods[0].scale, scale, "{id}");
+        }
+        assert!(durability_mods("silentgear:lustrous").is_empty());
+        assert!(durability_mods("silentgear:soft").is_empty());
+        assert!(durability_mods("silentgear:unknown").is_empty());
+    }
+
+    #[test]
+    fn iron_negation_rolls_malleable_then_flexible() {
+        // Iron main malleable 3 (chance 0.1*3 = 0.30), wood rod flexible 2
+        // (0.075*2 = 0.15), in trait-list order: each rolls on the running
+        // amount, and a hit that takes it to 0 stops the sequence
+        // (`DurabilityTraitEffect`'s damageTaken != 0 guard).
+        let iron = record("iron", "wood");
+        assert_eq!(traits_readout(&iron), "traits: malleable=3, flexible=2");
+        assert_eq!(durability_roll_count(&iron), 2);
+        assert_eq!(durability_adjusted_wear(&iron, 1, &[0.29, 0.99]), 0);
+        assert_eq!(durability_adjusted_wear(&iron, 1, &[0.29]), 0);
+        assert_eq!(durability_adjusted_wear(&iron, 1, &[0.99, 0.14]), 0);
+        assert_eq!(durability_adjusted_wear(&iron, 1, &[0.99, 0.99]), 1);
+        // Activation is strict: a draw equal to the chance does not fire.
+        assert_eq!(durability_adjusted_wear(&iron, 1, &[0.30, 0.15]), 1);
+        // Two points (the sword template's damage_per_block): both negations
+        // can land in sequence.
+        assert_eq!(durability_adjusted_wear(&iron, 2, &[0.0, 0.0]), 0);
+        assert_eq!(durability_adjusted_wear(&iron, 2, &[0.0, 0.99]), 1);
+        assert_eq!(durability_adjusted_wear(&iron, 2, &[0.99, 0.99]), 2);
+    }
+
+    #[test]
+    fn brittle_adds_wear_before_flexible_subtracts_it() {
+        // Diamond main brittle 2 (0.1*2 = 0.20, +1) precedes lustrous (no
+        // durability effect, consumes no draw) and the wood rod's flexible 2
+        // (-1 at 0.15): the running amount threads through both.
+        let diamond = record("diamond", "wood");
+        assert_eq!(
+            traits_readout(&diamond),
+            "traits: brittle=2, lustrous=1, flexible=2"
+        );
+        assert_eq!(durability_roll_count(&diamond), 2);
+        assert_eq!(durability_adjusted_wear(&diamond, 1, &[0.19, 0.99]), 2);
+        assert_eq!(durability_adjusted_wear(&diamond, 1, &[0.19, 0.14]), 1);
+        assert_eq!(durability_adjusted_wear(&diamond, 1, &[0.99, 0.14]), 0);
+        assert_eq!(durability_adjusted_wear(&diamond, 1, &[0.99, 0.99]), 1);
+        assert_eq!(durability_adjusted_wear(&diamond, 1, &[0.20, 0.15]), 1);
+        // On a two-point wear (sword/dagger template) brittle still adds first.
+        let mut sword = record("diamond", "wood");
+        sword.gear_type = SWORD.to_owned();
+        assert_eq!(durability_adjusted_wear(&sword, 2, &[0.19, 0.99]), 3);
+        assert_eq!(durability_adjusted_wear(&sword, 2, &[0.99, 0.14]), 1);
+    }
+
+    #[test]
+    fn gold_negation_uses_its_aggregated_levels() {
+        // Gold main malleable 1 (0.10), wood rod flexible 2 (0.15); soft and
+        // the ratio-filtered brilliant carry no durability effect and consume
+        // no draw, so exactly two draws drive a wear event.
+        let gold = record("gold", "wood");
+        assert_eq!(durability_roll_count(&gold), 2);
+        assert_eq!(durability_adjusted_wear(&gold, 1, &[0.09, 0.99]), 0);
+        assert_eq!(durability_adjusted_wear(&gold, 1, &[0.5, 0.14]), 0);
+        assert_eq!(durability_adjusted_wear(&gold, 1, &[0.5, 0.5]), 1);
+    }
+
+    #[test]
+    fn a_diamond_rod_pickaxe_rolls_brittle_alone() {
+        // Diamond main + diamond rod: brittle instances 2+5 over divisor
+        // min(4/2, 2) = 2 -> round(7/2) = 4 (chance 0.1*4 = 0.40); lustrous
+        // 1+4 -> round(5/2) = 3. No flexible anywhere, so wear only ever
+        // stays or grows: the opposite-sign leg's gear.
+        let diamond = record("diamond", "diamond");
+        assert_eq!(traits_readout(&diamond), "traits: brittle=4, lustrous=3");
+        assert_eq!(durability_roll_count(&diamond), 1);
+        assert_eq!(durability_adjusted_wear(&diamond, 1, &[0.39]), 2);
+        assert_eq!(durability_adjusted_wear(&diamond, 1, &[0.40]), 1);
+        assert_eq!(durability_adjusted_wear(&diamond, 1, &[0.99]), 1);
+    }
+
+    #[test]
+    fn a_gear_with_no_durability_trait_wears_exactly() {
+        // Stone main (ancient only) + leather rod (no trait instances in a
+        // used section): no durability effect exists, so draws are never
+        // consulted and the wear amount passes through untouched. The lone
+        // ancient instance aggregates over divisor min(1/2, 1) = 0.5, so
+        // round(1/0.5) = 2 (upstream `computeTraits`).
+        let stone = record("stone", "leather");
+        assert_eq!(traits_readout(&stone), "traits: ancient=2");
+        assert_eq!(durability_roll_count(&stone), 0);
+        assert_eq!(durability_adjusted_wear(&stone, 1, &[0.0]), 1);
+        assert_eq!(durability_adjusted_wear(&stone, 2, &[0.0, 0.0]), 2);
+        assert_eq!(durability_adjusted_wear(&stone, 1, &[]), 1);
+    }
+
+    #[test]
+    fn a_zero_or_negative_wear_amount_is_untouched() {
+        // `damage_item`'s contract: 0 or less leaves the item whole; the
+        // trait sequence never rolls on a non-positive amount.
+        let iron = record("iron", "wood");
+        assert_eq!(durability_adjusted_wear(&iron, 0, &[0.0, 0.0]), 0);
+        assert_eq!(durability_adjusted_wear(&iron, -1, &[0.0, 0.0]), -1);
+    }
+
+    #[test]
+    fn exhausted_draws_never_activate_a_trait() {
+        // The glue provisions one draw per durability roll; a missing draw
+        // (no level stream to draw from) leaves that trait unfired rather
+        // than guessing.
+        let iron = record("iron", "wood");
+        assert_eq!(durability_adjusted_wear(&iron, 1, &[]), 1);
+        assert_eq!(durability_adjusted_wear(&iron, 1, &[0.99]), 1);
+        assert_eq!(durability_adjusted_wear(&iron, 2, &[0.0]), 1);
     }
 }

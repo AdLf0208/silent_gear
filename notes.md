@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.24**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.25**): Horizon **`7ec3f5b46c2cd06bff377e8080bffef3e7edff19`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -147,11 +147,18 @@ and recorded tested/blocked/deferred in the traits section below. **0.2.24
 (lustrous, below)**: gap 3's hardcoded break-speed trait — `+4*level*light/15`
 in `player_break_speed` at the player's block position (diamond pickaxe:
 stone in exactly 4 ticks at sky 15 vs exactly 6 in a sealed darkness box,
-proven in game; a diamond sword carries no lustrous). The other
-tools/armour, grading, salvage,
-compound parts/recipe types, the blueprint book and the gear-slot system
-are the gap list below (gaps 2–8 stay open; the item-level enchantment
-value remains, see the gap list).
+proven in game; a diamond sword carries no lustrous). **0.2.25
+(durability + recut, below)**: re-cut at pin `7ec3f5b` (125 tests green
+before any new behaviour, zero glue adaptations), the five curios slot
+surfaces re-probed at `7ec3f5b` — all still absent, rows stay
+`blocked(no mod-slot surface)` — and gap 3's wear-modification trait
+family landed: malleable/flexible/brittle/bending (sturdy carried, no
+instance on this table) roll sequentially per wear event in the pin's
+`damage_item` hook (iron pickaxe malleable=3+flexible=2: 20 stone breaks
+wear strictly under 20 parsed; stone+leather no-trait control exactly
+20; diamond+diamond brittle=4: over 40 wear over 40 breaks parsed).
+Every prior exact-wear leg is re-derived to deterministic per-family
+bounds in the durability section below.
 
 **Why this mod now:** the rank-0 deep mechanics slice the campaign queue
 dispatched as wave 6 (`ports/_shared/queue/repin-wave-resume.md`, `sg-1d63e0a`),
@@ -4315,7 +4322,7 @@ tested/blocked/deferred per surface in notes. Unit 118-122, red-first TDD.
 |---|---|
 | number_property_modifier (harvest_speed surface) | tested (EN pristine 4 ticks, EO worn 5 ticks at ratio 0.5, EP condition-off readout; EF-EK/EL + prior legs green same run) |
 | number_property_modifier (armor/ranged/attack/enchantment/draw surfaces) | blocked(no dynamic worn-stat recalc surface at assembly — bonuses are ratio-dynamic upstream and this port's patches are static; pure mechanism carried + unit-tested) |
-| durability | gated PRESENT (destroyed_block + set_damage + with_random), deferred — RNG wear would churn every prior exact-wear leg |
+| durability | tested in 0.2.25 (damage_item hook; every prior exact-wear leg re-derived to deterministic bounds — see the durability section) |
 | lustrous (hardcoded break speed) | tested in 0.2.24 (EQ lit 4 ticks / dark 6 parsed, ER sword traits-line lustrous-absent; every diamond-main harvest leg re-derived, see the lustrous section) |
 | ancient (hardcoded XP) | gated PRESENT (hook:break_block.exp_to_drop), deferred |
 | attribute | blocked(no reachable instance — bastion setting-section/curios, flutter feather-main vs fletching, others absent from table) |
@@ -4485,41 +4492,228 @@ Unit 122 -> 125, red-first TDD. Curios rows unchanged
 | Family | Status |
 |---|---|
 | lustrous (hardcoded break speed) | tested (EQ lit 4 / dark 6 ticks parsed with player-cell light parsed both rigs; ER sword traits-line lustrous-absent parsed; CX shears cobweb 5 at rule 20+4; SELFTEST inverts EQ, EXIT:1) |
-| durability, ancient | gated PRESENT, deferred — unchanged from traits slice |
+| durability | tested in 0.2.25 (see the durability section) | ancient gated PRESENT, deferred — unchanged |
 | all other Gap 3 families | unchanged (blocked per the traits coverage table) |
 | curios bracelet/necklace | blocked(no mod-slot surface) — unchanged, not retried |
 
+## Durability: the wear-modification trait family + recut to 7ec3f5b (0.2.25, 2026-12-14)
+
+Gap 3's third landed family, and the standing pin obligation this slice
+started with. Evidence: `../_shared/evidence/silentgear/durability/`
+(`gate.md` logged before any code: upstream semantics, pin gate, curios
+re-probe; `pin-gate-probe.log`, recut/ladder logs, `e2e-default.log`,
+`e2e-selftest.log`, `probe-cobweb*.log`).
+
+### Recut 11cd443 -> 7ec3f5b (before any new behaviour)
+
+Manifest `[native] horizon` `11cd4438…` -> `7ec3f5b46c2cd06bff377e8080bffef3e7edff19`
+(recorded in `version-check.log`: before 0.2.24 @11cd443, 189,665 B,
+`3e0ac354…`; 0.2.25 verified unused). At the new pin with no code change
+the forwarded unit suite passed **125/125** (`recut-test2.log`) and the
+package rebuilt (`98068566…` recut-only candidate) — the additive delta
+forced **zero glue adaptations**. Forwarded-first per step; the one
+exceptions are recorded in the slice report (fresh `cargo-horizon-mod`
+built from the pin after the stale binary's `calls` refusal, local
+`.horizon/sdk` population for the forwarded test sync, fits in a local
+slot lease as it is not a forwarded step kind).
+
+### Curios re-probe at 7ec3f5b — all five surfaces still absent
+
+Re-probed per part before other work (`pin-gate-probe.log`): (1) no
+slot-type registration trait (244 traits contain no slot/accessory
+registrar); (2) `mod_slot_will_change`/`mod_slot_changed` are still
+owner-called notifications only ("the game does not know these slots",
+`ModSlotsServerHost` exposes only the two dispatch calls); (3) no engine
+storage/readback — `player_inventory_slots` numbering still ends at 42
+saddle; (4) `can_equip` slot names are still the vanilla `EquipmentSlot`
+set; (5) `inventory_tick` slot numbers are still `Inventory`'s
+(0-35, armour 100-103, off hand -106); named-group modifiers still do
+not evaluate. No `curio`/`accessory` hook id exists in the 854-hook
+surface. Verdicts unchanged per part: bracelet and necklace both
+`blocked(no mod-slot registration/storage/readback surface at 7ec3f5b
+for slot "<slot>")`. No curios code written.
+
+### Durability gate (before code)
+
+Upstream (`DurabilityTraitEffect.java:53-69`, `Trait.java:170-176`,
+`TraitHelper.java:52-72`, `GearHelper.java:342-365`, jar params re-read):
+chance = activation_chance × aggregated level per damage event, fixed
+scale ±1 on activation, applied sequentially in trait-list order
+threading the running amount, never rolled once the running amount
+reaches 0 (`damageTaken != 0` guard per effect). Jar params: malleable
+0.1/−1, flexible 0.075/−1, brittle 0.1/+1, bending 0.075/+1, sturdy
+0.175/−1 (sturdy has no used-section instance on this port's table —
+carried in the params table, never fires here).
+
+Pin surface re-verified at `7ec3f5b`: **`hook:damage_item`** (also
+present at 11cd443) — the pin's mirror of upstream's `Item.damageItem`
+override: ItemPart-scoped, server, mutable `amount`, asked once per wear
+on every `hurtAndBreak` path (mining incl. area extras and the sword
+template's `damage_per_block` 2, melee hits, armour hurt, shield
+blocks, fishing reels, elytra falls), after Unbreaking;
+`ItemStack::damage`/`set_damage`, `LevelRef::with_random` +
+`LegacyRandom::next_float` present. `hook:armor_hurt` sits before
+Unbreaking in the same engine path and is deliberately not also hooked
+(that would double-apply).
+
+Recorded deviations: (a) RNG stream — upstream draws from Silent Gear's
+own `RandomSource`; the pin's only redraw surface is the level stream,
+so trait draws move it where upstream's do not (per-event distribution
+identical). (b) Order vs Unbreaking — the pin applies Unbreaking
+before `damage_item`, upstream traits first; identical for unenchanted
+gear (every harness leg), different for enchanted gear. (c) Upstream's
+`maxDamage − damage − 1` broken-state clamp is not reproduced: at this
+pin gears break vanilla-style at max damage, as in every prior slice;
+negation near max simply extends life. (d) This port's own manual wear
+writes (ranged release, trident throw) roll traits in the glue at the
+write site, where upstream's `hurtAndBreak` would roll them in
+`damageItem` — same distribution, recorded.
+
+### Landed scope
+
+- Runtime (`src/runtime.rs`): `DurabilityMod` + `durability_mods` (the
+  five jar param rows), `durability_roll_count` (rolls one wear event
+  may consume, trait-list order), `durability_adjusted_wear` (pure
+  sequential roll over the aggregated traits, draws injected; zero
+  guard, strict `<`, missing draw never fires, non-positive amount
+  untouched). 8 new tests (125 -> 133, red first: 38 missing-function
+  errors forwarded).
+- Glue (`src/lib.rs`): `GearDurabilityWear` ItemPart attached to all 21
+  gear items in `register` (now one loop over the gear item ids);
+  `damage_item` writes the adjusted amount back. The two manual wear
+  writes (`fire_ranged_shot`, `trident_release`) roll through
+  `adjusted_wear_for_level` (level-stream draws, provisioned at exactly
+  `durability_roll_count`; no level / no trait => amount untouched, no
+  draw consumed).
+- Bump 0.2.25 in `horizon-mod.toml` + `Cargo.toml` (verified unused).
+
+### Blast radius: every prior exact-wear leg re-derived (all green same run)
+
+Wear per break is now stochastic within deterministic bounds, by gear
+family (amount = engine base wear for the break):
+
+| Family | Per-break bound | Legs re-derived |
+|---|---|---|
+| iron/gold neg-only (malleable+flexible), amount 1 | 0..1 | C, J, Q, X, BR/BS/BT (cum 0..1/0..10/0..19), CA/CB, CJ/CL, CS/CU/glow/row shears (cum 0..1..0..4), EN pristine, CY/DF/EJ/EK bow shots (cum 0..1..0..3), DG iron crossbow, EL |
+| iron neg-only, amount 2 (sword/dagger template) | 0..2 (cum 0..4) | AE/AF, AL/AM |
+| diamond brittle2+flexible2, amount 1 | 0..2 | F, H, M, N (cum ≤4), T, U (cum ≤4), AA, AB (cum ≤4), BV/BW (cum ≤20), CD/CE/CF (cum ≤20/≤38), CN/CX diamond shears (cum ≤2/≤4/≤6), diamond bow/crossbow manual shots |
+| diamond brittle2+flexible2, amount 2 | 1..3 (cum 2..6) | AH/AI, AO/AP |
+| gold (malleable1+flexible2) | 0..1 | EN [0,1]; EO reworked to a parsed target: break until damage == 13 exactly (increments ≤1), ticks 5 at ratio 13/32 (speed 9.81), final damage [13,14] |
+| no durability trait (stone+leather, ancient only) | exact | ET (new): == 20 over 20 breaks |
+| burn/timeout digs (no break completes) | exact unchanged | every burn/timeout assert now compares against the previous leg's captured damage (no wear event fires without a completed wear) |
+| fishing pre-bite water reel (amount-0 phase) | exact 0 | EA2 unchanged (zero guard passes amount 0 through) |
+| shield blocks (amount ≈4/hit engine) | ≥1/hit deterministic | DU assert unchanged in substance (wear > 0; negations can remove at most 2 of a 4-point hit) |
+
+Exact parsed values from the 0.2.25 run are in `e2e-default.log`
+(`damage check` lines and the ES/ET/EU totals below); no assertion was
+weakened beyond these stated bounds — tick and drop assertions are
+byte-identical.
+
+### In-game proof (0.2.25, launcher-built at 7ec3f5b, headless — no screenshot)
+
+`durability/e2e-default.log` PASS + `EXIT:0`, one run (control game
+refuses the ids): ES iron pickaxe traits parsed exact
+`traits: malleable=3, flexible=2`, **wear 13** over 20 stone breaks
+(bound ≤19, expectation 11.9); ET stone+leather traits parsed exact
+`traits: ancient=2`, **wear exactly 20** over 20 breaks; EU
+diamond+diamond traits parsed exact `traits: brittle=4, lustrous=3`,
+**wear 55** over 40 breaks (bound >40, expectation 56). EO gold:
+pristine damage bound held, 19 wear breaks to parsed damage **13**,
+worn stone exactly **5 ticks**, final damage **14**. EQ diamond
+pickaxe: lit stone exactly **4 ticks** (damage 1), dark stone exactly
+**6 ticks** (damage 2); ER diamond sword traits exact
+`traits: brittle=2, flexible=2`. EN/EO/EP and EF-EK/EL green in the
+same run; shield DU wear parsed 22 (>0 asserted). `e2e-selftest.log`:
+FAIL at ES (`iron wear after 20 stone breaks is 11, expected >= 20`
+inverted) + `EXIT:1`, after every prior leg passed.
+
+Harness findings (not product defects; runs preserved): run 1 failed
+at AF (iron sword cobweb `drops:{}`); a vanilla-vs-silentgear probe
+(`probe-cobweb-local.log`) drops string with both swords at this pin,
+and the rerun passed AF — recorded flake, no harness change for it.
+Run 2 failed at CE ground-drop counting (player picked up 2/9 dirt
+before the snapshot; preserved as `e2e-default-run2-ce.txt`): the six
+wall ground-count sites (BS/BT/BW/CB/CE/CF) now account
+ground + inventory delta. The ES/ET/EU loops clear drops per break
+(run 1 of SELFTEST merged a ground cobble, `drops:2`; preserved as
+`e2e-selftest-run1-dropmerge.txt`).
+
+Launcher route: released launcher 0.2.109 refuses the pin SDK
+(`calls.json: unknown asset kind "calls"`, exit 10 — campaign blocker,
+HANDOVER repin section). The e2e legs ran with a launcher built from
+the pin checkout in a slot (forwarded build after installing
+`libfontconfig1-dev` + `libxkbcommon-dev`/`libxcb1-dev` on the remote;
+local build blocked by a stalled crates.io fetch), driven through a
+patched copy of `launcher-game.sh` kept in the evidence dir
+(`launcher-game-pin.sh`, pin-built binary sha256 `e74fe449…`; the
+561 MB binary copy was removed after the legs — the remote pin target
+retains its build). Shared tooling and the shared launcher dir were
+not modified.
+
+### Package (0.2.25)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 193,654 | `7add5a9a69aec22500bb1bdd6bd5e6da205bafd336aaeee9db9b60d4c4e9e98e` |
+
+319 entries (code-only slice), no packed `Cargo.lock`. Publishable:
+**yes** by licence (MIT, rank 0) and by the green ladder + in-game run;
+not published by this slice (the orchestrator appends it via the
+publisher; registry entry untouched). The recut-only candidate at
+0.2.24 (`98068566…`, pin-only change, 125 tests green before new
+behaviour) is superseded by this 0.2.25 — publishable had durability
+landed nowhere, as a pin recut with zero behaviour change.
+
+### Changelog (0.2.25)
+
+Recut at pin `7ec3f5b` (from `11cd443`, zero glue adaptations, 125
+tests green before new behaviour) and the durability trait family:
+malleable/flexible negate wear and brittle/bending add wear, rolled
+sequentially per wear event in trait-list order in the pin's
+`damage_item` hook (and at this port's own ranged/trident wear writes),
+upstream's `Item.damageItem` point. An iron pickaxe (malleable=3,
+flexible=2) breaks stone 20 times for strictly under 20 wear (parsed);
+a stone+leather control with no durability trait wears exactly 20; a
+diamond+diamond pickaxe (brittle=4) wears over 40 over 40 breaks.
+Every prior exact-wear leg re-derived to deterministic bounds. Curios
+bracelet/necklace re-probed at `7ec3f5b`: all five slot surfaces still
+absent, rows stay blocked(no mod-slot surface). Unit 125 -> 133,
+red-first TDD.
+
+### Coverage (durability slice)
+
+| Family | Status |
+|---|---|
+| durability negation (malleable, flexible) | tested (ES parsed <20/20, per-leg bounds same run) |
+| durability extra wear (brittle, bending) | tested for brittle (EU parsed >40/40; diamond legs bounds same run); bending carried + unit-tested, no in-game gear carries it on this table (gold rod) — same bounds code path as brittle, opposite sign |
+| sturdy | blocked(no used-section instance on this port's material table — carried params + unit table test only) |
+| no-durability-trait control | tested exact (ET ==20/20 parsed) |
+| curios bracelet/necklace | blocked(no mod-slot surface at 7ec3f5b — re-probed, unchanged) |
+| all other Gap 3 families | unchanged (blocked/deferred per the traits coverage table) |
+
 ## Next slice
-Gap 3 — **durability, the wear-modification trait family** (the
-traits derivation's gated-PRESENT deferred family; gap 3 above).
-Family: `DurabilityTraitEffect` wear negation/extra (malleable,
-flexible, brittle, bending, sturdy) — chance per damage event,
-applied sequentially in trait order upstream. Why it fits the tier:
-the surface is present at this pin (`hook:player_destroyed_block` +
-`ItemStack::set_damage` + `LevelRef::with_random` /
-`LegacyRandom::next_float`, derivation.md), and the trait carry from
-0.2.23 already aggregates every level it needs. First step of that
-slice is the standing pin obligation, not new behaviour: re-cut this
-package at the new pin `7ec3f5b` (the pin moved mid-slice, 2026-12-14
-ruling) and re-probe the five absent curios slot surfaces in
-`../_shared/evidence/silentgear/curios/derivation.md` before other
-work; curios rows stay `blocked(no mod-slot surface)` unless the
-re-probe finds one. In-game assertion that proves durability: an
-iron pickaxe (malleable=1 main + flexible=2 rod — negation chances
-from the jar params) breaks stone 20 times in survival in one run and
-the parsed total wear is strictly below 20 while a same-run control
-gear with no durability trait (diamond, brittle=2 is an *extra*-wear
-trait — use its parsed wear as the opposite-sign leg) reads at/above
-its deterministic expectation, with the SELFTEST point inverting the
-wear bound; every prior exact-wear leg must be re-derived
-statistically or scoped to gears with no durability trait (that
-rework is the slice's blast radius and must be stated per leg, not
-weakened silently). Tier `deep`. The ancient XP family (gated
-PRESENT via `hook:break_block.exp_to_drop`) follows after durability.
+Gap 3 — **ancient, the hardcoded XP trait** (the traits derivation's
+gated-PRESENT deferred family; gap 3 above). Family: stone main carries
+ancient L1 (definition condition `gear_type = tool`, met by a stone
+pickaxe; aggregation over stone-main + wood-rod parts gives ancient=1).
+Upstream (`GearEvents.java:231-258`, `Const.java` 0.25/level XP boost —
+re-derive exact formula from the clone first): breaking a block with an
+ancient gear multiplies/adds experience by trait level. Why it fits the
+tier: the surface is present at this pin (`hook:break_block` carries
+mutable `exp_to_drop`, and this port's `break_block` hook already reads
+the acting player's held gear there), and the trait carry from 0.2.23
+aggregates the level. Concrete in-game assertion for that slice: a
+stone+wood pickaxe (traits line parsed `ancient=1, flexible=2`) and a
+same-run iron control break the same XP-yielding ore block (choose one
+whose 26.3 exp sample is deterministic under the pin's sampling, e.g.
+via the `exp_to_drop` value the hook sees — derive in gate) in survival;
+parsed experience gained (ctl state / break reply exp field, whichever
+the pin exposes — gate it) is strictly higher with the ancient gear,
+with the SELFTEST point inverting the comparison. Tier `deep`.
 
 ## Skills
 
-Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-review, rust-port
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
 
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` were run before
 hand-back (see the ladder above); `#[expect(…, reason = "…")]` is used only where the injected

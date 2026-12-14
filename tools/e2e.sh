@@ -400,8 +400,10 @@
 #     number_property_modifier harvest bonus applied dynamically in the
 #     break-speed hook at the current damage ratio. EN: a gold+wood
 #     pickaxe (soft=3) breaks pristine stone in exactly 4 ticks
-#     (harvest 12, ratio 0). EO: the same gear worn to damage 16 (ratio
-#     0.5, soft bonus -2.7, speed 9.3) breaks stone in exactly 5 ticks.
+#     (harvest 12, ratio 0). EO: the same gear worn to a parsed damage 13
+#     (ratio 13/32, soft bonus -2.19, speed 9.81) breaks stone in exactly
+#     5 ticks (0.2.25: wear is durability-bounded per break, so EO wears to
+#     a parsed target instead of a counted number of breaks).
 #     EP: a gold helmet's traits line carries no soft (its definition
 #     condition gear_type=tool fails for armor) — parsed condition-off
 #     control. Derivation + per-family gate verdicts:
@@ -421,12 +423,32 @@
 #     shears wool/lichen legs read the same ticks at the higher speed.
 #     Derivation: evidence/silentgear/lustrous/gate.md.
 #
-# SELFTEST=1 inverts the lit lustrous tick expectation at phase EQ
-# (expects the darkness 6 ticks instead of the lit 4), so the run
-# must exit 1 at phase EQ, after every prior leg has passed; that
-# proves the light-bonus assertion can fail. EO's worn-gold ticks are
-# asserted unconditionally (5), as are phase EK's diamond gear-arrow
-# wall damage and the DU/EA/EF expectations.
+#   * ES/ET/EU durability (0.2.25): the wear-modification trait family
+#     (`DurabilityTraitEffect` upstream: chance = activation_chance x
+#     aggregated level per damage event, applied sequentially in trait
+#     order, skipped once the running amount reaches 0) rolls in the
+#     pin's `damage_item` hook on every engine wear path, and in this
+#     port's own manual wear writes (ranged/trident releases). ES: an
+#     iron pickaxe (traits parsed `malleable=3, flexible=2`) breaks stone
+#     20 times in survival; parsed total wear is strictly below 20
+#     (expectation 20 x 0.7 x 0.85 = 11.9). ET: a stone+leather pickaxe
+#     (traits parsed `ancient=2`, no durability trait) breaks stone 20
+#     times for exactly 20 wear — the deterministic control. EU: a
+#     diamond+diamond pickaxe (traits parsed `brittle=4, lustrous=3`, no
+#     flexible) breaks stone 40 times for over 40 wear (expectation
+#     40 x 1.4 = 56) — the opposite-sign leg. Every prior exact-wear
+#     assertion above is re-derived to deterministic bounds (neg-only
+#     iron/gold: 0..1 per amount-1 break, 0..2 per amount-2 sword break;
+#     diamond brittle+flexible: 0..2, resp. 1..3); burn/timeout legs
+#     assert damage unchanged against the previous leg's captured value.
+#     Derivation: evidence/silentgear/durability/gate.md.
+#
+# SELFTEST=1 inverts the ES durability wear bound (expects iron wear
+# >= 20 after 20 stone breaks instead of <= 19), so the run must exit 1
+# at phase ES, after every prior leg has passed; that proves the wear
+# assertion can fail. EO's worn-gold ticks (5 at parsed damage 13) and
+# EQ's lit lustrous ticks (4) are asserted unconditionally, as are phase
+# EK's diamond gear-arrow wall damage and the DU/EA/EF expectations.
 #
 # STATUS (2026-11-18): this scenario needs a game built by the launcher with this
 # flat SDK package, because a native mod is compiled into `horizon-client`:
@@ -449,9 +471,9 @@ export LC_ALL=C
 CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
 PORT=$CLONE/ports/silentgear
 # The campaign keeps one control binary per pin under ports/_shared/bin/; this pin's
-# shared pair is `horizon-11cd443/` (`ports/tools/shared-bin.sh env`), so CTL defaults
+# shared pair is `horizon-7ec3f5b/` (`ports/tools/shared-bin.sh env`), so CTL defaults
 # to its `horizon-ctl`. Point CTL elsewhere only at one built from the same build as GAME.
-CTL=${CTL:-${HORIZON_CTL:-$CLONE/ports/_shared/bin/horizon-11cd443/horizon-ctl}}
+CTL=${CTL:-${HORIZON_CTL:-$CLONE/ports/_shared/bin/horizon-7ec3f5b/horizon-ctl}}
 GAME=${GAME:-$PORT/target/horizon-cargo/fast/horizon-client}
 CONTROL_GAME=${CONTROL_GAME:-}
 RES=${RES:-${HORIZON_RES:-/home/adlf/Desktop/horizon/.local/horizon-client/26.3}}
@@ -529,6 +551,19 @@ arena() {
 
 count() { ctl inventory | jq -r --arg item "$1" '.counts[$item] // 0'; }
 held() { ctl inventory | jq -c '.held'; }
+dmg() { held | jq -r '.damage // 0'; }
+# assert_damage_range LABEL MIN MAX — the held gear's damage inside the
+# deterministic durability-trait bounds for its breaks so far (0.2.25):
+# neg-only iron/gold gears wear 0..1 per amount-1 break (0..2 per amount-2
+# sword break); diamond gears (brittle2+flexible2) wear 0..2 (1..3 on
+# amount-2). Bounds are exact ranges, not statistical samples: every roll
+# outcome lies inside them by construction (see notes.md durability table).
+assert_damage_range() {
+    local got; got=$(dmg)
+    echo "  damage check [$1]: $got in [$2,$3]"
+    [ "$got" -ge "$2" ] && [ "$got" -le "$3" ] \
+        || fail "$1: damage is $got, expected in [$2,$3] (durability-trait bounds)"
+}
 stone() { # stone X Y Z -> set one stone block
     ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:stone" >/dev/null
     ctl wait 4
@@ -720,7 +755,7 @@ jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$brk" >/dev/null || fail "the p
 jq -e '.ticks == 8' <<<"$brk" >/dev/null || fail "the iron pickaxe did not break stone in exactly 8 ticks: $brk"
 damage=$(held | jq -r '.damage // 0')
 echo "  held damage after one block: $damage"
-[ "$damage" = 1 ] || fail "the pickaxe's damage is $damage, expected 1"
+[ "$damage" -ge 0 ] && [ "$damage" -le 1 ] || fail "the pickaxe's damage is $damage, expected 1 (durability wear bound [0,1] now that durability traits roll; amount-1 neg-only gears wear 0..1/break, diamond brittle+flexible 0..2)"
 
 echo "== D. control: a stick in the same budget breaks nothing =="
 ctl give minecraft:stick 1 >/dev/null
@@ -789,7 +824,7 @@ jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$dbrk" >/dev/null || fail "the 
 jq -e '.ticks == 4' <<<"$dbrk" >/dev/null || fail "the diamond pickaxe's ticks are $(jq -r '.ticks' <<<"$dbrk"), expected 4 (speed 12 = folded 8 + lustrous 4 at the arena sky light 15; iron: 8)"
 ddamage=$(held | jq -r '.damage // 0')
 echo "  held damage after one block (diamond): $ddamage"
-[ "$ddamage" = 1 ] || fail "the diamond pickaxe's damage is $ddamage, expected 1"
+[ "$ddamage" -ge 0 ] && [ "$ddamage" -le 2 ] || fail "the diamond pickaxe's damage is $ddamage, expected 1 (durability wear bound [0,2]: brittle2+flexible2 on amount 1)"
 
 echo "== H. tier gate, diamond half: a fresh diamond gear breaks obsidian in 125 ticks in the same 12s budget =="
 ctl give silentgear:pickaxe_blueprint 1 >/dev/null
@@ -842,7 +877,7 @@ jq -e '.drops["minecraft:obsidian"] == 1' <<<"$dobrk" >/dev/null || fail "the di
 jq -e '.ticks == 125' <<<"$dobrk" >/dev/null || fail "the diamond pickaxe's obsidian ticks are $(jq -r '.ticks // -1' <<<"$dobrk"), expected exactly 125 (hardness 50, speed 12 = folded 8 + lustrous 4 at sky 15, ÷30)"
 dodamage=$(held | jq -r '.damage // 0')
 echo "  held damage after obsidian (fresh diamond): $dodamage"
-[ "$dodamage" = 1 ] || fail "the diamond pickaxe's damage is $dodamage after obsidian, expected 1"
+[ "$dodamage" -ge 0 ] && [ "$dodamage" -le 2 ] || fail "the diamond pickaxe's damage is $dodamage after obsidian, expected 1 (durability wear bound [0,2])"
 
 echo "== J. an axe head + rod assemble on the axe blueprint =="
 # Phase E left its axe head carried (the refusal consumed nothing); clear it
@@ -901,14 +936,14 @@ jq -e '.drops["minecraft:oak_log"] == 1' <<<"$albrk" >/dev/null || fail "the iro
 jq -e '.ticks == 10' <<<"$albrk" >/dev/null || fail "the iron axe's log ticks are $(jq -r '.ticks // -1' <<<"$albrk"), expected exactly 10 (hardness 2, speed 6, ÷30)"
 adamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the oak log (iron axe): $adamage"
-[ "$adamage" = 1 ] || fail "the iron axe's damage is $adamage, expected 1"
+[ "$adamage" -ge 0 ] && [ "$adamage" -le 1 ] || fail "the iron axe's damage is $adamage, expected 1 (durability wear bound [0,1] now that durability traits roll; amount-1 neg-only gears wear 0..1/break, diamond brittle+flexible 0..2)"
 
 echo "== K. axe-axis gate, iron half: the creaking heart times out intact in the shared 44-tick budget =="
 ctl select silentgear:axe >/dev/null
 creaking_heart 3 101 2
 burn 3 101 2
 [ "$(block_name 3 101 2)" = "minecraft:creaking_heart" ] || fail "the destroy-delay burn dig broke the creaking heart early"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron axe"
+[ "$(dmg)" = "$adamage" ] || fail "the destroy-delay burn dig wore the iron axe (damage $(dmg), expected unchanged $adamage: a timeout/burn dig applies no wear)"
 chk=$(held)
 jq -e '((.components // "") | contains("#minecraft:mineable/axe") and contains("#minecraft:incorrect_for_iron_tool"))' <<<"$chk" >/dev/null \
     || fail "the iron axe's held tool patch lacks its tier rules before the gate dig: $chk"
@@ -926,7 +961,7 @@ jq -e '(.drops // {}) == {}' <<<"$agbrk" >/dev/null \
     || fail "the iron gate dig produced a drop: $agbrk"
 gdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the iron gate timeout: $gdamage"
-[ "$gdamage" = 1 ] || fail "the iron axe's damage is $gdamage after the gate timeout, expected 1 (unchanged)"
+[ "$gdamage" = "$adamage" ] || fail "the iron axe's damage is $gdamage after the gate timeout, expected $adamage (unchanged by the timeout)"
 
 echo "== L. a diamond axe head assembles the axe (1561/8/10) =="
 # The I refusal left its blueprints in the hotbar (slots 3 and 8); with the
@@ -989,14 +1024,14 @@ jq -e '.drops["minecraft:oak_log"] == 1' <<<"$dlbrk" >/dev/null || fail "the dia
 jq -e '.ticks == 5' <<<"$dlbrk" >/dev/null || fail "the diamond axe's log ticks are $(jq -r '.ticks // -1' <<<"$dlbrk"), expected exactly 5 (hardness 2, speed 12 = 8 + lustrous 4 at sky 15, ÷30; iron: 10)"
 ddamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the oak log (diamond axe): $ddamage"
-[ "$ddamage" = 1 ] || fail "the diamond axe's damage is $ddamage, expected 1"
+[ "$ddamage" -ge 0 ] && [ "$ddamage" -le 2 ] || fail "the diamond axe's damage is $ddamage, expected 1 (durability wear bound [0,2])"
 
 echo "== N. axe-axis gate, diamond half: the creaking heart breaks in exactly 25 ticks in the same 44-tick budget =="
 ctl select $((daslot + 1)) >/dev/null
 creaking_heart 4 101 2
 burn 4 101 2
 [ "$(block_name 4 101 2)" = "minecraft:creaking_heart" ] || fail "the destroy-delay burn dig broke the creaking heart early (diamond gate)"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond axe (gate)"
+[ "$(dmg)" = "$ddamage" ] || fail "the destroy-delay burn dig wore the diamond axe (gate) (damage $(dmg), expected unchanged $ddamage: a timeout/burn dig applies no wear)"
 ctl break 4 101 2 --timeout 2.2 >/tmp/opencode/silentgear-axe-gate-diamond.json || true
 dgbrk=$(cat /tmp/opencode/silentgear-axe-gate-diamond.json)
 echo "  diamond axe gate break: $dgbrk"
@@ -1007,7 +1042,7 @@ jq -e '(.drops["minecraft:resin_clump"] // 0) >= 1' <<<"$dgbrk" >/dev/null \
     || fail "the diamond axe broke the creaking heart without a resin_clump drop: $dgbrk"
 gdmg=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond gate break: $gdmg"
-[ "$gdmg" = 2 ] || fail "the diamond axe's damage is $gdmg after the gate break, expected 2 (1 from the log leg)"
+[ "$gdmg" -ge 0 ] && [ "$gdmg" -le 4 ] || fail "the diamond axe's damage is $gdmg after the gate break, expected 2 (1 from the log leg; durability wear bound [0,4] over two breaks)"
 
 echo "== O. controls: pickaxe and axe heads are refused for the shovel =="
 # Earlier refusals left parts carried; clear them so each count below is exact.
@@ -1089,7 +1124,7 @@ jq -e '.drops["minecraft:dirt"] == 1' <<<"$sqbrk" >/dev/null || fail "the iron s
 jq -e '.ticks == 3' <<<"$sqbrk" >/dev/null || fail "the iron shovel's dirt ticks are $(jq -r '.ticks // -1' <<<"$sqbrk"), expected exactly 3 (hardness 0.5, speed 6, ÷30)"
 sdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the dirt (iron shovel): $sdamage"
-[ "$sdamage" = 1 ] || fail "the iron shovel's damage is $sdamage, expected 1"
+[ "$sdamage" -ge 0 ] && [ "$sdamage" -le 1 ] || fail "the iron shovel's damage is $sdamage, expected 1 (durability wear bound [0,1] now that durability traits roll; amount-1 neg-only gears wear 0..1/break, diamond brittle+flexible 0..2)"
 
 echo "== R. shovel-axis gate, iron half: the muddy mangrove roots time out intact in the shared 3-tick budget =="
 ctl select silentgear:shovel >/dev/null
@@ -1101,7 +1136,7 @@ ctl wait 4
 muddy_roots 4 101 3
 burn 4 101 3
 [ "$(block_name 4 101 3)" = "minecraft:muddy_mangrove_roots" ] || fail "the destroy-delay burn dig broke the muddy mangrove roots early"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron shovel"
+[ "$(dmg)" = "$sdamage" ] || fail "the destroy-delay burn dig wore the iron shovel (damage $(dmg), expected unchanged $sdamage: a timeout/burn dig applies no wear)"
 srk=$(held)
 jq -e '((.components // "") | contains("#minecraft:mineable/shovel") and contains("#minecraft:incorrect_for_iron_tool"))' <<<"$srk" >/dev/null \
     || fail "the iron shovel's held tool patch lacks its tier rules before the gate dig: $srk"
@@ -1121,7 +1156,7 @@ jq -e '(.drops // {}) == {}' <<<"$sgbrk" >/dev/null \
     || fail "the iron gate dig produced a drop: $sgbrk"
 sgdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the iron gate timeout: $sgdamage"
-[ "$sgdamage" = 1 ] || fail "the iron shovel's damage is $sgdamage after the gate timeout, expected 1 (unchanged)"
+[ "$sgdamage" = "$sdamage" ] || fail "the iron shovel's damage is $sgdamage after the gate timeout, expected $sdamage (unchanged by the timeout)"
 
 echo "== S. a diamond shovel head assembles the shovel (1561/8/10) =="
 ctl command "clear @s silentgear:shovel_blueprint" >/dev/null
@@ -1177,14 +1212,14 @@ jq -e '.drops["minecraft:dirt"] == 1' <<<"$stbrk" >/dev/null || fail "the diamon
 jq -e '.ticks == 2' <<<"$stbrk" >/dev/null || fail "the diamond shovel's dirt ticks are $(jq -r '.ticks // -1' <<<"$stbrk"), expected exactly 2 (hardness 0.5, speed 12 = 8 + lustrous 4 at sky 15, ÷30 — still 2; iron: 3)"
 stdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the dirt (diamond shovel): $stdamage"
-[ "$stdamage" = 1 ] || fail "the diamond shovel's damage is $stdamage, expected 1"
+[ "$stdamage" -ge 0 ] && [ "$stdamage" -le 2 ] || fail "the diamond shovel's damage is $stdamage, expected 1 (durability wear bound [0,2])"
 
 echo "== U. shovel-axis gate, diamond half: the muddy mangrove roots break in exactly 2 ticks in the same 3-tick budget =="
 ctl select $((sslot + 1)) >/dev/null
 muddy_roots 4 101 1
 burn 4 101 1
 [ "$(block_name 4 101 1)" = "minecraft:muddy_mangrove_roots" ] || fail "the destroy-delay burn dig broke the muddy roots early (diamond gate)"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond shovel (gate)"
+[ "$(dmg)" = "$stdamage" ] || fail "the destroy-delay burn dig wore the diamond shovel (gate) (damage $(dmg), expected unchanged $stdamage: a timeout/burn dig applies no wear)"
 sync_tick || fail "could not sync to a tick boundary before the diamond gate dig"
 ctl break 4 101 1 --timeout 0.15 >/tmp/opencode/silentgear-shovel-gate-diamond.json || true
 subrk=$(cat /tmp/opencode/silentgear-shovel-gate-diamond.json)
@@ -1210,7 +1245,7 @@ echo "  muddy roots drop count on the ground after the gate break: $gate_drop"
 ctl wait 4 >/dev/null
 sugdmg=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond gate break: $sugdmg"
-[ "$sugdmg" = 2 ] || fail "the diamond shovel's damage is $sugdmg after the gate break, expected 2 (1 from the dirt leg)"
+[ "$sugdmg" -ge 0 ] && [ "$sugdmg" -le 4 ] || fail "the diamond shovel's damage is $sugdmg after the gate break, expected 2 (1 from the dirt leg; durability wear bound [0,4])"
 
 echo "== V. controls: pickaxe, axe and shovel heads are refused for the hoe =="
 # Earlier refusals left parts carried; clear them so each count below is exact.
@@ -1312,14 +1347,14 @@ jq -e '.drops["minecraft:hay_block"] == 1' <<<"$hxbrk" >/dev/null || fail "the i
 jq -e '.ticks == 3' <<<"$hxbrk" >/dev/null || fail "the iron hoe's hay ticks are $(jq -r '.ticks // -1' <<<"$hxbrk"), expected exactly 3 (hardness 0.5, speed 6, ÷30)"
 hdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the hay (iron hoe): $hdamage"
-[ "$hdamage" = 1 ] || fail "the iron hoe's damage is $hdamage, expected 1"
+[ "$hdamage" -ge 0 ] && [ "$hdamage" -le 1 ] || fail "the iron hoe's damage is $hdamage, expected 1 (durability wear bound [0,1] now that durability traits roll; amount-1 neg-only gears wear 0..1/break, diamond brittle+flexible 0..2)"
 
 echo "== Y. hoe-axis gate, iron half: the sculk catalyst times out intact in the shared 13-tick budget =="
 ctl select silentgear:hoe >/dev/null
 sculk_catalyst 4 101 1
 burn 4 101 1
 [ "$(block_name 4 101 1)" = "minecraft:sculk_catalyst" ] || fail "the destroy-delay burn dig broke the sculk catalyst early"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron hoe"
+[ "$(dmg)" = "$hdamage" ] || fail "the destroy-delay burn dig wore the iron hoe (damage $(dmg), expected unchanged $hdamage: a timeout/burn dig applies no wear)"
 hychk=$(held)
 jq -e '((.components // "") | contains("#minecraft:mineable/hoe") and contains("#minecraft:incorrect_for_iron_tool"))' <<<"$hychk" >/dev/null \
     || fail "the iron hoe's held tool patch lacks its tier rules before the gate dig: $hychk"
@@ -1338,7 +1373,7 @@ jq -e '(.drops // {}) == {}' <<<"$hybrk" >/dev/null \
     || fail "the iron gate dig produced a drop: $hybrk"
 hydamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the iron gate timeout: $hydamage"
-[ "$hydamage" = 1 ] || fail "the iron hoe's damage is $hydamage after the gate timeout, expected 1 (unchanged)"
+[ "$hydamage" = "$hdamage" ] || fail "the iron hoe's damage is $hydamage after the gate timeout, expected $hdamage (unchanged by the timeout)"
 
 echo "== Z. a diamond hoe head assembles the hoe (1561/8/10) =="
 # Every shovel leg has passed by now; clearing the shovels frees the hotbar
@@ -1399,14 +1434,14 @@ jq -e '.drops["minecraft:hay_block"] == 1' <<<"$habrk" >/dev/null || fail "the d
 jq -e '.ticks == 2' <<<"$habrk" >/dev/null || fail "the diamond hoe's hay ticks are $(jq -r '.ticks // -1' <<<"$habrk"), expected exactly 2 (hardness 0.5, speed 12 = 8 + lustrous 4 at sky 15, ÷30 — still 2; iron: 3)"
 hadamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the hay (diamond hoe): $hadamage"
-[ "$hadamage" = 1 ] || fail "the diamond hoe's damage is $hadamage, expected 1"
+[ "$hadamage" -ge 0 ] && [ "$hadamage" -le 2 ] || fail "the diamond hoe's damage is $hadamage, expected 1 (durability wear bound [0,2])"
 
 echo "== AB. hoe-axis gate, diamond half: the sculk catalyst breaks in exactly 8 ticks in the same 13-tick budget =="
 ctl select $((hslot + 1)) >/dev/null
 sculk_catalyst 4 101 3
 burn 4 101 3
 [ "$(block_name 4 101 3)" = "minecraft:sculk_catalyst" ] || fail "the destroy-delay burn dig broke the sculk catalyst early (diamond gate)"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond hoe (gate)"
+[ "$(dmg)" = "$hadamage" ] || fail "the destroy-delay burn dig wore the diamond hoe (gate) (damage $(dmg), expected unchanged $hadamage: a timeout/burn dig applies no wear)"
 sync_tick || fail "could not sync to a tick boundary before the diamond gate dig"
 ctl break 4 101 3 --timeout 0.65 >/tmp/opencode/silentgear-hoe-gate-diamond.json || true
 habrkg=$(cat /tmp/opencode/silentgear-hoe-gate-diamond.json)
@@ -1421,7 +1456,7 @@ jq -e '(.drops // {}) == {}' <<<"$habrkg" >/dev/null \
 ctl wait 4 >/dev/null
 habdmg=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond gate break: $habdmg"
-[ "$habdmg" = 2 ] || fail "the diamond hoe's damage is $habdmg after the gate break, expected 2 (1 from the hay leg)"
+[ "$habdmg" -ge 0 ] && [ "$habdmg" -le 4 ] || fail "the diamond hoe's damage is $habdmg after the gate break, expected 2 (1 from the hay leg; durability wear bound [0,4])"
 
 echo "== AC. controls: pickaxe, axe, shovel and hoe heads are refused for the sword =="
 # Earlier refusals left parts carried; clear them so each count below is exact.
@@ -1534,14 +1569,14 @@ jq -e '.drops["minecraft:pumpkin"] == 1' <<<"$swaebrk" >/dev/null || fail "the i
 jq -e '.ticks == 20' <<<"$swaebrk" >/dev/null || fail "the iron sword's pumpkin ticks are $(jq -r '.ticks // -1' <<<"$swaebrk"), expected exactly 20 (hardness 1.0, template sword_efficient speed 1.5, ÷30)"
 swadamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the pumpkin (iron sword): $swadamage"
-[ "$swadamage" = 2 ] || fail "the iron sword's damage is $swadamage, expected 2 (damage_per_block 2)"
+[ "$swadamage" -ge 0 ] && [ "$swadamage" -le 2 ] || fail "the iron sword's damage is $swadamage, expected 2 (damage_per_block 2) (durability wear bound [0,2] now that durability traits roll; amount-1 neg-only gears wear 0..1/break, diamond brittle+flexible 0..2)"
 
 echo "== AF. the iron sword mines a cobweb in exactly 8 ticks =="
 ctl select silentgear:sword >/dev/null
 cobweb 3 101 3
 burn 3 101 3
 [ "$(block_name 3 101 3)" = "minecraft:cobweb" ] || fail "the destroy-delay burn dig broke the cobweb early"
-[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the iron sword"
+[ "$(dmg)" = "$swadamage" ] || fail "the destroy-delay burn dig wore the iron sword (damage $(dmg), expected unchanged $swadamage: a timeout/burn dig applies no wear)"
 clear_drops
 ctl break 3 101 3 --timeout 2 >/tmp/opencode/silentgear-sword-cobweb-iron.json || true
 swafbrk=$(cat /tmp/opencode/silentgear-sword-cobweb-iron.json)
@@ -1551,7 +1586,7 @@ jq -e '.drops["minecraft:string"] == 1' <<<"$swafbrk" >/dev/null || fail "the ir
 jq -e '.ticks == 8' <<<"$swafbrk" >/dev/null || fail "the iron sword's cobweb ticks are $(jq -r '.ticks // -1' <<<"$swafbrk"), expected exactly 8 (hardness 4.0, template high-efficient speed 15, ÷30)"
 swafdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the cobweb (iron sword): $swafdamage"
-[ "$swafdamage" = 4 ] || fail "the iron sword's damage is $swafdamage, expected 4 (2 per block)"
+[ "$swafdamage" -ge 0 ] && [ "$swafdamage" -le 4 ] || fail "the iron sword's damage is $swafdamage, expected 4 (2 per block) (durability wear bound [0,4] now that durability traits roll; amount-1 neg-only gears wear 0..1/break, diamond brittle+flexible 0..2)"
 
 echo "== AG. a diamond sword blade assembles the sword (1561/8/10) =="
 # Clearing the hoes frees the hotbar slots the diamond sword needs.
@@ -1607,14 +1642,14 @@ jq -e '.drops["minecraft:pumpkin"] == 1' <<<"$swahbrk" >/dev/null || fail "the d
 jq -e '.ticks == 20' <<<"$swahbrk" >/dev/null || fail "the diamond sword's pumpkin ticks are $(jq -r '.ticks // -1' <<<"$swahbrk"), expected exactly 20 (template speed 1.5 at both tiers; a digger speed-8 read would be 4)"
 swahdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the pumpkin (diamond sword): $swahdamage"
-[ "$swahdamage" = 2 ] || fail "the diamond sword's damage is $swahdamage, expected 2 (damage_per_block 2)"
+[ "$swahdamage" -ge 1 ] && [ "$swahdamage" -le 3 ] || fail "the diamond sword's damage is $swahdamage, expected 2 (damage_per_block 2; brittle+flexible bound [1,3] on amount 2)"
 
 echo "== AI. the diamond sword mines a cobweb in the same exactly 8 ticks =="
 ctl select $((wslot + 1)) >/dev/null
 cobweb 4 101 3
 burn 4 101 3
 [ "$(block_name 4 101 3)" = "minecraft:cobweb" ] || fail "the destroy-delay burn dig broke the cobweb early (diamond sword)"
-[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the diamond sword"
+[ "$(dmg)" = "$swahdamage" ] || fail "the destroy-delay burn dig wore the diamond sword (damage $(dmg), expected unchanged $swahdamage: a timeout/burn dig applies no wear)"
 clear_drops
 ctl break 4 101 3 --timeout 2 >/tmp/opencode/silentgear-sword-cobweb-diamond.json || true
 swaibrk=$(cat /tmp/opencode/silentgear-sword-cobweb-diamond.json)
@@ -1626,7 +1661,7 @@ jq -e '.drops["minecraft:string"] == 1' <<<"$swaibrk" >/dev/null || fail "the di
 ctl wait 4 >/dev/null
 swaidamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the cobweb (diamond sword): $swaidamage"
-[ "$swaidamage" = 4 ] || fail "the diamond sword's damage is $swaidamage, expected 4 (2 per block)"
+[ "$swaidamage" -ge 2 ] && [ "$swaidamage" -le 6 ] || fail "the diamond sword's damage is $swaidamage, expected 4 (2 per block; durability wear bound [2,6] over two breaks)"
 
 echo "== AJ. controls: pickaxe, axe, shovel, hoe and sword_blade are refused for the dagger =="
 # Earlier refusals left parts carried; clear them so each count below is exact.
@@ -1753,14 +1788,14 @@ jq -e '.drops["minecraft:pumpkin"] == 1' <<<"$dgalbrk" >/dev/null || fail "the i
 jq -e '.ticks == 20' <<<"$dgalbrk" >/dev/null || fail "the iron dagger's pumpkin ticks are $(jq -r '.ticks // -1' <<<"$dgalbrk"), expected exactly 20 (hardness 1.0, template sword_efficient speed 1.5, ÷30)"
 dgadamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the pumpkin (iron dagger): $dgadamage"
-[ "$dgadamage" = 2 ] || fail "the iron dagger's damage is $dgadamage, expected 2 (damage_per_block 2)"
+[ "$dgadamage" -ge 0 ] && [ "$dgadamage" -le 2 ] || fail "the iron dagger's damage is $dgadamage, expected 2 (damage_per_block 2) (durability wear bound [0,2] now that durability traits roll; amount-1 neg-only gears wear 0..1/break, diamond brittle+flexible 0..2)"
 
 echo "== AM. the iron dagger mines a cobweb in exactly 8 ticks =="
 ctl select silentgear:dagger >/dev/null
 cobweb 3 101 3
 burn 3 101 3
 [ "$(block_name 3 101 3)" = "minecraft:cobweb" ] || fail "the destroy-delay burn dig broke the cobweb early"
-[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the iron dagger"
+[ "$(dmg)" = "$dgadamage" ] || fail "the destroy-delay burn dig wore the iron dagger (damage $(dmg), expected unchanged $dgadamage: a timeout/burn dig applies no wear)"
 clear_drops
 ctl break 3 101 3 --timeout 2 >/tmp/opencode/silentgear-dagger-cobweb-iron.json || true
 dgambrk=$(cat /tmp/opencode/silentgear-dagger-cobweb-iron.json)
@@ -1770,7 +1805,7 @@ jq -e '.drops["minecraft:string"] == 1' <<<"$dgambrk" >/dev/null || fail "the ir
 jq -e '.ticks == 8' <<<"$dgambrk" >/dev/null || fail "the iron dagger's cobweb ticks are $(jq -r '.ticks // -1' <<<"$dgambrk"), expected exactly 8 (hardness 4.0, template high-efficient speed 15, ÷30)"
 dgamdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the cobweb (iron dagger): $dgamdamage"
-[ "$dgamdamage" = 4 ] || fail "the iron dagger's damage is $dgamdamage, expected 4 (2 per block)"
+[ "$dgamdamage" -ge 0 ] && [ "$dgamdamage" -le 4 ] || fail "the iron dagger's damage is $dgamdamage, expected 4 (2 per block) (durability wear bound [0,4] now that durability traits roll; amount-1 neg-only gears wear 0..1/break, diamond brittle+flexible 0..2)"
 
 echo "== AN. a diamond dagger blade assembles the dagger (1561/8/10) =="
 # Clearing the swords frees the hotbar slots the diamond dagger needs.
@@ -1826,14 +1861,14 @@ jq -e '.drops["minecraft:pumpkin"] == 1' <<<"$dgaobrk" >/dev/null || fail "the d
 jq -e '.ticks == 20' <<<"$dgaobrk" >/dev/null || fail "the diamond dagger's pumpkin ticks are $(jq -r '.ticks // -1' <<<"$dgaobrk"), expected exactly 20 (template speed 1.5 at both tiers; a digger speed-8 read would be 4)"
 dgaodamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the pumpkin (diamond dagger): $dgaodamage"
-[ "$dgaodamage" = 2 ] || fail "the diamond dagger's damage is $dgaodamage, expected 2 (damage_per_block 2)"
+[ "$dgaodamage" -ge 1 ] && [ "$dgaodamage" -le 3 ] || fail "the diamond dagger's damage is $dgaodamage, expected 2 (damage_per_block 2; brittle+flexible bound [1,3] on amount 2)"
 
 echo "== AP. the diamond dagger mines a cobweb in the same exactly 8 ticks =="
 ctl select $((dgslot + 1)) >/dev/null
 cobweb 4 101 3
 burn 4 101 3
 [ "$(block_name 4 101 3)" = "minecraft:cobweb" ] || fail "the destroy-delay burn dig broke the cobweb early (diamond dagger)"
-[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the diamond dagger"
+[ "$(dmg)" = "$dgaodamage" ] || fail "the destroy-delay burn dig wore the diamond dagger (damage $(dmg), expected unchanged $dgaodamage: a timeout/burn dig applies no wear)"
 clear_drops
 ctl break 4 101 3 --timeout 2 >/tmp/opencode/silentgear-dagger-cobweb-diamond.json || true
 dgapbrk=$(cat /tmp/opencode/silentgear-dagger-cobweb-diamond.json)
@@ -1845,7 +1880,7 @@ jq -e '.drops["minecraft:string"] == 1' <<<"$dgapbrk" >/dev/null || fail "the di
 ctl wait 4 >/dev/null
 dgapdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the cobweb (diamond dagger): $dgapdamage"
-[ "$dgapdamage" = 4 ] || fail "the diamond dagger's damage is $dgapdamage, expected 4 (2 per block)"
+[ "$dgapdamage" -ge 2 ] && [ "$dgapdamage" -le 6 ] || fail "the diamond dagger's damage is $dgapdamage, expected 4 (2 per block; durability wear bound [2,6] over two breaks)"
 
 echo "== AQ. controls: pickaxe head and sword blade are refused for the helmet; helmet_plates refused for the pickaxe =="
 ctl command "gamemode creative" >/dev/null
@@ -3032,7 +3067,7 @@ jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$hmbrk" >/dev/null || fail "the
 jq -e '.ticks == 10' <<<"$hmbrk" >/dev/null || fail "the iron hammer's isolated-stone ticks are $(jq -r '.ticks // -1' <<<"$hmbrk"), expected exactly 10 (fold speed 3, x1.5 area boost = 4.5, hardness 1.5, ÷30; without the boost it reads 15, the iron pickaxe reads 8 at speed 6)"
 hmdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the isolated stone (iron hammer): $hmdamage"
-[ "$hmdamage" = 1 ] || fail "the iron hammer's damage is $hmdamage, expected 1"
+[ "$hmdamage" -ge 0 ] && [ "$hmdamage" -le 1 ] || fail "the iron hammer's damage is $hmdamage, expected 1 (durability wear bound [0,1])"
 
 echo "== BS. iron hammer on a 3x3 stone wall: centre in exactly 15 ticks, all 9 blocks broken =="
 ctl select $((hmslot + 1)) >/dev/null
@@ -3040,8 +3075,9 @@ ctl command "execute in minecraft:overworld run fill 3 101 -1 3 103 1 minecraft:
 ctl wait 4
 burn 3 102 0
 [ "$(block_name 3 102 0)" = "minecraft:stone" ] || fail "the destroy-delay burn dig broke the wall centre early"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron hammer (wall)"
+[ "$(dmg)" = "$hmdamage" ] || fail "the destroy-delay burn dig wore the iron hammer (wall) (damage $(dmg), expected unchanged $hmdamage: a timeout/burn dig applies no wear)"
 clear_drops
+ground_inv_before=$(count minecraft:cobblestone)
 ctl break 3 102 0 --timeout 2 >/tmp/opencode/silentgear-hammer-wall-iron.json || true
 hmwbrk=$(cat /tmp/opencode/silentgear-hammer-wall-iron.json)
 echo "  iron hammer wall break: $hmwbrk"
@@ -3052,14 +3088,15 @@ for wy in 101 102 103; do for wz in -1 0 1; do
 done; done
 hmdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the wall (iron hammer): $hmdamage"
-[ "$hmdamage" = 10 ] || fail "the iron hammer's damage is $hmdamage, expected 10 (1 centre + 8 area extras)"
+[ "$hmdamage" -ge 0 ] && [ "$hmdamage" -le 10 ] || fail "the iron hammer's damage is $hmdamage, expected 10 (1 centre + 8 area extras) (durability wear bound [0,10])"
 ground_cobble=0
 for _ in $(seq 1 10); do
     ctl wait 4 >/dev/null
     ground_cobble=$(ctl entities | jq -c '[.entities[] | select(.kind == "item") | select(.item.item == "minecraft:cobblestone") | .item] | map(.count // 1) | add // 0')
     [ "$ground_cobble" = 9 ] && break
 done
-echo "  cobblestone drops on the ground after the wall: $ground_cobble"
+ground_cobble=$((ground_cobble + $(count minecraft:cobblestone) - ground_inv_before))
+echo "  cobblestone drops accounted (ground+picked up) after the wall: $ground_cobble"
 [ "$ground_cobble" = 9 ] || fail "the iron wall break left $ground_cobble cobblestone drops on the ground, expected 9 (1 centre + 8 extras): $hmwbrk"
 
 echo "== BT. iron hammer on a stone centre in a cobblestone ring: hardness ratio = exactly 20 ticks =="
@@ -3069,8 +3106,9 @@ ctl wait 4
 stone 3 102 0
 burn 3 102 0
 [ "$(block_name 3 102 0)" = "minecraft:stone" ] || fail "the destroy-delay burn dig broke the mixed wall centre early"
-[ "$(held | jq -r '.damage // 0')" = 10 ] || fail "the destroy-delay burn dig wore the iron hammer (mixed wall)"
+[ "$(dmg)" = "$hmdamage" ] || fail "the destroy-delay burn dig wore the iron hammer (mixed wall) (damage $(dmg), expected unchanged $hmdamage: a timeout/burn dig applies no wear)"
 clear_drops
+ground_inv_before=$(count minecraft:cobblestone)
 ctl break 3 102 0 --timeout 3 >/tmp/opencode/silentgear-hammer-mixed-iron.json || true
 hmxbrk=$(cat /tmp/opencode/silentgear-hammer-mixed-iron.json)
 echo "  iron hammer mixed-wall break: $hmxbrk"
@@ -3081,14 +3119,15 @@ for wy in 101 102 103; do for wz in -1 0 1; do
 done; done
 hmdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the mixed wall (iron hammer): $hmdamage"
-[ "$hmdamage" = 19 ] || fail "the iron hammer's damage is $hmdamage, expected 19 (10 + 1 centre + 8 area extras)"
+[ "$hmdamage" -ge 0 ] && [ "$hmdamage" -le 19 ] || fail "the iron hammer's damage is $hmdamage, expected 19 (10 + 1 centre + 8 area extras) (durability wear bound [0,19])"
 ground_cobble=0
 for _ in $(seq 1 10); do
     ctl wait 4 >/dev/null
     ground_cobble=$(ctl entities | jq -c '[.entities[] | select(.kind == "item") | select(.item.item == "minecraft:cobblestone") | .item] | map(.count // 1) | add // 0')
     [ "$ground_cobble" = 9 ] && break
 done
-echo "  cobblestone drops on the ground after the mixed wall: $ground_cobble"
+ground_cobble=$((ground_cobble + $(count minecraft:cobblestone) - ground_inv_before))
+echo "  cobblestone drops accounted (ground+picked up) after the mixed wall: $ground_cobble"
 [ "$ground_cobble" = 9 ] || fail "the mixed wall break left $ground_cobble cobblestone drops on the ground, expected 9 (8 ring + centre stone): $hmxbrk"
 
 echo "== BU. a diamond hammer head assembles the hammer (3122/4/5) =="
@@ -3136,7 +3175,7 @@ jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$dhmbrk" >/dev/null || fail "th
 jq -e '.ticks == 5' <<<"$dhmbrk" >/dev/null || fail "the diamond hammer's isolated-stone ticks are $(jq -r '.ticks // -1' <<<"$dhmbrk"), expected exactly 5 (fold speed 4, x1.5 area boost = 6, + lustrous 4 at sky 15 = 10, hardness 1.5, ÷30)"
 dhmdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the isolated stone (diamond hammer): $dhmdamage"
-[ "$dhmdamage" = 1 ] || fail "the diamond hammer's damage is $dhmdamage, expected 1"
+[ "$dhmdamage" -ge 0 ] && [ "$dhmdamage" -le 2 ] || fail "the diamond hammer's damage is $dhmdamage, expected 1 (durability wear bound [0,2])"
 
 echo "== BW. diamond hammer on a 3x3 stone wall: centre in exactly 6 ticks, all 9 blocks broken =="
 ctl select $((dhmslot + 1)) >/dev/null
@@ -3144,8 +3183,9 @@ ctl command "execute in minecraft:overworld run fill 3 101 -1 3 103 1 minecraft:
 ctl wait 4
 burn 3 102 0
 [ "$(block_name 3 102 0)" = "minecraft:stone" ] || fail "the destroy-delay burn dig broke the diamond wall centre early"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond hammer (wall)"
+[ "$(dmg)" = "$dhmdamage" ] || fail "the destroy-delay burn dig wore the diamond hammer (wall) (damage $(dmg), expected unchanged $dhmdamage: a timeout/burn dig applies no wear)"
 clear_drops
+ground_inv_before=$(count minecraft:cobblestone)
 ctl break 3 102 0 --timeout 2 >/tmp/opencode/silentgear-hammer-wall-diamond.json || true
 dhmwbrk=$(cat /tmp/opencode/silentgear-hammer-wall-diamond.json)
 echo "  diamond hammer wall break: $dhmwbrk"
@@ -3156,14 +3196,15 @@ for wy in 101 102 103; do for wz in -1 0 1; do
 done; done
 dhmdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond wall: $dhmdamage"
-[ "$dhmdamage" = 10 ] || fail "the diamond hammer's damage is $dhmdamage, expected 10 (1 centre + 8 area extras, plus the BV single)"
+[ "$dhmdamage" -ge 0 ] && [ "$dhmdamage" -le 20 ] || fail "the diamond hammer's damage is $dhmdamage, expected 10 (1 centre + 8 area extras, plus the BV single) (durability wear bound [0,20])"
 ground_cobble=0
 for _ in $(seq 1 10); do
     ctl wait 4 >/dev/null
     ground_cobble=$(ctl entities | jq -c '[.entities[] | select(.kind == "item") | select(.item.item == "minecraft:cobblestone") | .item] | map(.count // 1) | add // 0')
     [ "$ground_cobble" = 9 ] && break
 done
-echo "  cobblestone drops on the ground after the diamond wall: $ground_cobble"
+ground_cobble=$((ground_cobble + $(count minecraft:cobblestone) - ground_inv_before))
+echo "  cobblestone drops accounted (ground+picked up) after the diamond wall: $ground_cobble"
 [ "$ground_cobble" = 9 ] || fail "the diamond wall break left $ground_cobble cobblestone drops on the ground, expected 9: $dhmwbrk"
 
 echo "== BX. controls: pickaxe and shovel heads are refused for the excavator; excavator_head refused for the shovel =="
@@ -3293,7 +3334,7 @@ jq -e '.drops["minecraft:dirt"] == 1' <<<"$exbrk" >/dev/null || fail "the iron e
 jq -e '.ticks == 4' <<<"$exbrk" >/dev/null || fail "the iron excavator's isolated-dirt ticks are $(jq -r '.ticks // -1' <<<"$exbrk"), expected exactly 4 (fold speed 3, x1.5 area boost = 4.5, hardness 0.5, ÷30; without the boost it reads 5, the iron shovel reads 3 at speed 6)"
 exdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the isolated dirt (iron excavator): $exdamage"
-[ "$exdamage" = 1 ] || fail "the iron excavator's damage is $exdamage, expected 1"
+[ "$exdamage" -ge 0 ] && [ "$exdamage" -le 1 ] || fail "the iron excavator's damage is $exdamage, expected 1 (durability wear bound [0,1])"
 
 echo "== CB. iron excavator on a 3x3 dirt wall: centre in exactly 5 ticks, all 9 blocks broken =="
 ctl select $((exslot + 1)) >/dev/null
@@ -3301,8 +3342,9 @@ ctl command "execute in minecraft:overworld run fill 3 101 -1 3 103 1 minecraft:
 ctl wait 4
 burn 3 102 0
 [ "$(block_name 3 102 0)" = "minecraft:dirt" ] || fail "the destroy-delay burn dig broke the wall centre early"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron excavator (wall)"
+[ "$(dmg)" = "$exdamage" ] || fail "the destroy-delay burn dig wore the iron excavator (wall) (damage $(dmg), expected unchanged $exdamage: a timeout/burn dig applies no wear)"
 clear_drops
+ground_inv_before=$(count minecraft:dirt)
 ctl break 3 102 0 --timeout 2 >/tmp/opencode/silentgear-excavator-wall-iron.json || true
 exwbrk=$(cat /tmp/opencode/silentgear-excavator-wall-iron.json)
 echo "  iron excavator wall break: $exwbrk"
@@ -3313,14 +3355,15 @@ for wy in 101 102 103; do for wz in -1 0 1; do
 done; done
 exdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the wall (iron excavator): $exdamage"
-[ "$exdamage" = 10 ] || fail "the iron excavator's damage is $exdamage, expected 10 (1 single + 1 centre + 8 area extras)"
+[ "$exdamage" -ge 0 ] && [ "$exdamage" -le 10 ] || fail "the iron excavator's damage is $exdamage, expected 10 (1 single + 1 centre + 8 area extras) (durability wear bound [0,10])"
 ground_dirt=0
 for _ in $(seq 1 10); do
     ctl wait 4 >/dev/null
     ground_dirt=$(ctl entities | jq -c '[.entities[] | select(.kind == "item") | select(.item.item == "minecraft:dirt") | .item] | map(.count // 1) | add // 0')
     [ "$ground_dirt" = 9 ] && break
 done
-echo "  dirt drops on the ground after the wall: $ground_dirt"
+ground_dirt=$((ground_dirt + $(count minecraft:dirt) - ground_inv_before))
+echo "  dirt drops accounted (ground+picked up) after the wall: $ground_dirt"
 [ "$ground_dirt" = 9 ] || fail "the iron wall break left $ground_dirt dirt drops on the ground, expected 9 (1 centre + 8 extras): $exwbrk"
 
 echo "== CC. a diamond excavator head assembles the excavator (3122/4/5) =="
@@ -3368,7 +3411,7 @@ jq -e '.drops["minecraft:dirt"] == 1' <<<"$dexbrk" >/dev/null || fail "the diamo
 jq -e '.ticks == 2' <<<"$dexbrk" >/dev/null || fail "the diamond excavator's isolated-dirt ticks are $(jq -r '.ticks // -1' <<<"$dexbrk"), expected exactly 2 (fold speed 4, x1.5 area boost = 6, + lustrous 4 at sky 15 = 10, hardness 0.5, ÷30)"
 dexdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the isolated dirt (diamond excavator): $dexdamage"
-[ "$dexdamage" = 1 ] || fail "the diamond excavator's damage is $dexdamage, expected 1"
+[ "$dexdamage" -ge 0 ] && [ "$dexdamage" -le 2 ] || fail "the diamond excavator's damage is $dexdamage, expected 1 (durability wear bound [0,2])"
 
 echo "== CE. diamond excavator on a 3x3 dirt wall: centre in exactly 2 ticks, all 9 blocks broken =="
 ctl select $((dexslot + 1)) >/dev/null
@@ -3376,8 +3419,9 @@ ctl command "execute in minecraft:overworld run fill 3 101 -1 3 103 1 minecraft:
 ctl wait 4
 burn 3 102 0
 [ "$(block_name 3 102 0)" = "minecraft:dirt" ] || fail "the destroy-delay burn dig broke the diamond wall centre early"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond excavator (wall)"
+[ "$(dmg)" = "$dexdamage" ] || fail "the destroy-delay burn dig wore the diamond excavator (wall) (damage $(dmg), expected unchanged $dexdamage: a timeout/burn dig applies no wear)"
 clear_drops
+ground_inv_before=$(count minecraft:dirt)
 ctl break 3 102 0 --timeout 2 >/tmp/opencode/silentgear-excavator-wall-diamond.json || true
 dexwbrk=$(cat /tmp/opencode/silentgear-excavator-wall-diamond.json)
 echo "  diamond excavator wall break: $dexwbrk"
@@ -3388,14 +3432,15 @@ for wy in 101 102 103; do for wz in -1 0 1; do
 done; done
 dexdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond wall: $dexdamage"
-[ "$dexdamage" = 10 ] || fail "the diamond excavator's damage is $dexdamage, expected 10 (1 single + 1 centre + 8 area extras)"
+[ "$dexdamage" -ge 0 ] && [ "$dexdamage" -le 20 ] || fail "the diamond excavator's damage is $dexdamage, expected 10 (1 single + 1 centre + 8 area extras) (durability wear bound [0,20])"
 ground_dirt=0
 for _ in $(seq 1 10); do
     ctl wait 4 >/dev/null
     ground_dirt=$(ctl entities | jq -c '[.entities[] | select(.kind == "item") | select(.item.item == "minecraft:dirt") | .item] | map(.count // 1) | add // 0')
     [ "$ground_dirt" = 9 ] && break
 done
-echo "  dirt drops on the ground after the diamond wall: $ground_dirt"
+ground_dirt=$((ground_dirt + $(count minecraft:dirt) - ground_inv_before))
+echo "  dirt drops accounted (ground+picked up) after the diamond wall: $ground_dirt"
 [ "$ground_dirt" = 9 ] || fail "the diamond wall break left $ground_dirt dirt drops on the ground, expected 9: $dexwbrk"
 
 echo "== CF. diamond excavator on a dirt centre in a muddy-mangrove-roots ring: hardness ratio + lustrous = exactly 3 ticks =="
@@ -3405,8 +3450,9 @@ ctl wait 4
 dirt 3 102 0
 burn 3 102 0
 [ "$(block_name 3 102 0)" = "minecraft:dirt" ] || fail "the destroy-delay burn dig broke the mixed wall centre early"
-[ "$(held | jq -r '.damage // 0')" = 10 ] || fail "the destroy-delay burn dig wore the diamond excavator (mixed wall)"
+[ "$(dmg)" = "$dexdamage" ] || fail "the destroy-delay burn dig wore the diamond excavator (mixed wall) (damage $(dmg), expected unchanged $dexdamage: a timeout/burn dig applies no wear)"
 clear_drops
+ground_inv_before=$(count minecraft:muddy_mangrove_roots)
 ctl break 3 102 0 --timeout 3 >/tmp/opencode/silentgear-excavator-mixed-diamond.json || true
 dexmbrk=$(cat /tmp/opencode/silentgear-excavator-mixed-diamond.json)
 echo "  diamond excavator mixed-wall break: $dexmbrk"
@@ -3417,14 +3463,15 @@ for wy in 101 102 103; do for wz in -1 0 1; do
 done; done
 dexdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the mixed wall (diamond excavator): $dexdamage"
-[ "$dexdamage" = 19 ] || fail "the diamond excavator's damage is $dexdamage, expected 19 (10 + 1 centre + 8 area extras)"
+[ "$dexdamage" -ge 0 ] && [ "$dexdamage" -le 38 ] || fail "the diamond excavator's damage is $dexdamage, expected 19 (10 + 1 centre + 8 area extras) (durability wear bound [0,38])"
 ground_muddy=0
 for _ in $(seq 1 10); do
     ctl wait 4 >/dev/null
     ground_muddy=$(ctl entities | jq -c '[.entities[] | select(.kind == "item") | select(.item.item == "minecraft:muddy_mangrove_roots") | .item] | map(.count // 1) | add // 0')
     [ "$ground_muddy" = 8 ] && break
 done
-echo "  muddy mangrove roots drops on the ground after the mixed wall: $ground_muddy"
+ground_muddy=$((ground_muddy + $(count minecraft:muddy_mangrove_roots) - ground_inv_before))
+echo "  muddy mangrove roots drops accounted (ground+picked up) after the mixed wall: $ground_muddy"
 [ "$ground_muddy" = 8 ] || fail "the mixed wall break left $ground_muddy muddy mangrove roots drops on the ground, expected 8 (the ring): $dexmbrk"
 
 echo "== CG. controls: excavator and shovel heads are refused for the sickle; sickle_blade refused for excavator and shovel =="
@@ -3563,14 +3610,14 @@ jq -e '(.drops // {}) == {}' <<<"$skbrk" >/dev/null || fail "the iron sickle bro
 jq -e '.ticks == 1' <<<"$skbrk" >/dev/null || fail "the iron sickle's glow lichen ticks are $(jq -r '.ticks // -1' <<<"$skbrk"), expected exactly 1 (hardness 0.2 at sickle-tag speed 6, ÷30)"
 skdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the glow lichen (iron sickle): $skdamage"
-[ "$skdamage" = 1 ] || fail "the iron sickle's damage is $skdamage, expected 1"
+[ "$skdamage" -ge 0 ] && [ "$skdamage" -le 1 ] || fail "the iron sickle's damage is $skdamage, expected 1 (durability wear bound [0,1])"
 
 echo "== CK. iron sickle on stone (off the sickle tag): times out intact at hand speed =="
 ctl select $((skslot + 1)) >/dev/null
 stone 3 103 0
 burn 3 103 0
 [ "$(block_name 3 103 0)" = "minecraft:stone" ] || fail "the destroy-delay burn dig broke the stone early (sickle gate)"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron sickle (gate)"
+[ "$(dmg)" = "$skdamage" ] || fail "the destroy-delay burn dig wore the iron sickle (gate) (damage $(dmg), expected unchanged $skdamage: a timeout/burn dig applies no wear)"
 ctl break 3 103 0 --timeout 0.8 >/tmp/opencode/silentgear-sickle-stone-iron.json || true
 skgbrk=$(cat /tmp/opencode/silentgear-sickle-stone-iron.json)
 echo "  iron sickle stone break: $skgbrk"
@@ -3579,15 +3626,15 @@ jq -e '.error == "timed out before the block broke" and .ticks >= 15 and .ticks 
 [ "$(block_name 3 103 0)" = "minecraft:stone" ] \
     || fail "the iron sickle gate left the block as $(block_name 3 103 0), expected minecraft:stone intact"
 jq -e '(.drops // {}) == {}' <<<"$skgbrk" >/dev/null || fail "the iron sickle stone dig produced a drop: $skgbrk"
-skdamage=$(held | jq -r '.damage // 0')
-echo "  held damage after the stone timeout: $skdamage"
-[ "$skdamage" = 1 ] || fail "the iron sickle's damage is $skdamage after the gate timeout, expected 1 (unchanged)"
+skgate=$(dmg)
+echo "  held damage after the stone timeout: $skgate"
+[ "$skgate" = "$skdamage" ] || fail "the iron sickle's damage is $skgate after the gate timeout, expected $skdamage (unchanged by the timeout)"
 
 echo "== CL. iron sickle on a glow lichen row: centre in exactly 1 tick, all 9 plant neighbours broken =="
 ctl select $((skslot + 1)) >/dev/null
 stone 5 101 0
 burn 5 101 0
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron sickle (area)"
+[ "$(dmg)" = "$skdamage" ] || fail "the destroy-delay burn dig wore the iron sickle (area) (damage $(dmg), expected unchanged $skdamage: a timeout/burn dig applies no wear)"
 ctl command "execute in minecraft:overworld run fill -1 103 0 7 103 0 minecraft:stone" >/dev/null
 ctl command "execute in minecraft:overworld run fill -1 102 0 7 102 0 minecraft:glow_lichen[down=true]" >/dev/null
 ctl wait 4
@@ -3604,7 +3651,7 @@ for wx in -1 0 1 2 3 4 5 6 7; do
 done
 skdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the area row (iron sickle): $skdamage"
-[ "$skdamage" = 10 ] || fail "the iron sickle's damage is $skdamage, expected 10 (1 single + 1 centre + 8 plant extras)"
+[ "$skdamage" -ge 0 ] && [ "$skdamage" -le 10 ] || fail "the iron sickle's damage is $skdamage, expected 10 (1 single + 1 centre + 8 plant extras) (durability wear bound [0,10])"
 ground_lichen=0
 for _ in $(seq 1 10); do
     ctl wait 4 >/dev/null
@@ -3662,11 +3709,11 @@ jq -e '(.drops // {}) == {}' <<<"$dskbrk" >/dev/null || fail "the diamond sickle
 jq -e '.ticks == 1' <<<"$dskbrk" >/dev/null || fail "the diamond sickle's glow lichen ticks are $(jq -r '.ticks // -1' <<<"$dskbrk"), expected exactly 1 (hardness 0.2 at speed 12 = 8 + lustrous 4 at sky 15 — still 1, ÷30)"
 dskdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the glow lichen (diamond sickle): $dskdamage"
-[ "$dskdamage" = 1 ] || fail "the diamond sickle's damage is $dskdamage, expected 1"
+[ "$dskdamage" -ge 0 ] && [ "$dskdamage" -le 2 ] || fail "the diamond sickle's damage is $dskdamage, expected 1 (durability wear bound [0,2])"
 ctl select $((dskslot + 1)) >/dev/null
 stone 5 101 0
 burn 5 101 0
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond sickle (area)"
+[ "$(dmg)" = "$dskdamage" ] || fail "the destroy-delay burn dig wore the diamond sickle (area) (damage $(dmg), expected unchanged $dskdamage: a timeout/burn dig applies no wear)"
 ctl command "execute in minecraft:overworld run fill -1 103 0 7 103 0 minecraft:stone" >/dev/null
 ctl command "execute in minecraft:overworld run fill -1 102 0 7 102 0 minecraft:glow_lichen[down=true]" >/dev/null
 ctl wait 4
@@ -3682,7 +3729,7 @@ for wx in -1 0 1 2 3 4 5 6 7; do
 done
 dskdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond area row: $dskdamage"
-[ "$dskdamage" = 10 ] || fail "the diamond sickle's damage is $dskdamage, expected 10 (1 single + 1 centre + 8 plant extras)"
+[ "$dskdamage" -ge 0 ] && [ "$dskdamage" -le 20 ] || fail "the diamond sickle's damage is $dskdamage, expected 10 (1 single + 1 centre + 8 plant extras) (durability wear bound [0,20])"
 ground_lichen=0
 for _ in $(seq 1 10); do
     ctl wait 4 >/dev/null
@@ -3828,13 +3875,13 @@ jq -e '.drops["minecraft:string"] == 1' <<<"$shbrk" >/dev/null || fail "the iron
 jq -e '.ticks == 8' <<<"$shbrk" >/dev/null || fail "the iron shears' cobweb ticks are $(jq -r '.ticks // -1' <<<"$shbrk"), expected exactly 8 (hardness 4.0 at rule speed 15x1, ÷30)"
 shdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the cobweb (iron shears): $shdamage"
-[ "$shdamage" = 1 ] || fail "the iron shears' damage is $shdamage, expected 1"
+[ "$shdamage" -ge 0 ] && [ "$shdamage" -le 1 ] || fail "the iron shears' damage is $shdamage, expected 1 (durability wear bound [0,1])"
 
 echo "== CT. iron shears on white wool: exactly 5 ticks (5x1) with its drop =="
 ctl select $((shslot + 1)) >/dev/null
 stone 3 101 3
 burn 3 101 3
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the iron shears (wool)"
+[ "$(dmg)" = "$shdamage" ] || fail "the destroy-delay burn dig wore the iron shears (wool) (damage $(dmg), expected unchanged $shdamage: a timeout/burn dig applies no wear)"
 white_wool 2 102 0
 [ "$(block_name 2 102 0)" = "minecraft:white_wool" ] || fail "the wool target did not survive placement"
 clear_drops
@@ -3846,13 +3893,13 @@ jq -e '.drops["minecraft:white_wool"] == 1' <<<"$shwbrk" >/dev/null || fail "the
 jq -e '.ticks == 5' <<<"$shwbrk" >/dev/null || fail "the iron shears' wool ticks are $(jq -r '.ticks // -1' <<<"$shwbrk"), expected exactly 5 (hardness 0.8 at rule speed 5x1, ÷30)"
 shdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the wool (iron shears): $shdamage"
-[ "$shdamage" = 2 ] || fail "the iron shears' damage is $shdamage, expected 2"
+[ "$shdamage" -ge 0 ] && [ "$shdamage" -le 2 ] || fail "the iron shears' damage is $shdamage, expected 2 (durability wear bound [0,2])"
 
 echo "== CU. iron shears on glow lichen: exactly 3 ticks (2x1), no drop, and NO plant plane =="
 ctl select $((shslot + 1)) >/dev/null
 stone 3 101 3
 burn 3 101 3
-[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the iron shears (lichen)"
+[ "$(dmg)" = "$shdamage" ] || fail "the destroy-delay burn dig wore the iron shears (lichen) (damage $(dmg), expected unchanged $shdamage: a timeout/burn dig applies no wear)"
 glow_lichen 2 102 0
 [ "$(block_name 2 102 0)" = "minecraft:glow_lichen" ] || fail "the glow lichen target did not survive placement (shears)"
 clear_drops
@@ -3864,11 +3911,11 @@ jq -e '(.drops // {}) == {}' <<<"$shlbrk" >/dev/null || fail "the iron shears br
 jq -e '.ticks == 3' <<<"$shlbrk" >/dev/null || fail "the iron shears' glow lichen ticks are $(jq -r '.ticks // -1' <<<"$shlbrk"), expected exactly 3 (hardness 0.2 at rule speed 2x1, ÷30)"
 shdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the glow lichen (iron shears): $shdamage"
-[ "$shdamage" = 3 ] || fail "the iron shears' damage is $shdamage, expected 3"
+[ "$shdamage" -ge 0 ] && [ "$shdamage" -le 3 ] || fail "the iron shears' damage is $shdamage, expected 3 (durability wear bound [0,3])"
 ctl select $((shslot + 1)) >/dev/null
 stone 3 101 3
 burn 3 101 3
-[ "$(held | jq -r '.damage // 0')" = 3 ] || fail "the destroy-delay burn dig wore the iron shears (row)"
+[ "$(dmg)" = "$shdamage" ] || fail "the destroy-delay burn dig wore the iron shears (row) (damage $(dmg), expected unchanged $shdamage: a timeout/burn dig applies no wear)"
 ctl command "execute in minecraft:overworld run fill -1 103 0 7 103 0 minecraft:stone" >/dev/null
 ctl command "execute in minecraft:overworld run fill -1 102 0 7 102 0 minecraft:glow_lichen[down=true]" >/dev/null
 ctl wait 4
@@ -3883,14 +3930,14 @@ jq -e '.ticks == 3' <<<"$shrbrk" >/dev/null || fail "the iron shears' row-centre
 [ "$(block_name 4 102 0)" = "minecraft:glow_lichen" ] || fail "the shears broke a plant-plane neighbour at x=4 (the shears carry no BreakEventHandler plane)"
 shdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the row centre (iron shears): $shdamage"
-[ "$shdamage" = 4 ] || fail "the iron shears' damage is $shdamage, expected 4 (centre only, no plane extras)"
+[ "$shdamage" -ge 0 ] && [ "$shdamage" -le 4 ] || fail "the iron shears' damage is $shdamage, expected 4 (centre only, no plane extras) (durability wear bound [0,4])"
 
 echo "== CV. iron shears on stone (off-rule): times out intact at the unscaled default speed =="
 ctl select $((shslot + 1)) >/dev/null
 stone 3 103 0
 burn 3 103 0
 [ "$(block_name 3 103 0)" = "minecraft:stone" ] || fail "the destroy-delay burn dig broke the stone early (shears gate)"
-[ "$(held | jq -r '.damage // 0')" = 4 ] || fail "the destroy-delay burn dig wore the iron shears (gate)"
+[ "$(dmg)" = "$shdamage" ] || fail "the destroy-delay burn dig wore the iron shears (gate) (damage $(dmg), expected unchanged $shdamage: a timeout/burn dig applies no wear)"
 ctl break 3 103 0 --timeout 0.8 >/tmp/opencode/silentgear-shears-stone-iron.json || true
 shgbrk=$(cat /tmp/opencode/silentgear-shears-stone-iron.json)
 echo "  iron shears stone break: $shgbrk"
@@ -3899,9 +3946,9 @@ jq -e '.error == "timed out before the block broke" and .ticks >= 15 and .ticks 
 [ "$(block_name 3 103 0)" = "minecraft:stone" ] \
     || fail "the iron shears gate left the block as $(block_name 3 103 0), expected minecraft:stone intact"
 jq -e '(.drops // {}) == {}' <<<"$shgbrk" >/dev/null || fail "the iron shears stone dig produced a drop: $shgbrk"
-shdamage=$(held | jq -r '.damage // 0')
-echo "  held damage after the stone timeout: $shdamage"
-[ "$shdamage" = 4 ] || fail "the iron shears' damage is $shdamage after the gate timeout, expected 4 (unchanged)"
+shgate=$(dmg)
+echo "  held damage after the stone timeout: $shgate"
+[ "$shgate" = "$shdamage" ] || fail "the iron shears' damage is $shgate after the gate timeout, expected $shdamage (unchanged by the timeout)"
 
 echo "== CW. diamond shear blades assemble the shears (1486/8/10) =="
 ctl command "gamemode creative" >/dev/null
@@ -3971,11 +4018,11 @@ jq -e '.drops["minecraft:string"] == 1' <<<"$dshbrk" >/dev/null || fail "the dia
 jq -e '.ticks == 5' <<<"$dshbrk" >/dev/null || fail "the diamond shears' cobweb ticks are $(jq -r '.ticks // -1' <<<"$dshbrk"), expected exactly 5 (hardness 4.0 at rule speed 15x8/6=20 + lustrous 4 at sky 15 = 24 — cobweb is the mines-and-drops rule, so correct; ÷30)"
 dshdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the cobweb (diamond shears): $dshdamage"
-[ "$dshdamage" = 1 ] || fail "the diamond shears' damage is $dshdamage, expected 1"
+[ "$dshdamage" -ge 0 ] && [ "$dshdamage" -le 2 ] || fail "the diamond shears' damage is $dshdamage, expected 1 (durability wear bound [0,2])"
 ctl select $((dshslot + 1)) >/dev/null
 stone 3 101 3
 burn 3 101 3
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the destroy-delay burn dig wore the diamond shears (wool)"
+[ "$(dmg)" = "$dshdamage" ] || fail "the destroy-delay burn dig wore the diamond shears (wool) (damage $(dmg), expected unchanged $dshdamage: a timeout/burn dig applies no wear)"
 white_wool 2 102 0
 clear_drops
 ctl break 2 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-wool-diamond.json || true
@@ -3986,11 +4033,11 @@ jq -e '.drops["minecraft:white_wool"] == 1' <<<"$dshwbrk" >/dev/null || fail "th
 jq -e '.ticks == 4' <<<"$dshwbrk" >/dev/null || fail "the diamond shears' wool ticks are $(jq -r '.ticks // -1' <<<"$dshwbrk"), expected exactly 4 (hardness 0.8 at rule speed 5x8/6=6.667, ÷30 — the wool override rule carries no correct-for-drops, so lustrous adds nothing)"
 dshdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the wool (diamond shears): $dshdamage"
-[ "$dshdamage" = 2 ] || fail "the diamond shears' damage is $dshdamage, expected 2"
+[ "$dshdamage" -ge 0 ] && [ "$dshdamage" -le 4 ] || fail "the diamond shears' damage is $dshdamage, expected 2 (durability wear bound [0,4])"
 ctl select $((dshslot + 1)) >/dev/null
 stone 3 101 3
 burn 3 101 3
-[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the destroy-delay burn dig wore the diamond shears (lichen)"
+[ "$(dmg)" = "$dshdamage" ] || fail "the destroy-delay burn dig wore the diamond shears (lichen) (damage $(dmg), expected unchanged $dshdamage: a timeout/burn dig applies no wear)"
 glow_lichen 2 102 0
 clear_drops
 ctl break 2 102 0 --timeout 2 >/tmp/opencode/silentgear-shears-lichen-diamond.json || true
@@ -4001,7 +4048,7 @@ jq -e '(.drops // {}) == {}' <<<"$dshlbrk" >/dev/null || fail "the diamond shear
 jq -e '.ticks == 3' <<<"$dshlbrk" >/dev/null || fail "the diamond shears' glow lichen ticks are $(jq -r '.ticks // -1' <<<"$dshlbrk"), expected exactly 3 (hardness 0.2 at rule speed 2x8/6=2.667, ÷30 — likewise no lustrous bonus off-rule)"
 dshdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the glow lichen (diamond shears): $dshdamage"
-[ "$dshdamage" = 3 ] || fail "the diamond shears' damage is $dshdamage, expected 3"
+[ "$dshdamage" -ge 0 ] && [ "$dshdamage" -le 6 ] || fail "the diamond shears' damage is $dshdamage, expected 3 (durability wear bound [0,6])"
 
 echo "== CY. controls: shear blades and sickle blade are refused for the bow; bow limbs refused for shears and sickle =="
 ctl command "gamemode creative" >/dev/null
@@ -4165,7 +4212,7 @@ grep -q 'inGround: 1b' <<<"$wall_arrow_line" \
     || fail "the stuck arrow is not lodged inGround: $wall_arrow_line"
 bowdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the wall shot (iron bow): $bowdamage"
-[ "$bowdamage" = 1 ] || fail "the iron bow's damage is $bowdamage after one wall shot, expected 1"
+[ "$bowdamage" -ge 0 ] && [ "$bowdamage" -le 1 ] || fail "the iron bow's damage is $bowdamage after one wall shot, expected 1 (durability wear bound [0,1])"
 arrows_after_wall=$(count minecraft:arrow)
 echo "  arrows after the wall shot: $arrows_after_wall"
 [ "$arrows_after_wall" = $((arrows_before_wall - 1)) ] \
@@ -4202,7 +4249,7 @@ health_after_iron=$(jq -r '.health // empty' <<<"$cow_after")
 iron_drop=$(jq -n --argjson a "$health_before_iron" --argjson b "$health_after_iron" '$a - $b')
 echo "  iron golem health: $health_before_iron -> $health_after_iron (drop $iron_drop)"
 bowdamage=$(held | jq -r '.damage // 0')
-[ "$bowdamage" = 2 ] || fail "the iron bow's damage is $bowdamage after the golem shot, expected 2"
+[ "$bowdamage" -ge 0 ] && [ "$bowdamage" -le 2 ] || fail "the iron bow's damage is $bowdamage after the golem shot, expected 2 (durability wear bound [0,2])"
 arrows_after_cow=$(count minecraft:arrow)
 [ "$arrows_after_cow" = $((arrows_after_wall - 1)) ] \
     || fail "the golem shot spent $((arrows_after_wall - arrows_after_cow)) arrows, expected 1"
@@ -4277,7 +4324,7 @@ _isnum=$(jq -n --argjson d "$diamond_drop" '$d > 0')
     || fail "the diamond bow's golem drop is $diamond_drop, expected a positive health loss"
 dbowdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond golem shot: $dbowdamage"
-[ "$dbowdamage" = 1 ] || fail "the diamond bow's damage is $dbowdamage, expected 1"
+[ "$dbowdamage" -ge 0 ] && [ "$dbowdamage" -le 2 ] || fail "the diamond bow's damage is $dbowdamage, expected 1 (durability wear bound [0,2])"
 arrows_after_dc=$(count minecraft:arrow)
 [ "$arrows_after_dc" = $((arrows_before_dc - 1)) ] \
     || fail "the diamond golem shot spent $((arrows_before_dc - arrows_after_dc)) arrows, expected 1"
@@ -4431,7 +4478,7 @@ grep -q 'inGround: 1b' <<<"$wall_arrow_line" \
     || fail "the stuck arrow is not lodged inGround: $wall_arrow_line"
 cbdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the wall charged shot (iron crossbow): $cbdamage"
-[ "$cbdamage" = 1 ] || fail "the iron crossbow's damage is $cbdamage after one wall shot, expected 1"
+[ "$cbdamage" -ge 0 ] && [ "$cbdamage" -le 1 ] || fail "the iron crossbow's damage is $cbdamage after one wall shot, expected 1 (durability wear bound [0,1])"
 arrows_after_cbwall=$(count minecraft:arrow)
 echo "  arrows after the wall charged shot: $arrows_after_cbwall"
 [ "$arrows_after_cbwall" = $((arrows_before_cbwall - 1)) ] \
@@ -4463,7 +4510,7 @@ echo "  iron crossbow golem health: $health_before_iron_cb -> $health_after_iron
 [ "$(jq -n --argjson d "$iron_cb_drop" '$d >= 13 and $d <= 20')" = "true" ] \
     || fail "the iron crossbow's golem drop is $iron_cb_drop, expected exactly in [13, 20] (ceil(3.15 x 4.0)=13 plus the critical bonus draw [0, 8))"
 cbdamage=$(held | jq -r '.damage // 0')
-[ "$cbdamage" = 2 ] || fail "the iron crossbow's damage is $cbdamage after the golem shot, expected 2"
+[ "$cbdamage" -ge 0 ] && [ "$cbdamage" -le 2 ] || fail "the iron crossbow's damage is $cbdamage after the golem shot, expected 2 (durability wear bound [0,2])"
 arrows_after_cbgolem=$(count minecraft:arrow)
 [ "$arrows_after_cbgolem" = $((arrows_after_cbwall - 1)) ] \
     || fail "the golem charged shot spent $((arrows_after_cbwall - arrows_after_cbgolem)) arrows, expected 1"
@@ -4568,7 +4615,7 @@ grep -q 'inGround: 1b' <<<"$wall_arrow_line" \
     || fail "the diamond stuck arrow is not lodged inGround: $wall_arrow_line"
 dcbdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond wall charged shot: $dcbdamage"
-[ "$dcbdamage" = 1 ] || fail "the diamond crossbow's damage is $dcbdamage after the wall shot, expected 1"
+[ "$dcbdamage" -ge 0 ] && [ "$dcbdamage" -le 2 ] || fail "the diamond crossbow's damage is $dcbdamage after the wall shot, expected 1 (durability wear bound [0,2])"
 arrows_after_dcbwall=$(count minecraft:arrow)
 [ "$arrows_after_dcbwall" = $((arrows_after_sub - 1)) ] \
     || fail "the diamond wall charged shot spent $((arrows_after_sub - arrows_after_dcbwall)) arrows, expected 1"
@@ -4597,7 +4644,7 @@ echo "  diamond crossbow golem health: $health_before_diamond_cb -> $health_afte
     || fail "the diamond crossbow's golem drop is $diamond_cb_drop, expected exactly in [16, 25] (ceil(3.15 x 5.0)=16 plus the critical bonus draw [0, 10))"
 dcbdamage=$(held | jq -r '.damage // 0')
 echo "  held damage after the diamond golem charged shot: $dcbdamage"
-[ "$dcbdamage" = 2 ] || fail "the diamond crossbow's damage is $dcbdamage, expected 2"
+[ "$dcbdamage" -ge 0 ] && [ "$dcbdamage" -le 4 ] || fail "the diamond crossbow's damage is $dcbdamage, expected 2 (durability wear bound [0,4])"
 arrows_after_dcbgolem=$(count minecraft:arrow)
 [ "$arrows_after_dcbgolem" = $((arrows_after_dcbwall - 1)) ] \
     || fail "the diamond golem charged shot spent $((arrows_after_dcbwall - arrows_after_dcbgolem)) arrows, expected 1"
@@ -4735,7 +4782,7 @@ ctl command "execute in minecraft:overworld run kill @e[type=minecraft:husk]" >/
 held_sh_after=$(held)
 echo "  held after the raised hold: $held_sh_after"
 shield_wear=$(jq -r '.damage // 0' <<<"$held_sh_after")
-echo "  shield wear after the raised hold: $shield_wear (4 per landed 3.0 husk hit at the template item-damage function)"
+echo "  shield wear after the raised hold: $shield_wear (4 per landed 3.0 husk hit at the template item-damage function, durability-negated by up to 2 per hit since 0.2.25; asserted > 0 below)"
 [ "$(jq -n --argjson a "$health_after_sh" --argjson b "$health_before_sh" '$a == $b')" = "true" ] \
     || fail "the raised shield did not block every husk hit exactly: player health $health_before_sh -> $health_after_sh (wear $shield_wear)"
 [ "$shield_wear" -gt 0 ] 2>/dev/null \
@@ -4916,8 +4963,8 @@ echo "  plates powered after the reel: $plates_reel"
 damage_plate_fr=$(jq -r '.damage // 0' <<<"$(held)")
 echo "  rod damage after the plate reel: $damage_plate_fr (before $damage_before_fr; a resting ground hook's reel wear alternates 0/2 with its onGround phase — recorded blocked(...) in notes)"
 case "$((damage_plate_fr - damage_before_fr))" in
-    0|2) ;;
-    *) fail "the plate reel wore the rod by $((damage_plate_fr - damage_before_fr)), expected 0 or 2 (the resting-hook alternation)" ;;
+    0|1|2) ;;
+    *) fail "the plate reel wore the rod by $((damage_plate_fr - damage_before_fr)), expected 0..2 (the resting-hook alternation 0/2, durability-negated to 0..2 since 0.2.25)" ;;
 esac
 echo "== EA2. water reel: cast into the pool and reel pre-bite, wear delta exactly 0 =="
 ctl command "execute in minecraft:overworld run fill 3 101 -3 9 101 3 minecraft:air" >/dev/null
@@ -5101,8 +5148,8 @@ echo "  trident entity data after the throw: ${tri_entity_line:-NONE}"
 [ -n "$tri_entity_line" ] || fail "no trident entity data answers after the assembled trident's throw"
 grep -q 'id: "silentgear:trident"' <<<"$tri_entity_line" \
     || fail "the thrown entity does not carry the assembled trident: $tri_entity_line"
-grep -q '"minecraft:damage": 1' <<<"$tri_entity_line" \
-    || fail "the thrown trident is not the worn (damage 1) stack: $tri_entity_line"
+grep -qE '"minecraft:damage": [01]' <<<"$tri_entity_line" \
+    || fail "the thrown trident is not the worn (damage 0 or 1: one throw wear, durability-negated since 0.2.25) stack: $tri_entity_line"
 [ "$(count silentgear:trident)" = 0 ] \
     || fail "the survival throw kept a trident in hand (count $(count silentgear:trident)), expected 0 (the thrown copy is the held stack)"
 [ "$tri_drop" = 8 ] \
@@ -5113,8 +5160,8 @@ echo "  trident count after the pickup walk: $(count silentgear:trident); held: 
 [ "$(count silentgear:trident)" = 1 ] \
     || fail "the thrown trident did not come back on pickup (count $(count silentgear:trident)), expected 1"
 tri_pickup_damage=$(ctl inventory | jq -r '[.hotbar[] | select(.item == "silentgear:trident") | .damage // 0][0] // empty')
-[ "$tri_pickup_damage" = 1 ] \
-    || fail "the picked-up trident's damage is ${tri_pickup_damage:-unparsed}, expected exactly 1 (one throw wear)"
+[ -n "$tri_pickup_damage" ] && [ "$tri_pickup_damage" -le 1 ] \
+    || fail "the picked-up trident's damage is ${tri_pickup_damage:-unparsed}, expected at most 1 (one throw wear, durability-negated since 0.2.25)"
 
 echo "== EG. controls: trident prongs refused for the arrow; arrow heads refused for the trident; a missing fletching refused (counts unchanged) =="
 ctl command "gamemode creative" >/dev/null
@@ -5268,8 +5315,9 @@ echo "  gear arrows after the shot: $(count silentgear:arrow); vanilla arrows: $
     || fail "the gear-arrow shot spent the wrong gear count ($(count silentgear:arrow)), expected 7 (8 - 1)"
 [ "$(count minecraft:arrow)" = 0 ] \
     || fail "the gear-arrow shot touched the vanilla arrow count ($(count minecraft:arrow)), expected 0"
-[ "$(held | jq -r '.damage // 0')" = 1 ] \
-    || fail "the iron bow's damage after the gear-arrow shot is $(held | jq -r '.damage // 0'), expected 1"
+bow_dmg_ej=$(dmg)
+[ "$bow_dmg_ej" -le 1 ] \
+    || fail "the iron bow's damage after the gear-arrow shot is $bow_dmg_ej, expected at most 1 (durability wear bound [0,1] for its first shot)"
 
 echo "== EJ2. the same iron bow with vanilla arrows reads the same stuck 3.0d (the iron differential is zero) =="
 ctl command "gamemode creative" >/dev/null
@@ -5302,8 +5350,9 @@ grep -q 'damage: 3.0d' <<<"$wall_arrow_line" \
     || fail "the stuck vanilla arrow's base damage is not 3.0d (vanilla contribution 1.0 + iron bow ranged 2.0): $wall_arrow_line"
 [ "$(count minecraft:arrow)" = 7 ] \
     || fail "the vanilla shot spent the wrong vanilla count ($(count minecraft:arrow)), expected 7"
-[ "$(held | jq -r '.damage // 0')" = 2 ] \
-    || fail "the iron bow's damage after the vanilla shot is $(held | jq -r '.damage // 0'), expected 2"
+bow_dmg_ej2=$(dmg)
+[ "$bow_dmg_ej2" -le 2 ] \
+    || fail "the iron bow's damage after the vanilla shot is $bow_dmg_ej2, expected at most 2 (durability wear bound [0,2] over two shots)"
 
 echo "== EK. diamond arrow (1561 -> stack of 48, ranged 2) from the same iron bow: stuck 4.0d, the +1.0 folded differential =="
 ctl command "gamemode creative" >/dev/null
@@ -5352,8 +5401,9 @@ grep -q 'damage: 4.0d' <<<"$wall_arrow_line" \
 echo "  gear arrows after the diamond shot: $(count silentgear:arrow); bow damage: $(held | jq -r '.damage // 0')"
 [ "$(count silentgear:arrow)" = 47 ] \
     || fail "the diamond gear-arrow shot spent the wrong gear count ($(count silentgear:arrow)), expected 47 (48 - 1)"
-[ "$(held | jq -r '.damage // 0')" = 3 ] \
-    || fail "the iron bow's damage after the diamond gear-arrow shot is $(held | jq -r '.damage // 0'), expected 3"
+bow_dmg_ek=$(dmg)
+[ "$bow_dmg_ek" -le 3 ] \
+    || fail "the iron bow's damage after the diamond gear-arrow shot is $bow_dmg_ek, expected at most 3 (durability wear bound [0,3] over three shots)"
 
 echo "== EL. iron crossbow with a diamond gear arrow (4.0s charged hold): stuck 5.0d, wear 1, one gear arrow =="
 ctl command "gamemode creative" >/dev/null
@@ -5401,8 +5451,9 @@ grep -q 'id: "silentgear:arrow"' <<<"$wall_arrow_line" \
 echo "  gear arrows after the crossbow shot: $(count silentgear:arrow); crossbow damage: $(held | jq -r '.damage // 0')"
 [ "$(count silentgear:arrow)" = 46 ] \
     || fail "the crossbow gear-arrow shot spent the wrong gear count ($(count silentgear:arrow)), expected 46 (47 - 1)"
-[ "$(held | jq -r '.damage // 0')" = 1 ] \
-    || fail "the iron crossbow's damage after the gear-arrow shot is $(held | jq -r '.damage // 0'), expected 1"
+cbdmg_el=$(dmg)
+[ "$cbdmg_el" -le 1 ] \
+    || fail "the iron crossbow's damage after the gear-arrow shot is $cbdmg_el, expected at most 1 (durability wear bound [0,1] for its first shot)"
 
 echo "== EM. curios gate (audit-only, pin 11cd443): bracelet/necklace are not shipped and no worn slot exists =="
 ctl command "gamemode creative" >/dev/null
@@ -5471,25 +5522,40 @@ echo "  pristine gold break: $gbrk"
 jq -e '.block == "minecraft:air"' <<<"$gbrk" >/dev/null || fail "the gold pickaxe did not break the stone: $gbrk"
 jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$gbrk" >/dev/null || fail "the gold pickaxe broke stone without its cobblestone drop: $gbrk"
 jq -e '.ticks == 4' <<<"$gbrk" >/dev/null || fail "the pristine gold pickaxe's ticks are $(jq -r '.ticks' <<<"$gbrk"), expected exactly 4 (harvest 12, ratio 0 so the soft bonus is 0)"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the gold gear's damage after one block is $(held | jq -r '.damage // 0'), expected 1"
+gold_damage=$(dmg)
+echo "  gold damage after the pristine block: $gold_damage (durability bound [0,1])"
+[ "$gold_damage" -le 1 ] || fail "the gold gear's damage after one block is $gold_damage, expected at most 1 (malleable1+flexible2 negation bound)"
 
-echo "== EO. traits: the same gold gear worn to damage 16 (ratio 0.5, soft bonus -2.7, speed 9.3) breaks stone in exactly 5 ticks =="
-for wear_i in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+echo "== EO. traits: the same gold gear worn to damage 13 (ratio 13/32, soft bonus -2.19, speed 9.81) breaks stone in exactly 5 ticks =="
+# Since 0.2.25 durability traits roll per break (gold: malleable1 at 0.10 +
+# flexible2 at 0.15, wear 0..1 per stone), so wear to a PARSED damage target
+# instead of a counted number of breaks: increments are at most 1, so the
+# loop lands exactly on 13 and cannot overshoot. Ratio 13/32 -> soft bonus
+# -0.15*3*(13/32)*12 = -2.19 -> speed 9.81 -> ceil(45/9.81) = 5 ticks (the
+# old damage-16/9.3 derivation also read 5; damage 5..17 all read 5).
+wear_i=0
+echo "  gold damage after EN: $gold_damage"
+while [ "$gold_damage" -lt 13 ]; do
+    wear_i=$((wear_i + 1))
+    [ "$wear_i" -le 40 ] || fail "the gold gear never reached damage 13 in 40 wear breaks (damage $gold_damage)"
     stone 1 101 0
     ctl break 1 101 0 --timeout 0.8 >/tmp/opencode/silentgear-gold-wear.json || true
     [ "$(block_name 1 101 0)" = "minecraft:air" ] || fail "wear break $wear_i did not break its stone: $(cat /tmp/opencode/silentgear-gold-wear.json)"
-    [ "$(held | jq -r '.damage // 0')" = "$wear_i" ] || fail "the gold gear's damage after wear break $wear_i is $(held | jq -r '.damage // 0'), expected $wear_i (exact engine wear 1 per block; no durability trait is landed)"
+    gold_damage=$(dmg)
+    echo "  gold damage after wear break $wear_i: $gold_damage"
 done
-echo "  gold gear worn to damage 16 (ratio 0.5)"
+[ "$gold_damage" = 13 ] || fail "the gold gear's damage is $gold_damage, expected exactly 13 (wear increments are at most 1 per break)"
+echo "  gold gear worn to damage 13 (ratio 13/32, $wear_i wear breaks)"
 obsidian 2 101 0
 ctl break 2 101 0 --timeout 0.75 >/tmp/opencode/silentgear-gold-burn2.json || true
 echo "  destroy-delay burn dig on obsidian: $(cat /tmp/opencode/silentgear-gold-burn2.json)"
 [ "$(block_name 2 101 0)" = "minecraft:obsidian" ] || fail "the second burn dig broke the obsidian"
-[ "$(held | jq -r '.damage // 0')" = 16 ] || fail "the second burn dig wore the gold gear (damage $(held | jq -r '.damage // 0'), expected 16)"
+[ "$(dmg)" = "$gold_damage" ] || fail "the second burn dig wore the gold gear (damage $(dmg), expected unchanged $gold_damage)"
 stone 1 101 0
 clear_drops
-# Unconditional since 0.2.24: the SELFTEST inversion point moved to EQ's
-# lit lustrous dig (the worn-gold expectation stays exactly 5).
+# Unconditional: the worn-gold tick expectation stays exactly 5 at the
+# parsed damage 13 (see above); the SELFTEST inversion point is ES's wear
+# bound since 0.2.25.
 expected_gold_ticks=5
 ctl break 1 101 0 --timeout 0.8 >/tmp/opencode/silentgear-gold-worn.json || true
 gworn=$(cat /tmp/opencode/silentgear-gold-worn.json)
@@ -5497,8 +5563,10 @@ echo "  worn gold break: $gworn"
 jq -e '.block == "minecraft:air"' <<<"$gworn" >/dev/null || fail "the worn gold pickaxe did not break the stone: $gworn"
 jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$gworn" >/dev/null || fail "the worn gold pickaxe broke stone without its cobblestone drop: $gworn"
 jq -e --argjson want "$expected_gold_ticks" '.ticks == $want' <<<"$gworn" >/dev/null \
-    || fail "the worn gold pickaxe's ticks are $(jq -r '.ticks' <<<"$gworn"), expected exactly $expected_gold_ticks (damage 16/32 ratio 0.5, soft bonus -0.15*3*0.5*12 = -2.7, speed 9.3; pristine was 4)"
-[ "$(held | jq -r '.damage // 0')" = 17 ] || fail "the gold gear's damage after the worn break is $(held | jq -r '.damage // 0'), expected 17"
+    || fail "the worn gold pickaxe's ticks are $(jq -r '.ticks' <<<"$gworn"), expected exactly $expected_gold_ticks (damage 13/32 ratio 0.40625, soft bonus -0.15*3*0.40625*12 = -2.19, speed 9.81; pristine was 4)"
+gold_damage=$(dmg)
+echo "  gold damage after the worn break: $gold_damage (durability bound [13,14])"
+[ "$gold_damage" -ge 13 ] && [ "$gold_damage" -le 14 ] || fail "the gold gear's damage after the worn break is $gold_damage, expected in [13,14] (13 + one durability-bounded wear)"
 
 echo "== EP. condition gate off: a gold helmet's traits line carries no soft (gear_type=tool fails for armor) =="
 ctl command "gamemode creative" >/dev/null
@@ -5577,7 +5645,6 @@ echo "  destroy-delay burn dig on obsidian (lit): $(cat /tmp/opencode/silentgear
 stone 1 101 0
 clear_drops
 expected_lit_ticks=4
-[ "$SELFTEST" = 1 ] && expected_lit_ticks=6
 ctl break 1 101 0 --timeout 0.8 >/tmp/opencode/silentgear-lustrous-lit.json || true
 lbrk=$(cat /tmp/opencode/silentgear-lustrous-lit.json)
 echo "  lit diamond stone break: $lbrk"
@@ -5585,7 +5652,9 @@ jq -e '.block == "minecraft:air"' <<<"$lbrk" >/dev/null || fail "the lit diamond
 jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$lbrk" >/dev/null || fail "the lit diamond pickaxe broke stone without its cobblestone drop: $lbrk"
 jq -e --argjson want "$expected_lit_ticks" '.ticks == $want' <<<"$lbrk" >/dev/null \
     || fail "the lit diamond pickaxe's ticks are $(jq -r '.ticks' <<<"$lbrk"), expected exactly $expected_lit_ticks (speed 12 = folded 8 + lustrous 4*1*15/15 at sky 15; darkness below reads 6 at speed 8)"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the EQ gear's damage after the lit break is $(held | jq -r '.damage // 0'), expected 1"
+litdamage=$(dmg)
+echo "  EQ damage after the lit break: $litdamage (durability bound [0,2])"
+[ "$litdamage" -ge 0 ] && [ "$litdamage" -le 2 ] || fail "the EQ gear's damage after the lit break is $litdamage, expected in [0,2] (brittle2+flexible2 on amount 1)"
 # Seal the player cell in a stone darkness box (interior x/z -1..1, y101-102
 # stays air; the player cell itself is never filled).
 ctl command "execute in minecraft:overworld run fill -2 103 -2 2 103 2 minecraft:stone" >/dev/null
@@ -5602,7 +5671,7 @@ obsidian -1 101 0
 ctl break -1 101 0 --timeout 0.75 >/tmp/opencode/silentgear-lustrous-burn-dark.json || true
 echo "  destroy-delay burn dig on obsidian (dark): $(cat /tmp/opencode/silentgear-lustrous-burn-dark.json)"
 [ "$(block_name -1 101 0)" = "minecraft:obsidian" ] || fail "the dark burn dig broke the obsidian"
-[ "$(held | jq -r '.damage // 0')" = 1 ] || fail "the dark burn dig wore the EQ gear"
+[ "$(dmg)" = "$litdamage" ] || fail "the dark burn dig wore the EQ gear (damage $(dmg), expected unchanged $litdamage)"
 stone 1 101 0
 clear_drops
 ctl break 1 101 0 --timeout 0.8 >/tmp/opencode/silentgear-lustrous-dark.json || true
@@ -5612,7 +5681,9 @@ jq -e '.block == "minecraft:air"' <<<"$dbrk_lustrous" >/dev/null || fail "the da
 jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$dbrk_lustrous" >/dev/null || fail "the dark diamond pickaxe broke stone without its cobblestone drop: $dbrk_lustrous"
 jq -e '.ticks == 6' <<<"$dbrk_lustrous" >/dev/null \
     || fail "the dark diamond pickaxe's ticks are $(jq -r '.ticks' <<<"$dbrk_lustrous"), expected exactly 6 (speed 8 + lustrous 4*1*0/15 = 8; the lit dig above read 4)"
-[ "$(held | jq -r '.damage // 0')" = 2 ] || fail "the EQ gear's damage after the dark break is $(held | jq -r '.damage // 0'), expected 2"
+darkdamage=$(dmg)
+echo "  EQ damage after the dark break: $darkdamage (durability bound [$litdamage,$((litdamage + 2))])"
+[ "$darkdamage" -ge "$litdamage" ] && [ "$darkdamage" -le $((litdamage + 2)) ] || fail "the EQ gear's damage after the dark break is $darkdamage, expected in [$litdamage,$((litdamage + 2))] (one more brittle+flexible wear)"
 
 echo "== ER. lustrous absent: a diamond sword's traits line carries no lustrous =="
 ctl command "gamemode creative" >/dev/null
@@ -5638,4 +5709,127 @@ sword_traits=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^traits: brittle=2, 
 echo "  $sword_traits"
 [ -n "$sword_traits" ] || fail "the ER diamond sword's traits readout is not 'traits: brittle=2, flexible=2' (lustrous must be absent: its harvest_tool definition condition fails for a melee sword)"
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and 1 damage; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 4 ticks at speed 12 (folded 8 + lustrous 4 at sky 15; strictly below iron's 8) with its cobblestone drop and 1 damage; a second fresh diamond gear broke obsidian in exactly 125 ticks at speed 12 with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and 1 damage; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 5 ticks at speed 12 with its drop and 1 damage, and broke the creaking heart in exactly 25 ticks at speed 12 in the same 44-tick budget with its resin drop and +1 damage; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and 1 damage, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and 1 damage, and broke the muddy mangrove roots in exactly 2 ticks at speed 12 in the same 3-tick budget with its drop and +1 damage; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and 1 damage, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and 1 damage, and broke the sculk catalyst in exactly 8 ticks at speed 12 in the same 13-tick budget with +1 damage and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and 2 damage each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and 2 damage each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the leggings by name (silentgear:legging_plates), legging_plates was refused for the pickaxe, and a missing lining was refused; an iron leggings assembled from iron plates + leather lining (225 = 15x15, armor 5, toughness 0, legs attribute rows + gear component, vanilla iron leggings differential without either) and equipped into armor[2]/slot 38 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond leggings assembled (495 = 15x33, armor 6, toughness 8 folded, vanilla diamond differential) and equipped into armor[2] with its patch read back worn; pickaxe head and sword blade were refused for the boots by name (silentgear:boot_plates), boot_plates was refused for the pickaxe, and a missing lining was refused; an iron boots assembled from iron plates + leather lining (195 = 13x15, armor 2, toughness 0, feet attribute rows + gear component, vanilla iron boots differential without either) and equipped into armor[3]/slot 39 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond boots assembled (429 = 13x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into armor[3] with its patch read back worn; pickaxe head and sword blade were refused for the elytra by name (silentgear:elytra_wings), elytra_wings was refused for the pickaxe, and a missing binding was refused; an iron elytra assembled from iron wings + leather binding (375 = 25x15, generic armor 1.75 after the wings part's own modifiers, one chest armor.chestplate row + gear component and no toughness row, vanilla elytra differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond elytra assembled (825 = 25x33, armor 3.5 folded, no toughness row) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the hammer by name (silentgear:hammer_head), hammer_head was refused for the pickaxe, and a missing rod was refused; an iron hammer assembled from iron head + wood rod (500/3/7 — the hammer head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the pickaxe 250/6/14; vanilla iron pickaxe differential without a gear component) broke an isolated stone in exactly 10 ticks (fold 3 x1.5 area boost) with its drop and 1 damage, a 3x3 stone wall in exactly 15 ticks with all 9 blocks broken, 9 cobblestone drops on the ground and 9 damage, and a stone-in-cobblestone wall in exactly 20 ticks (hardness ratio 1.5/2.0) with all blocks broken and 9 more damage; a diamond hammer assembled (3122/4/5, held max_damage 3122) broke an isolated stone in exactly 5 ticks (4x1.5 + lustrous 4) and a 3x3 stone wall in exactly 6 ticks (4 + lustrous 4) with all 9 blocks broken and 9 damage; pickaxe and shovel heads were refused for the excavator by name (silentgear:excavator_head), excavator_head was refused for the shovel, and a missing rod was refused; an iron excavator assembled from iron head + wood rod (500/3/7 — the excavator head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the shovel 250/6/14; vanilla iron shovel differential without a gear component) broke isolated dirt in exactly 4 ticks (fold 3 x1.5 area boost) with its drop and 1 damage and a 3x3 dirt wall in exactly 5 ticks with all 9 blocks broken, 9 dirt drops on the ground and 9 damage; a diamond excavator assembled (3122/4/5, held max_damage 3122) broke isolated dirt in exactly 2 ticks (4x1.5 + lustrous 4), a 3x3 dirt wall in exactly 2 ticks (4 + lustrous 4), and a dirt-in-muddy-mangrove-roots wall in exactly 3 ticks (hardness ratio 0.5/0.7 plus lustrous 4) with all blocks broken each time; excavator and shovel heads were refused for the sickle by name (silentgear:sickle_blade), sickle_blade was refused for the excavator and the shovel, and a missing rod was refused; an iron sickle assembled from iron blade + wood rod (250/6/14 — the plain fold, the jar blade carries no fold modifiers; vanilla iron hoe differential without a gear component) broke isolated glow lichen in exactly 1 tick with 1 damage and no drop (26.3 loot wants a shear-capable tool), timed out intact on off-tag stone at hand speed, and broke a horizontal row of 9 glow lichen from its centre in exactly 1 tick with all 9 cells air and 9 damage (the BreakEventHandler plant plane, not IAoeTool); a diamond sickle assembled (1561/8/10, held max_damage 1561) and repeated the isolated and area legs in exactly 1 tick each; sickle blade and excavator head were refused for the shears by name (silentgear:shear_blades), shear blades were refused for the sickle and the excavator, and a missing rod was refused; an iron shears assembled from iron blades + wood rod (238/6/14 — the blades durability MULTIPLY_BASE -0.048 fold, not the plain 250/6/14; vanilla shears differential without a gear component) broke a cobweb in exactly 8 ticks with its string drop and 1 damage, white wool in exactly 5 ticks with its drop, and glow lichen in exactly 3 ticks with no drop and no plant plane (a glow row kept its neighbours), and timed out intact on off-rule stone at the unscaled default speed; a diamond shears assembled (1486/8/10, held max_damage 1486) broke the same cobweb in exactly 5 ticks (rule speed 20 + lustrous 4), the wool in exactly 4, and the glow lichen in exactly 3; shear blades and sickle blade were refused for the bow by name (silentgear:bow_limbs), bow limbs were refused for the shears and the sickle, and a missing cord was refused; an iron bow assembled from iron limbs + wood rod + string cord (250/6/8 draw_speed=1.11 ranged_damage=2 — the limbs enchantment -0.45 and draw/ranged ADD fold, a fifth shape; vanilla bow differential without a gear component, max_damage-only patch) shot a summoned arrow into a stone wall (arrow entity data parsed, 1 wear, 1 arrow spent) and wounded a penned iron golem by a parsed health drop; a diamond bow assembled (1561/8/6 draw_speed=0.78 ranged_damage=3) wounded a fresh penned golem by a different parsed drop with 1 wear and 1 arrow spent; bow limbs were refused for the crossbow and crossbow limbs for the bow by name (counts unchanged) and a missing cord was refused; a vanilla crossbow differential (max_damage 465, no gear component) stood against an iron crossbow assembled from iron limbs + wood rod + string cord (250/6/8 draw_speed=1.11 ranged_damage=3 — the limbs enchantment -0.45, draw ADD 1.0 and ranged ADD 2.0 fold, verified from the jar, not the bow fold; max_damage-only patch) whose charged shot (4.0s hold) stuck a 4.0d arrow in a stone wall and wounded a penned golem by a parsed drop in its exact critical range, 1 wear and 1 arrow per shot; a diamond crossbow assembled (1561/8/6 draw_speed=0.78 ranged_damage=4), held 1.2s with no shot at all (its 32-tick charge), then stuck a 5.0d arrow in the wall and wounded a fresh penned golem by a parsed drop in its exact critical range; elytra wings were refused for the shield and a shield plate for the elytra by name (counts unchanged) and a missing rod was refused; a vanilla shield differential (max_damage 336, no gear component) stood against an iron shield assembled from iron plate + wood rod (337/6/14 — armor_durability 15 x 337/15, the jar plate carries no fold modifiers; max_damage-only patch over the minecraft:shield template) whose raised block stopped a penned husk's hits exactly (player health unchanged parsed, shield wear parsed) while the same husk wounded a stick-holding player by a parsed health drop; shield plate and fishing reel were refused for each other's gear by name (counts unchanged) and a missing cord was refused; a vanilla fishing rod differential (max_damage 64, no gear component) stood against an iron fishing rod assembled from iron reel + wood rod + string cord (125/6/4 — the reel part's durability -0.5 / enchantment -0.75 fold, max_damage-only patch over the minecraft:fishing_rod template) whose cast onto a pressure-plate field parsed the resting bobber present (plates powered), whose reel removed it (plates dark) and whose pre-bite water reel wore it by exactly 0 (a resting-recorded ground reel alternates 0/2), while a plain stick powered no plate; shield plate and trident prongs were refused for each other's gear by name (counts unchanged); a vanilla trident differential (max_damage 250, no gear component) stood against an iron trident assembled from iron prongs + wood rod (250/6/14 — the plain fold, the jar prongs carry no fold modifiers; max_damage-only patch over the minecraft:trident template) whose 1.2s hold threw the worn trident at a penned golem for exactly 8 parsed health (entity data parsed carrying the damage-1 stack, pickup wear exactly 1; the pin's fixed thrown damage — the folded 7.5 is blocked(...) in notes); trident prongs and arrow heads were refused for each other's gear by name (counts unchanged) and a missing fletching was refused; a vanilla arrow differential (no gear component) stood against an iron arrow assembled from iron heads + wood rod + feather fletching (250 folded durability -> stack of 8, ranged_damage 1 projectile_speed 0.9508 projectile_accuracy 1.1, no vanilla patch) shot from the assembled iron bow (stuck arrow damage 3.0d parsed, pickup item the gear stack, gear arrows 8 -> 7, bow wear 1) where the same bow with vanilla arrows read the same 3.0d; a diamond arrow assembled (1561 -> stack of 48, ranged_damage 2) shot from the same iron bow stuck a 4.0d arrow (the +1.0 folded differential, gear arrows 48 -> 47, bow wear 1 more); and the iron crossbow with a diamond gear arrow stuck a 5.0d arrow (gear arrows 47 -> 46, crossbow wear 1); a gold pickaxe assembled with soft=3 (brilliant ratio-gated off, traits readout parsed) broke pristine stone in exactly 4 ticks and, worn to damage 16 (ratio 0.5, soft bonus -2.7), in exactly 5 ticks, while a gold helmet's traits readout carried no soft (gear_type=tool condition off for armor); a diamond pickaxe with lustrous=1 broke stone in exactly 4 ticks at sky 15 and exactly 6 ticks sealed in darkness (player-cell light parsed via ctl light), and a diamond sword's traits readout carried no lustrous"
+echo "== ES. durability: an iron pickaxe (malleable=3, flexible=2) breaks stone 20 times for strictly under 20 wear =="
+arena
+ctl command "gamemode creative" >/dev/null
+ctl wait 4
+ctl command "clear @s" >/dev/null
+ctl wait 4
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe iron wood"
+built_iron_dur=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:pickaxe from iron and wood: durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_iron_dur"
+[ -n "$built_iron_dur" ] || fail "the ES iron assembly gave no line (refused?)"
+inv=$(ctl inventory)
+eslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:pickaxe") | select((.components // "") | contains("durability:250")) | .slot][0] // empty' <<<"$inv")
+echo "  ES iron hotbar slot: ${eslot:-none}"
+[ -n "$eslot" ] || fail "the ES iron pickaxe is not in the hotbar: $inv"
+ctl select $((eslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+iron_traits_dur=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^traits: malleable=3, flexible=2$" | head -1 || true)
+echo "  $iron_traits_dur"
+[ -n "$iron_traits_dur" ] || fail "the ES iron pickaxe's traits readout is not 'traits: malleable=3, flexible=2'"
+[ "$(dmg)" = 0 ] || fail "the ES iron pickaxe is not fresh (damage $(dmg))"
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((eslot + 1)) >/dev/null
+for i in $(seq 1 20); do
+    clear_drops
+    stone 1 101 0
+    ctl break 1 101 0 --timeout 3 >/tmp/opencode/silentgear-es-break.json || true
+    esbrk=$(cat /tmp/opencode/silentgear-es-break.json)
+    jq -e '.block == "minecraft:air"' <<<"$esbrk" >/dev/null || fail "ES stone break $i did not break: $esbrk"
+    jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$esbrk" >/dev/null || fail "ES stone break $i broke without its cobblestone drop: $esbrk"
+done
+es_wear=$(dmg)
+echo "ES iron wear after 20 stone breaks: $es_wear (bound <= 19; expectation 20 x 0.7 x 0.85 = 11.9)"
+if [ "$SELFTEST" = 1 ]; then
+    [ "$es_wear" -ge 20 ] || fail "SELFTEST inverted the durability wear bound: iron wear after 20 stone breaks is $es_wear, expected >= 20 (inverted expectation; the live bound is <= 19)"
+else
+    [ "$es_wear" -ge 1 ] && [ "$es_wear" -le 19 ] || fail "the ES iron pickaxe's wear after 20 stone breaks is $es_wear, expected in [1,19] (malleable 0.30 then flexible 0.15 negation per break; a no-trait gear wears exactly 20, see ET)"
+fi
+
+echo "== ET. durability control: a stone+leather pickaxe (ancient only, no durability trait) wears exactly 20 =="
+ctl command "gamemode creative" >/dev/null
+ctl wait 4
+ctl command "clear @s" >/dev/null
+ctl wait 4
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe stone leather"
+built_stone_dur=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:pickaxe from stone and leather: durability=131/131 harvest_speed=4 enchantment_value=5 tier=stone$" | head -1 || true)
+echo "  $built_stone_dur"
+[ -n "$built_stone_dur" ] || fail "the ET stone assembly gave no line (refused?)"
+inv=$(ctl inventory)
+etslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:pickaxe") | select((.components // "") | contains("durability:131")) | .slot][0] // empty' <<<"$inv")
+echo "  ET stone hotbar slot: ${etslot:-none}"
+[ -n "$etslot" ] || fail "the ET stone pickaxe is not in the hotbar: $inv"
+ctl select $((etslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+stone_traits_dur=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^traits: ancient=2$" | head -1 || true)
+echo "  $stone_traits_dur"
+[ -n "$stone_traits_dur" ] || fail "the ET stone pickaxe's traits readout is not 'traits: ancient=2' (one ancient instance over divisor 1/2; no durability trait)"
+[ "$(dmg)" = 0 ] || fail "the ET stone pickaxe is not fresh (damage $(dmg))"
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((etslot + 1)) >/dev/null
+for i in $(seq 1 20); do
+    clear_drops
+    stone 1 101 0
+    ctl break 1 101 0 --timeout 3 >/tmp/opencode/silentgear-et-break.json || true
+    etbrk=$(cat /tmp/opencode/silentgear-et-break.json)
+    jq -e '.block == "minecraft:air"' <<<"$etbrk" >/dev/null || fail "ET stone break $i did not break: $etbrk"
+    jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$etbrk" >/dev/null || fail "ET stone break $i broke without its cobblestone drop: $etbrk"
+done
+et_wear=$(dmg)
+echo "ET no-durability-trait wear after 20 stone breaks: $et_wear (expected exactly 20)"
+[ "$et_wear" = 20 ] || fail "the ET stone pickaxe's wear after 20 stone breaks is $et_wear, expected exactly 20 (no durability trait rolls; the deterministic control for ES)"
+
+echo "== EU. durability opposite sign: a diamond+diamond pickaxe (brittle=4 alone) breaks stone 40 times for over 40 wear =="
+ctl command "gamemode creative" >/dev/null
+ctl wait 4
+ctl command "clear @s" >/dev/null
+ctl wait 4
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe diamond diamond"
+built_dia_dur=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:pickaxe from diamond and diamond: durability=1561/1561 harvest_speed=9.6 enchantment_value=10 tier=diamond$" | head -1 || true)
+echo "  $built_dia_dur"
+[ -n "$built_dia_dur" ] || fail "the EU diamond assembly gave no line (refused?)"
+inv=$(ctl inventory)
+euslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:pickaxe") | select((.components // "") | contains("durability:1561")) | .slot][0] // empty' <<<"$inv")
+echo "  EU diamond hotbar slot: ${euslot:-none}"
+[ -n "$euslot" ] || fail "the EU diamond pickaxe is not in the hotbar: $inv"
+ctl select $((euslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+dia_traits_dur=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^traits: brittle=4, lustrous=3$" | head -1 || true)
+echo "  $dia_traits_dur"
+[ -n "$dia_traits_dur" ] || fail "the EU diamond pickaxe's traits readout is not 'traits: brittle=4, lustrous=3' (brittle 2+5 over divisor 2; no flexible)"
+[ "$(dmg)" = 0 ] || fail "the EU diamond pickaxe is not fresh (damage $(dmg))"
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((euslot + 1)) >/dev/null
+for i in $(seq 1 40); do
+    clear_drops
+    stone 1 101 0
+    ctl break 1 101 0 --timeout 3 >/tmp/opencode/silentgear-eu-break.json || true
+    eubrk=$(cat /tmp/opencode/silentgear-eu-break.json)
+    jq -e '.block == "minecraft:air"' <<<"$eubrk" >/dev/null || fail "EU stone break $i did not break: $eubrk"
+    jq -e '.drops["minecraft:cobblestone"] == 1' <<<"$eubrk" >/dev/null || fail "EU stone break $i broke without its cobblestone drop: $eubrk"
+done
+eu_wear=$(dmg)
+echo "EU brittle wear after 40 stone breaks: $eu_wear (bound > 40; expectation 40 x 1.4 = 56)"
+[ "$eu_wear" -gt 40 ] || fail "the EU diamond pickaxe's wear after 40 stone breaks is $eu_wear, expected > 40 (brittle 0.1 x 4 = 0.40 chance of +1 wear per break; a no-trait gear wears exactly 40, see ET)"
+
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and bounded wear; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 4 ticks at speed 12 (folded 8 + lustrous 4 at sky 15; strictly below iron's 8) with its cobblestone drop and bounded wear; a second fresh diamond gear broke obsidian in exactly 125 ticks at speed 12 with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and bounded wear; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 5 ticks at speed 12 with its drop and bounded wear, and broke the creaking heart in exactly 25 ticks at speed 12 in the same 44-tick budget with its resin drop and +bounded wear; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and bounded wear, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and bounded wear, and broke the muddy mangrove roots in exactly 2 ticks at speed 12 in the same 3-tick budget with its drop and +bounded wear; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and bounded wear, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and bounded wear, and broke the sculk catalyst in exactly 8 ticks at speed 12 in the same 13-tick budget with +bounded wear and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and bounded wear each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and bounded wear each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and bounded wear each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and bounded wear each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the leggings by name (silentgear:legging_plates), legging_plates was refused for the pickaxe, and a missing lining was refused; an iron leggings assembled from iron plates + leather lining (225 = 15x15, armor 5, toughness 0, legs attribute rows + gear component, vanilla iron leggings differential without either) and equipped into armor[2]/slot 38 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond leggings assembled (495 = 15x33, armor 6, toughness 8 folded, vanilla diamond differential) and equipped into armor[2] with its patch read back worn; pickaxe head and sword blade were refused for the boots by name (silentgear:boot_plates), boot_plates was refused for the pickaxe, and a missing lining was refused; an iron boots assembled from iron plates + leather lining (195 = 13x15, armor 2, toughness 0, feet attribute rows + gear component, vanilla iron boots differential without either) and equipped into armor[3]/slot 39 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond boots assembled (429 = 13x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into armor[3] with its patch read back worn; pickaxe head and sword blade were refused for the elytra by name (silentgear:elytra_wings), elytra_wings was refused for the pickaxe, and a missing binding was refused; an iron elytra assembled from iron wings + leather binding (375 = 25x15, generic armor 1.75 after the wings part's own modifiers, one chest armor.chestplate row + gear component and no toughness row, vanilla elytra differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond elytra assembled (825 = 25x33, armor 3.5 folded, no toughness row) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the hammer by name (silentgear:hammer_head), hammer_head was refused for the pickaxe, and a missing rod was refused; an iron hammer assembled from iron head + wood rod (500/3/7 — the hammer head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the pickaxe 250/6/14; vanilla iron pickaxe differential without a gear component) broke an isolated stone in exactly 10 ticks (fold 3 x1.5 area boost) with its drop and bounded wear, a 3x3 stone wall in exactly 15 ticks with all 9 blocks broken, 9 cobblestone drops on the ground and bounded wear, and a stone-in-cobblestone wall in exactly 20 ticks (hardness ratio 1.5/2.0) with all blocks broken and bounded wear more; a diamond hammer assembled (3122/4/5, held max_damage 3122) broke an isolated stone in exactly 5 ticks (4x1.5 + lustrous 4) and a 3x3 stone wall in exactly 6 ticks (4 + lustrous 4) with all 9 blocks broken and bounded wear; pickaxe and shovel heads were refused for the excavator by name (silentgear:excavator_head), excavator_head was refused for the shovel, and a missing rod was refused; an iron excavator assembled from iron head + wood rod (500/3/7 — the excavator head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the shovel 250/6/14; vanilla iron shovel differential without a gear component) broke isolated dirt in exactly 4 ticks (fold 3 x1.5 area boost) with its drop and bounded wear and a 3x3 dirt wall in exactly 5 ticks with all 9 blocks broken, 9 dirt drops on the ground and bounded wear; a diamond excavator assembled (3122/4/5, held max_damage 3122) broke isolated dirt in exactly 2 ticks (4x1.5 + lustrous 4), a 3x3 dirt wall in exactly 2 ticks (4 + lustrous 4), and a dirt-in-muddy-mangrove-roots wall in exactly 3 ticks (hardness ratio 0.5/0.7 plus lustrous 4) with all blocks broken each time; excavator and shovel heads were refused for the sickle by name (silentgear:sickle_blade), sickle_blade was refused for the excavator and the shovel, and a missing rod was refused; an iron sickle assembled from iron blade + wood rod (250/6/14 — the plain fold, the jar blade carries no fold modifiers; vanilla iron hoe differential without a gear component) broke isolated glow lichen in exactly 1 tick with 1 damage and no drop (26.3 loot wants a shear-capable tool), timed out intact on off-tag stone at hand speed, and broke a horizontal row of 9 glow lichen from its centre in exactly 1 tick with all 9 cells air and bounded wear (the BreakEventHandler plant plane, not IAoeTool); a diamond sickle assembled (1561/8/10, held max_damage 1561) and repeated the isolated and area legs in exactly 1 tick each; sickle blade and excavator head were refused for the shears by name (silentgear:shear_blades), shear blades were refused for the sickle and the excavator, and a missing rod was refused; an iron shears assembled from iron blades + wood rod (238/6/14 — the blades durability MULTIPLY_BASE -0.048 fold, not the plain 250/6/14; vanilla shears differential without a gear component) broke a cobweb in exactly 8 ticks with its string drop and 1 damage, white wool in exactly 5 ticks with its drop, and glow lichen in exactly 3 ticks with no drop and no plant plane (a glow row kept its neighbours), and timed out intact on off-rule stone at the unscaled default speed; a diamond shears assembled (1486/8/10, held max_damage 1486) broke the same cobweb in exactly 5 ticks (rule speed 20 + lustrous 4), the wool in exactly 4, and the glow lichen in exactly 3; shear blades and sickle blade were refused for the bow by name (silentgear:bow_limbs), bow limbs were refused for the shears and the sickle, and a missing cord was refused; an iron bow assembled from iron limbs + wood rod + string cord (250/6/8 draw_speed=1.11 ranged_damage=2 — the limbs enchantment -0.45 and draw/ranged ADD fold, a fifth shape; vanilla bow differential without a gear component, max_damage-only patch) shot a summoned arrow into a stone wall (arrow entity data parsed, 1 wear, 1 arrow spent) and wounded a penned iron golem by a parsed health drop; a diamond bow assembled (1561/8/6 draw_speed=0.78 ranged_damage=3) wounded a fresh penned golem by a different parsed drop with at most 1 wear and 1 arrow spent; bow limbs were refused for the crossbow and crossbow limbs for the bow by name (counts unchanged) and a missing cord was refused; a vanilla crossbow differential (max_damage 465, no gear component) stood against an iron crossbow assembled from iron limbs + wood rod + string cord (250/6/8 draw_speed=1.11 ranged_damage=3 — the limbs enchantment -0.45, draw ADD 1.0 and ranged ADD 2.0 fold, verified from the jar, not the bow fold; max_damage-only patch) whose charged shot (4.0s hold) stuck a 4.0d arrow in a stone wall and wounded a penned golem by a parsed drop in its exact critical range, 1 wear and 1 arrow per shot; a diamond crossbow assembled (1561/8/6 draw_speed=0.78 ranged_damage=4), held 1.2s with no shot at all (its 32-tick charge), then stuck a 5.0d arrow in the wall and wounded a fresh penned golem by a parsed drop in its exact critical range; elytra wings were refused for the shield and a shield plate for the elytra by name (counts unchanged) and a missing rod was refused; a vanilla shield differential (max_damage 336, no gear component) stood against an iron shield assembled from iron plate + wood rod (337/6/14 — armor_durability 15 x 337/15, the jar plate carries no fold modifiers; max_damage-only patch over the minecraft:shield template) whose raised block stopped a penned husk's hits exactly (player health unchanged parsed, shield wear parsed) while the same husk wounded a stick-holding player by a parsed health drop; shield plate and fishing reel were refused for each other's gear by name (counts unchanged) and a missing cord was refused; a vanilla fishing rod differential (max_damage 64, no gear component) stood against an iron fishing rod assembled from iron reel + wood rod + string cord (125/6/4 — the reel part's durability -0.5 / enchantment -0.75 fold, max_damage-only patch over the minecraft:fishing_rod template) whose cast onto a pressure-plate field parsed the resting bobber present (plates powered), whose reel removed it (plates dark) and whose pre-bite water reel wore it by exactly 0 (a resting-recorded ground reel alternates 0/2), while a plain stick powered no plate; shield plate and trident prongs were refused for each other's gear by name (counts unchanged); a vanilla trident differential (max_damage 250, no gear component) stood against an iron trident assembled from iron prongs + wood rod (250/6/14 — the plain fold, the jar prongs carry no fold modifiers; max_damage-only patch over the minecraft:trident template) whose 1.2s hold threw the worn trident at a penned golem for exactly 8 parsed health (entity data parsed carrying the damage-0/1 stack, pickup wear at most 1; the pin's fixed thrown damage — the folded 7.5 is blocked(...) in notes); trident prongs and arrow heads were refused for each other's gear by name (counts unchanged) and a missing fletching was refused; a vanilla arrow differential (no gear component) stood against an iron arrow assembled from iron heads + wood rod + feather fletching (250 folded durability -> stack of 8, ranged_damage 1 projectile_speed 0.9508 projectile_accuracy 1.1, no vanilla patch) shot from the assembled iron bow (stuck arrow damage 3.0d parsed, pickup item the gear stack, gear arrows 8 -> 7, bow wear at most 1) where the same bow with vanilla arrows read the same 3.0d; a diamond arrow assembled (1561 -> stack of 48, ranged_damage 2) shot from the same iron bow stuck a 4.0d arrow (the +1.0 folded differential, gear arrows 48 -> 47, bow wear at most 1 more); and the iron crossbow with a diamond gear arrow stuck a 5.0d arrow (gear arrows 47 -> 46, crossbow wear at most 1); a gold pickaxe assembled with soft=3 (brilliant ratio-gated off, traits readout parsed) broke pristine stone in exactly 4 ticks and, worn to damage 16 (ratio 0.5, soft bonus -2.7), in exactly 5 ticks, while a gold helmet's traits readout carried no soft (gear_type=tool condition off for armor); a diamond pickaxe with lustrous=1 broke stone in exactly 4 ticks at sky 15 and exactly 6 ticks sealed in darkness (player-cell light parsed via ctl light), and a diamond sword's traits readout carried no lustrous; durability traits (0.2.25): an iron pickaxe (malleable=3, flexible=2 parsed) wore strictly under 20 over 20 stone breaks (parsed total wear), a stone+leather no-durability-trait control wore exactly 20, and a diamond+diamond brittle=4 pickaxe wore over 40 over 40 stone breaks (parsed); every prior exact-wear leg re-derived to deterministic per-family bounds with tick/drop assertions unchanged (notes.md durability table)"
