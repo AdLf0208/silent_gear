@@ -443,10 +443,26 @@
 #     assert damage unchanged against the previous leg's captured value.
 #     Derivation: evidence/silentgear/durability/gate.md.
 #
-# SELFTEST=1 inverts the ES durability wear bound (expects iron wear
-# >= 20 after 20 stone breaks instead of <= 19), so the run must exit 1
-# at phase ES, after every prior leg has passed; that proves the wear
-# assertion can fail. EO's worn-gold ticks (5 at parsed damage 13) and
+#   * EW/EX ancient XP (0.2.26): `GearEvents.onBlockDrops`/`onXpDrop`
+#     bonus `(int)(base * 0.25 * level)` in the pin's `block_drops`
+#     (sampled `experience`) and `living_experience_drop` (mob
+#     `original`) hooks. EW: a stone+wood pickaxe (traits parsed
+#     `ancient=1, flexible=2`) and an iron control (`malleable=3,
+#     flexible=2`) each break 120 lapis ore in survival; player XP
+#     totals (ctl state .player.xp.total deltas; orb entity reads race
+#     pickup — probe-xp.log) are compared (vanilla lapis sample uniform
+#     2..5 — diamond ore 3..7 needs iron tier, which a stone-main gear
+#     lacks; ancient bonus
+#     int(sample/4) ∈ {0,1}); the ancient total must strictly exceed the
+#     control total (expectations 464 vs 400). EX: a zombie (fixed
+#     5 XP) killed with the stone pickaxe drops 6, with iron 5 (orb
+#     Value parsed exact). Derivation: evidence/silentgear/ancientxp/gate.md.
+#
+# SELFTEST=1 inverts the EW ancient-XP comparison (expects the ancient
+# total BELOW the iron control instead of strictly above), so the run must exit 1
+# at phase EW, after every prior leg has passed; that proves the XP
+# assertion can fail (ES's durability bound stays live in both runs).
+# EO's worn-gold ticks (5 at parsed damage 13) and
 # EQ's lit lustrous ticks (4) are asserted unconditionally, as are phase
 # EK's diamond gear-arrow wall damage and the DU/EA/EF expectations.
 #
@@ -603,6 +619,10 @@ sculk_catalyst() { # sculk_catalyst X Y Z -> set one sculk catalyst block
 }
 pumpkin() { # pumpkin X Y Z -> set one pumpkin block
     ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:pumpkin" >/dev/null
+    ctl wait 4
+}
+lapis_ore() { # lapis_ore X Y Z -> set one lapis ore block (stone-tier mineable; diamond ore needs iron tier)
+    ctl command "execute in minecraft:overworld run setblock $1 $2 $3 minecraft:lapis_ore" >/dev/null
     ctl wait 4
 }
 cobweb() { # cobweb X Y Z -> set one cobweb block
@@ -5747,11 +5767,7 @@ for i in $(seq 1 20); do
 done
 es_wear=$(dmg)
 echo "ES iron wear after 20 stone breaks: $es_wear (bound <= 19; expectation 20 x 0.7 x 0.85 = 11.9)"
-if [ "$SELFTEST" = 1 ]; then
-    [ "$es_wear" -ge 20 ] || fail "SELFTEST inverted the durability wear bound: iron wear after 20 stone breaks is $es_wear, expected >= 20 (inverted expectation; the live bound is <= 19)"
-else
-    [ "$es_wear" -ge 1 ] && [ "$es_wear" -le 19 ] || fail "the ES iron pickaxe's wear after 20 stone breaks is $es_wear, expected in [1,19] (malleable 0.30 then flexible 0.15 negation per break; a no-trait gear wears exactly 20, see ET)"
-fi
+[ "$es_wear" -ge 1 ] && [ "$es_wear" -le 19 ] || fail "the ES iron pickaxe's wear after 20 stone breaks is $es_wear, expected in [1,19] (malleable 0.30 then flexible 0.15 negation per break; a no-trait gear wears exactly 20, see ET)"
 
 echo "== ET. durability control: a stone+leather pickaxe (ancient only, no durability trait) wears exactly 20 =="
 ctl command "gamemode creative" >/dev/null
@@ -5832,4 +5848,171 @@ echo "EU brittle wear after 40 stone breaks: $eu_wear (bound > 40; expectation 4
 [ "$eu_wear" -gt 40 ] || fail "the EU diamond pickaxe's wear after 40 stone breaks is $eu_wear, expected > 40 (brittle 0.1 x 4 = 0.40 chance of +1 wear per break; a no-trait gear wears exactly 40, see ET)"
 
 
-echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and bounded wear; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 4 ticks at speed 12 (folded 8 + lustrous 4 at sky 15; strictly below iron's 8) with its cobblestone drop and bounded wear; a second fresh diamond gear broke obsidian in exactly 125 ticks at speed 12 with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and bounded wear; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 5 ticks at speed 12 with its drop and bounded wear, and broke the creaking heart in exactly 25 ticks at speed 12 in the same 44-tick budget with its resin drop and +bounded wear; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and bounded wear, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and bounded wear, and broke the muddy mangrove roots in exactly 2 ticks at speed 12 in the same 3-tick budget with its drop and +bounded wear; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and bounded wear, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and bounded wear, and broke the sculk catalyst in exactly 8 ticks at speed 12 in the same 13-tick budget with +bounded wear and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and bounded wear each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and bounded wear each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and bounded wear each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and bounded wear each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the leggings by name (silentgear:legging_plates), legging_plates was refused for the pickaxe, and a missing lining was refused; an iron leggings assembled from iron plates + leather lining (225 = 15x15, armor 5, toughness 0, legs attribute rows + gear component, vanilla iron leggings differential without either) and equipped into armor[2]/slot 38 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond leggings assembled (495 = 15x33, armor 6, toughness 8 folded, vanilla diamond differential) and equipped into armor[2] with its patch read back worn; pickaxe head and sword blade were refused for the boots by name (silentgear:boot_plates), boot_plates was refused for the pickaxe, and a missing lining was refused; an iron boots assembled from iron plates + leather lining (195 = 13x15, armor 2, toughness 0, feet attribute rows + gear component, vanilla iron boots differential without either) and equipped into armor[3]/slot 39 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond boots assembled (429 = 13x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into armor[3] with its patch read back worn; pickaxe head and sword blade were refused for the elytra by name (silentgear:elytra_wings), elytra_wings was refused for the pickaxe, and a missing binding was refused; an iron elytra assembled from iron wings + leather binding (375 = 25x15, generic armor 1.75 after the wings part's own modifiers, one chest armor.chestplate row + gear component and no toughness row, vanilla elytra differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond elytra assembled (825 = 25x33, armor 3.5 folded, no toughness row) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the hammer by name (silentgear:hammer_head), hammer_head was refused for the pickaxe, and a missing rod was refused; an iron hammer assembled from iron head + wood rod (500/3/7 — the hammer head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the pickaxe 250/6/14; vanilla iron pickaxe differential without a gear component) broke an isolated stone in exactly 10 ticks (fold 3 x1.5 area boost) with its drop and bounded wear, a 3x3 stone wall in exactly 15 ticks with all 9 blocks broken, 9 cobblestone drops on the ground and bounded wear, and a stone-in-cobblestone wall in exactly 20 ticks (hardness ratio 1.5/2.0) with all blocks broken and bounded wear more; a diamond hammer assembled (3122/4/5, held max_damage 3122) broke an isolated stone in exactly 5 ticks (4x1.5 + lustrous 4) and a 3x3 stone wall in exactly 6 ticks (4 + lustrous 4) with all 9 blocks broken and bounded wear; pickaxe and shovel heads were refused for the excavator by name (silentgear:excavator_head), excavator_head was refused for the shovel, and a missing rod was refused; an iron excavator assembled from iron head + wood rod (500/3/7 — the excavator head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the shovel 250/6/14; vanilla iron shovel differential without a gear component) broke isolated dirt in exactly 4 ticks (fold 3 x1.5 area boost) with its drop and bounded wear and a 3x3 dirt wall in exactly 5 ticks with all 9 blocks broken, 9 dirt drops on the ground and bounded wear; a diamond excavator assembled (3122/4/5, held max_damage 3122) broke isolated dirt in exactly 2 ticks (4x1.5 + lustrous 4), a 3x3 dirt wall in exactly 2 ticks (4 + lustrous 4), and a dirt-in-muddy-mangrove-roots wall in exactly 3 ticks (hardness ratio 0.5/0.7 plus lustrous 4) with all blocks broken each time; excavator and shovel heads were refused for the sickle by name (silentgear:sickle_blade), sickle_blade was refused for the excavator and the shovel, and a missing rod was refused; an iron sickle assembled from iron blade + wood rod (250/6/14 — the plain fold, the jar blade carries no fold modifiers; vanilla iron hoe differential without a gear component) broke isolated glow lichen in exactly 1 tick with 1 damage and no drop (26.3 loot wants a shear-capable tool), timed out intact on off-tag stone at hand speed, and broke a horizontal row of 9 glow lichen from its centre in exactly 1 tick with all 9 cells air and bounded wear (the BreakEventHandler plant plane, not IAoeTool); a diamond sickle assembled (1561/8/10, held max_damage 1561) and repeated the isolated and area legs in exactly 1 tick each; sickle blade and excavator head were refused for the shears by name (silentgear:shear_blades), shear blades were refused for the sickle and the excavator, and a missing rod was refused; an iron shears assembled from iron blades + wood rod (238/6/14 — the blades durability MULTIPLY_BASE -0.048 fold, not the plain 250/6/14; vanilla shears differential without a gear component) broke a cobweb in exactly 8 ticks with its string drop and 1 damage, white wool in exactly 5 ticks with its drop, and glow lichen in exactly 3 ticks with no drop and no plant plane (a glow row kept its neighbours), and timed out intact on off-rule stone at the unscaled default speed; a diamond shears assembled (1486/8/10, held max_damage 1486) broke the same cobweb in exactly 5 ticks (rule speed 20 + lustrous 4), the wool in exactly 4, and the glow lichen in exactly 3; shear blades and sickle blade were refused for the bow by name (silentgear:bow_limbs), bow limbs were refused for the shears and the sickle, and a missing cord was refused; an iron bow assembled from iron limbs + wood rod + string cord (250/6/8 draw_speed=1.11 ranged_damage=2 — the limbs enchantment -0.45 and draw/ranged ADD fold, a fifth shape; vanilla bow differential without a gear component, max_damage-only patch) shot a summoned arrow into a stone wall (arrow entity data parsed, 1 wear, 1 arrow spent) and wounded a penned iron golem by a parsed health drop; a diamond bow assembled (1561/8/6 draw_speed=0.78 ranged_damage=3) wounded a fresh penned golem by a different parsed drop with at most 1 wear and 1 arrow spent; bow limbs were refused for the crossbow and crossbow limbs for the bow by name (counts unchanged) and a missing cord was refused; a vanilla crossbow differential (max_damage 465, no gear component) stood against an iron crossbow assembled from iron limbs + wood rod + string cord (250/6/8 draw_speed=1.11 ranged_damage=3 — the limbs enchantment -0.45, draw ADD 1.0 and ranged ADD 2.0 fold, verified from the jar, not the bow fold; max_damage-only patch) whose charged shot (4.0s hold) stuck a 4.0d arrow in a stone wall and wounded a penned golem by a parsed drop in its exact critical range, 1 wear and 1 arrow per shot; a diamond crossbow assembled (1561/8/6 draw_speed=0.78 ranged_damage=4), held 1.2s with no shot at all (its 32-tick charge), then stuck a 5.0d arrow in the wall and wounded a fresh penned golem by a parsed drop in its exact critical range; elytra wings were refused for the shield and a shield plate for the elytra by name (counts unchanged) and a missing rod was refused; a vanilla shield differential (max_damage 336, no gear component) stood against an iron shield assembled from iron plate + wood rod (337/6/14 — armor_durability 15 x 337/15, the jar plate carries no fold modifiers; max_damage-only patch over the minecraft:shield template) whose raised block stopped a penned husk's hits exactly (player health unchanged parsed, shield wear parsed) while the same husk wounded a stick-holding player by a parsed health drop; shield plate and fishing reel were refused for each other's gear by name (counts unchanged) and a missing cord was refused; a vanilla fishing rod differential (max_damage 64, no gear component) stood against an iron fishing rod assembled from iron reel + wood rod + string cord (125/6/4 — the reel part's durability -0.5 / enchantment -0.75 fold, max_damage-only patch over the minecraft:fishing_rod template) whose cast onto a pressure-plate field parsed the resting bobber present (plates powered), whose reel removed it (plates dark) and whose pre-bite water reel wore it by exactly 0 (a resting-recorded ground reel alternates 0/2), while a plain stick powered no plate; shield plate and trident prongs were refused for each other's gear by name (counts unchanged); a vanilla trident differential (max_damage 250, no gear component) stood against an iron trident assembled from iron prongs + wood rod (250/6/14 — the plain fold, the jar prongs carry no fold modifiers; max_damage-only patch over the minecraft:trident template) whose 1.2s hold threw the worn trident at a penned golem for exactly 8 parsed health (entity data parsed carrying the damage-0/1 stack, pickup wear at most 1; the pin's fixed thrown damage — the folded 7.5 is blocked(...) in notes); trident prongs and arrow heads were refused for each other's gear by name (counts unchanged) and a missing fletching was refused; a vanilla arrow differential (no gear component) stood against an iron arrow assembled from iron heads + wood rod + feather fletching (250 folded durability -> stack of 8, ranged_damage 1 projectile_speed 0.9508 projectile_accuracy 1.1, no vanilla patch) shot from the assembled iron bow (stuck arrow damage 3.0d parsed, pickup item the gear stack, gear arrows 8 -> 7, bow wear at most 1) where the same bow with vanilla arrows read the same 3.0d; a diamond arrow assembled (1561 -> stack of 48, ranged_damage 2) shot from the same iron bow stuck a 4.0d arrow (the +1.0 folded differential, gear arrows 48 -> 47, bow wear at most 1 more); and the iron crossbow with a diamond gear arrow stuck a 5.0d arrow (gear arrows 47 -> 46, crossbow wear at most 1); a gold pickaxe assembled with soft=3 (brilliant ratio-gated off, traits readout parsed) broke pristine stone in exactly 4 ticks and, worn to damage 16 (ratio 0.5, soft bonus -2.7), in exactly 5 ticks, while a gold helmet's traits readout carried no soft (gear_type=tool condition off for armor); a diamond pickaxe with lustrous=1 broke stone in exactly 4 ticks at sky 15 and exactly 6 ticks sealed in darkness (player-cell light parsed via ctl light), and a diamond sword's traits readout carried no lustrous; durability traits (0.2.25): an iron pickaxe (malleable=3, flexible=2 parsed) wore strictly under 20 over 20 stone breaks (parsed total wear), a stone+leather no-durability-trait control wore exactly 20, and a diamond+diamond brittle=4 pickaxe wore over 40 over 40 stone breaks (parsed); every prior exact-wear leg re-derived to deterministic per-family bounds with tick/drop assertions unchanged (notes.md durability table)"
+echo "== EW. ancient block XP: stone pickaxe vs iron control over 120 lapis ore breaks each (stone-tier ore; diamond ore needs iron tier) =="
+# Readback is the player's total XP (`ctl state` .player.xp.total):
+# orbs race entity readback (picked up within ticks of spawning), while
+# the total is exact once orbs settle (probe-xp.log: one adjacent
+# diamond ore break read total 7). Deltas per gear series compared.
+xp_total() { ctl state | jq -r '.player.xp.total // empty'; }
+arena
+ctl command "gamemode creative" >/dev/null
+ctl wait 4
+ctl command "clear @s" >/dev/null
+ctl wait 4
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe iron wood"
+built_ew_iron=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:pickaxe from iron and wood: durability=250/250 harvest_speed=6 enchantment_value=14 tier=iron$" | head -1 || true)
+echo "  $built_ew_iron"
+[ -n "$built_ew_iron" ] || fail "the EW iron assembly gave no line (refused?)"
+inv=$(ctl inventory)
+ewislot=$(jq -r '[.hotbar[] | select(.item == "silentgear:pickaxe") | select((.components // "") | contains("durability:250")) | .slot][0] // empty' <<<"$inv")
+echo "  EW iron hotbar slot: ${ewislot:-none}"
+[ -n "$ewislot" ] || fail "the EW iron pickaxe is not in the hotbar: $inv"
+ctl select $((ewislot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+ew_iron_traits=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^traits: malleable=3, flexible=2$" | head -1 || true)
+echo "  $ew_iron_traits"
+[ -n "$ew_iron_traits" ] || fail "the EW iron control's traits readout is not 'traits: malleable=3, flexible=2' (no ancient)"
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((ewislot + 1)) >/dev/null
+ew_xp_before=$(xp_total)
+echo "  EW control XP total before series: $ew_xp_before"
+for i in $(seq 1 120); do
+    clear_drops
+    lapis_ore 1 101 0
+    ctl break 1 101 0 --timeout 3 >/tmp/opencode/silentgear-ew-control.json || true
+    ewbrk=$(cat /tmp/opencode/silentgear-ew-control.json)
+    jq -e '.block == "minecraft:air"' <<<"$ewbrk" >/dev/null || fail "EW control break $i did not break: $ewbrk"
+done
+ctl wait 40
+ew_control_total=$(( $(xp_total) - ew_xp_before ))
+echo "EW iron-control lapis-ore XP delta over 120 breaks: $ew_control_total (expectation 120 x 3.5 = 420, min possible 240)"
+[ "$ew_control_total" -ge 240 ] || fail "the EW control XP delta is $ew_control_total over 120 breaks, below the 240 minimum (120 x sample 2) — XP readback broken?"
+ctl command "gamemode creative" >/dev/null
+ctl wait 4
+ctl command "clear @s" >/dev/null
+ctl wait 4
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe stone wood"
+built_ew_stone=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^Assembled silentgear:pickaxe from stone and wood: durability=131/131 harvest_speed=4 enchantment_value=5 tier=stone$" | head -1 || true)
+echo "  $built_ew_stone"
+[ -n "$built_ew_stone" ] || fail "the EW stone assembly gave no line (refused?)"
+inv=$(ctl inventory)
+ewsslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:pickaxe") | select((.components // "") | contains("durability:131")) | .slot][0] // empty' <<<"$inv")
+echo "  EW stone hotbar slot: ${ewsslot:-none}"
+[ -n "$ewsslot" ] || fail "the EW stone pickaxe is not in the hotbar: $inv"
+ctl select $((ewsslot + 1)) >/dev/null
+ctl wait 4
+say "silentgear stats"
+ew_stone_traits=$(ctl messages 10 | jq -r '.chat[]' | grep -E "^traits: ancient=1, flexible=2$" | head -1 || true)
+echo "  $ew_stone_traits"
+[ -n "$ew_stone_traits" ] || fail "the EW stone pickaxe's traits readout is not 'traits: ancient=1, flexible=2'"
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((ewsslot + 1)) >/dev/null
+ew_xp_before=$(xp_total)
+echo "  EW ancient XP total before series: $ew_xp_before"
+for i in $(seq 1 120); do
+    clear_drops
+    lapis_ore 1 101 0
+    ctl break 1 101 0 --timeout 3 >/tmp/opencode/silentgear-ew-ancient.json || true
+    ewbrk=$(cat /tmp/opencode/silentgear-ew-ancient.json)
+    jq -e '.block == "minecraft:air"' <<<"$ewbrk" >/dev/null || fail "EW ancient break $i did not break: $ewbrk"
+done
+ctl wait 40
+ew_ancient_total=$(( $(xp_total) - ew_xp_before ))
+echo "EW totals over 120 lapis ore breaks each: control(iron)=$ew_control_total ancient(stone)=$ew_ancient_total (expectations 420 vs 480 = 120 x 3.5 vs 120 x 4.0; bonus int(sample/4) per break, sample uniform 2..5)"
+[ "$ew_ancient_total" -ge 240 ] || fail "the EW ancient XP delta is $ew_ancient_total over 120 breaks, below the 240 minimum (120 x sample 2) — XP readback broken?"
+if [ "$SELFTEST" = 1 ]; then
+    [ "$ew_ancient_total" -lt "$ew_control_total" ] || fail "SELFTEST inverted the ancient XP comparison: ancient total $ew_ancient_total is not below control total $ew_control_total (inverted expectation; the live assertion is ancient strictly above control)"
+else
+    [ "$ew_ancient_total" -gt "$ew_control_total" ] || fail "the EW ancient XP total is $ew_ancient_total, not strictly above the iron control total $ew_control_total over 120 lapis ore breaks each (ancient bonus int(sample*0.25*1) per break)"
+fi
+
+echo "== EX. ancient mob XP: a zombie killed with the stone pickaxe drops 6, with iron 5 =="
+ex_fight() { # $1 label, $2 max swings -> echoes XP delta on stdout only
+    local label=$1 maxswings=$2 tries=0 alive=1 before=0 after=0
+    ctl command "effect give @s minecraft:instant_health 1 10" >/dev/null
+    ctl wait 4 >/dev/null
+    ctl command "execute in minecraft:overworld run kill @e[type=minecraft:zombie]" >/dev/null
+    ctl command "execute in minecraft:overworld run kill @e[type=minecraft:experience_orb]" >/dev/null
+    ctl wait 10 >/dev/null
+    before=$(xp_total)
+    ctl command "execute in minecraft:overworld run summon minecraft:zombie 2.5 101 0.5" >/dev/null
+    ctl wait 10 >/dev/null
+    ctl command "execute in minecraft:overworld run effect give @e[type=minecraft:zombie,limit=1] minecraft:fire_resistance 120 0" >/dev/null
+    ctl wait 4 >/dev/null
+    alive=$(ctl entities 20 minecraft:zombie | jq '[.entities[]]|length')
+    echo "  $label zombie alive count after summon: $alive (xp baseline $before)" >&2
+    [ "$alive" = 1 ] || fail "the $label zombie did not spawn (alive=$alive)"
+    while [ "$tries" -lt "$maxswings" ]; do
+        tries=$((tries + 1))
+        if [ $((tries % 10)) -eq 0 ]; then
+            ctl command "effect give @s minecraft:instant_health 1 10" >/dev/null
+            ctl wait 4 >/dev/null
+        fi
+        ctl look-at 2.5 102.0 0.5 >/dev/null
+        ctl wait 2 >/dev/null
+        ctl attack >/tmp/opencode/silentgear-ex-swing.json || true
+        ctl wait 12 >/dev/null
+        alive=$(ctl entities 20 minecraft:zombie | jq '[.entities[]]|length')
+        [ "$alive" = 0 ] && break
+    done
+    echo "  $label zombie swings used: $tries (alive=$alive)" >&2
+    [ "$alive" = 0 ] || fail "the $label zombie was not killed in $maxswings swings (last swing: $(cat /tmp/opencode/silentgear-ex-swing.json))"
+    ctl wait 40 >/dev/null
+    after=$(xp_total)
+    echo $((after - before))
+}
+ctl command "gamemode creative" >/dev/null
+ctl wait 4
+ctl command "clear @s" >/dev/null
+ctl wait 4
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe iron wood"
+inv=$(ctl inventory)
+exislot=$(jq -r '[.hotbar[] | select(.item == "silentgear:pickaxe") | select((.components // "") | contains("durability:250")) | .slot][0] // empty' <<<"$inv")
+echo "  EX iron hotbar slot: ${exislot:-none}"
+[ -n "$exislot" ] || fail "the EX iron pickaxe is not in the hotbar: $inv"
+ctl command "execute in minecraft:overworld run tp @s 0.5 101 0.5" >/dev/null
+ctl wait 4
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((exislot + 1)) >/dev/null
+ex_iron_orbs=$(ex_fight iron 60)
+echo "EX iron-control zombie XP delta: $ex_iron_orbs (expected exactly 5)"
+[ "$ex_iron_orbs" = 5 ] || fail "the EX iron-control zombie gave $ex_iron_orbs XP, expected exactly 5 (zombie fixed XP, no ancient)"
+ctl command "gamemode creative" >/dev/null
+ctl wait 4
+ctl command "clear @s" >/dev/null
+ctl wait 4
+ctl give silentgear:pickaxe_blueprint 1 >/dev/null
+ctl give silentgear:pickaxe_head 1 >/dev/null
+ctl give silentgear:rod 1 >/dev/null
+ctl wait 4
+say "silentgear assemble pickaxe stone wood"
+inv=$(ctl inventory)
+exsslot=$(jq -r '[.hotbar[] | select(.item == "silentgear:pickaxe") | select((.components // "") | contains("durability:131")) | .slot][0] // empty' <<<"$inv")
+echo "  EX stone hotbar slot: ${exsslot:-none}"
+[ -n "$exsslot" ] || fail "the EX stone pickaxe is not in the hotbar: $inv"
+ctl command "execute in minecraft:overworld run tp @s 0.5 101 0.5" >/dev/null
+ctl wait 4
+ctl command "gamemode survival" >/dev/null
+ctl wait 4
+ctl select $((exsslot + 1)) >/dev/null
+ex_stone_orbs=$(ex_fight stone 90)
+echo "EX ancient zombie XP delta: $ex_stone_orbs (expected exactly 6 = 5 + int(5*0.25*1))"
+[ "$ex_stone_orbs" = 6 ] || fail "the EX ancient zombie gave $ex_stone_orbs XP, expected exactly 6 (5 + int(5*0.25*1) ancient bonus)"
+
+echo "PASS: the unassembled blueprint built nothing; blueprint + head + rod gave one silentgear:pickaxe whose component reads durability=250 harvest_speed=6 enchantment_value=14 tier=iron; in survival the iron gear timed out on obsidian in the shared 12s budget (block intact, no drop, damage 0) and broke stone in exactly 8 ticks with its cobblestone drop and bounded wear; a stick in the same budget broke nothing and dropped nothing; an axe head was refused; a diamond head + wood rod assembled (1561/8/10, held max_damage 1561) and broke stone in 4 ticks at speed 12 (folded 8 + lustrous 4 at sky 15; strictly below iron's 8) with its cobblestone drop and bounded wear; a second fresh diamond gear broke obsidian in exactly 125 ticks at speed 12 with its obsidian drop and 1 damage; an axe head + rod assembled silentgear:axe (250/6/14/iron, mineable/axe patch) and broke an oak log in exactly 10 ticks with its drop and bounded wear; a pickaxe head was refused for the axe; the iron axe timed out intact on a creaking heart in the shared 44-tick budget (needs 50); a diamond axe assembled (1561/8/10, held max_damage 1561), broke an oak log in exactly 5 ticks at speed 12 with its drop and bounded wear, and broke the creaking heart in exactly 25 ticks at speed 12 in the same 44-tick budget with its resin drop and +bounded wear; pickaxe and axe heads were refused for the shovel by name; an iron shovel assembled (250/6/14/iron, mineable/shovel patch), broke dirt in exactly 3 ticks with its drop and bounded wear, and timed out intact on muddy mangrove roots in the shared 3-tick budget (needs 4); a diamond shovel assembled (1561/8/10, held max_damage 1561), broke dirt in exactly 2 ticks with its drop and bounded wear, and broke the muddy mangrove roots in exactly 2 ticks at speed 12 in the same 3-tick budget with its drop and +bounded wear; pickaxe, axe and shovel heads were refused for the hoe by name; an iron hoe assembled (250/6/14/iron, mineable/hoe patch), broke a hay block in exactly 3 ticks with its drop and bounded wear, and timed out intact on a sculk catalyst in the shared 13-tick budget (needs 15); a diamond hoe assembled (1561/8/10, held max_damage 1561), broke a hay block in exactly 2 ticks with its drop and bounded wear, and broke the sculk catalyst in exactly 8 ticks at speed 12 in the same 13-tick budget with +bounded wear and no drop (silk-touch loot); pickaxe, axe, shovel and hoe heads were refused for the sword by name (silentgear:sword_blade); an iron sword assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and bounded wear each; a diamond sword assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and bounded wear each (template sword speeds, never tier speeds); pickaxe, axe, shovel, hoe and sword_blade heads were refused for the dagger by name (silentgear:dagger_blade); an iron dagger assembled (250/6/14/iron readout, max_damage-only patch), broke a pumpkin in exactly 20 ticks and a cobweb in exactly 8 ticks with their drops and bounded wear each; a diamond dagger assembled (1561/8/10, held max_damage 1561, max_damage-only patch) and broke the same pumpkin and cobweb in the SAME exactly 20 and 8 ticks with their drops and bounded wear each (the sword branch template speeds, never tier speeds); pickaxe head and sword blade were refused for the helmet by name (silentgear:helmet_plates), helmet_plates was refused for the pickaxe, and a missing lining was refused; an iron helmet assembled from iron plates + leather lining (165 = 11x15, armor 2, toughness 0, head attribute rows + gear component, vanilla iron helmet differential without either) and equipped into slot 36 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond helmet assembled (363 = 11x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into slot 36 with its patch read back worn; pickaxe head and sword blade were refused for the chestplate by name (silentgear:chestplate_plates), chestplate_plates was refused for the pickaxe, and a missing lining was refused; an iron chestplate assembled from iron plates + leather lining (240 = 16x15, armor 6, toughness 0, chest attribute rows + gear component, vanilla iron chestplate differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond chestplate assembled (528 = 16x33, armor 8, toughness 8 folded, vanilla diamond differential) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the leggings by name (silentgear:legging_plates), legging_plates was refused for the pickaxe, and a missing lining was refused; an iron leggings assembled from iron plates + leather lining (225 = 15x15, armor 5, toughness 0, legs attribute rows + gear component, vanilla iron leggings differential without either) and equipped into armor[2]/slot 38 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond leggings assembled (495 = 15x33, armor 6, toughness 8 folded, vanilla diamond differential) and equipped into armor[2] with its patch read back worn; pickaxe head and sword blade were refused for the boots by name (silentgear:boot_plates), boot_plates was refused for the pickaxe, and a missing lining was refused; an iron boots assembled from iron plates + leather lining (195 = 13x15, armor 2, toughness 0, feet attribute rows + gear component, vanilla iron boots differential without either) and equipped into armor[3]/slot 39 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond boots assembled (429 = 13x33, armor 3, toughness 8 folded, vanilla diamond differential) and equipped into armor[3] with its patch read back worn; pickaxe head and sword blade were refused for the elytra by name (silentgear:elytra_wings), elytra_wings was refused for the pickaxe, and a missing binding was refused; an iron elytra assembled from iron wings + leather binding (375 = 25x15, generic armor 1.75 after the wings part's own modifiers, one chest armor.chestplate row + gear component and no toughness row, vanilla elytra differential without either) and equipped into armor[1]/slot 37 by use-item with the same patch read back worn (the pin double-applies equip_use, count 2 after equipping — blocked(...) in notes); a diamond elytra assembled (825 = 25x33, armor 3.5 folded, no toughness row) and equipped into armor[1] with its patch read back worn; pickaxe head and sword blade were refused for the hammer by name (silentgear:hammer_head), hammer_head was refused for the pickaxe, and a missing rod was refused; an iron hammer assembled from iron head + wood rod (500/3/7 — the hammer head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the pickaxe 250/6/14; vanilla iron pickaxe differential without a gear component) broke an isolated stone in exactly 10 ticks (fold 3 x1.5 area boost) with its drop and bounded wear, a 3x3 stone wall in exactly 15 ticks with all 9 blocks broken, 9 cobblestone drops on the ground and bounded wear, and a stone-in-cobblestone wall in exactly 20 ticks (hardness ratio 1.5/2.0) with all blocks broken and bounded wear more; a diamond hammer assembled (3122/4/5, held max_damage 3122) broke an isolated stone in exactly 5 ticks (4x1.5 + lustrous 4) and a 3x3 stone wall in exactly 6 ticks (4 + lustrous 4) with all 9 blocks broken and bounded wear; pickaxe and shovel heads were refused for the excavator by name (silentgear:excavator_head), excavator_head was refused for the shovel, and a missing rod was refused; an iron excavator assembled from iron head + wood rod (500/3/7 — the excavator head's own MULTIPLY_BASE 1.0/-0.5/-0.5 fold, not the shovel 250/6/14; vanilla iron shovel differential without a gear component) broke isolated dirt in exactly 4 ticks (fold 3 x1.5 area boost) with its drop and bounded wear and a 3x3 dirt wall in exactly 5 ticks with all 9 blocks broken, 9 dirt drops on the ground and bounded wear; a diamond excavator assembled (3122/4/5, held max_damage 3122) broke isolated dirt in exactly 2 ticks (4x1.5 + lustrous 4), a 3x3 dirt wall in exactly 2 ticks (4 + lustrous 4), and a dirt-in-muddy-mangrove-roots wall in exactly 3 ticks (hardness ratio 0.5/0.7 plus lustrous 4) with all blocks broken each time; excavator and shovel heads were refused for the sickle by name (silentgear:sickle_blade), sickle_blade was refused for the excavator and the shovel, and a missing rod was refused; an iron sickle assembled from iron blade + wood rod (250/6/14 — the plain fold, the jar blade carries no fold modifiers; vanilla iron hoe differential without a gear component) broke isolated glow lichen in exactly 1 tick with 1 damage and no drop (26.3 loot wants a shear-capable tool), timed out intact on off-tag stone at hand speed, and broke a horizontal row of 9 glow lichen from its centre in exactly 1 tick with all 9 cells air and bounded wear (the BreakEventHandler plant plane, not IAoeTool); a diamond sickle assembled (1561/8/10, held max_damage 1561) and repeated the isolated and area legs in exactly 1 tick each; sickle blade and excavator head were refused for the shears by name (silentgear:shear_blades), shear blades were refused for the sickle and the excavator, and a missing rod was refused; an iron shears assembled from iron blades + wood rod (238/6/14 — the blades durability MULTIPLY_BASE -0.048 fold, not the plain 250/6/14; vanilla shears differential without a gear component) broke a cobweb in exactly 8 ticks with its string drop and 1 damage, white wool in exactly 5 ticks with its drop, and glow lichen in exactly 3 ticks with no drop and no plant plane (a glow row kept its neighbours), and timed out intact on off-rule stone at the unscaled default speed; a diamond shears assembled (1486/8/10, held max_damage 1486) broke the same cobweb in exactly 5 ticks (rule speed 20 + lustrous 4), the wool in exactly 4, and the glow lichen in exactly 3; shear blades and sickle blade were refused for the bow by name (silentgear:bow_limbs), bow limbs were refused for the shears and the sickle, and a missing cord was refused; an iron bow assembled from iron limbs + wood rod + string cord (250/6/8 draw_speed=1.11 ranged_damage=2 — the limbs enchantment -0.45 and draw/ranged ADD fold, a fifth shape; vanilla bow differential without a gear component, max_damage-only patch) shot a summoned arrow into a stone wall (arrow entity data parsed, 1 wear, 1 arrow spent) and wounded a penned iron golem by a parsed health drop; a diamond bow assembled (1561/8/6 draw_speed=0.78 ranged_damage=3) wounded a fresh penned golem by a different parsed drop with at most 1 wear and 1 arrow spent; bow limbs were refused for the crossbow and crossbow limbs for the bow by name (counts unchanged) and a missing cord was refused; a vanilla crossbow differential (max_damage 465, no gear component) stood against an iron crossbow assembled from iron limbs + wood rod + string cord (250/6/8 draw_speed=1.11 ranged_damage=3 — the limbs enchantment -0.45, draw ADD 1.0 and ranged ADD 2.0 fold, verified from the jar, not the bow fold; max_damage-only patch) whose charged shot (4.0s hold) stuck a 4.0d arrow in a stone wall and wounded a penned golem by a parsed drop in its exact critical range, 1 wear and 1 arrow per shot; a diamond crossbow assembled (1561/8/6 draw_speed=0.78 ranged_damage=4), held 1.2s with no shot at all (its 32-tick charge), then stuck a 5.0d arrow in the wall and wounded a fresh penned golem by a parsed drop in its exact critical range; elytra wings were refused for the shield and a shield plate for the elytra by name (counts unchanged) and a missing rod was refused; a vanilla shield differential (max_damage 336, no gear component) stood against an iron shield assembled from iron plate + wood rod (337/6/14 — armor_durability 15 x 337/15, the jar plate carries no fold modifiers; max_damage-only patch over the minecraft:shield template) whose raised block stopped a penned husk's hits exactly (player health unchanged parsed, shield wear parsed) while the same husk wounded a stick-holding player by a parsed health drop; shield plate and fishing reel were refused for each other's gear by name (counts unchanged) and a missing cord was refused; a vanilla fishing rod differential (max_damage 64, no gear component) stood against an iron fishing rod assembled from iron reel + wood rod + string cord (125/6/4 — the reel part's durability -0.5 / enchantment -0.75 fold, max_damage-only patch over the minecraft:fishing_rod template) whose cast onto a pressure-plate field parsed the resting bobber present (plates powered), whose reel removed it (plates dark) and whose pre-bite water reel wore it by exactly 0 (a resting-recorded ground reel alternates 0/2), while a plain stick powered no plate; shield plate and trident prongs were refused for each other's gear by name (counts unchanged); a vanilla trident differential (max_damage 250, no gear component) stood against an iron trident assembled from iron prongs + wood rod (250/6/14 — the plain fold, the jar prongs carry no fold modifiers; max_damage-only patch over the minecraft:trident template) whose 1.2s hold threw the worn trident at a penned golem for exactly 8 parsed health (entity data parsed carrying the damage-0/1 stack, pickup wear at most 1; the pin's fixed thrown damage — the folded 7.5 is blocked(...) in notes); trident prongs and arrow heads were refused for each other's gear by name (counts unchanged) and a missing fletching was refused; a vanilla arrow differential (no gear component) stood against an iron arrow assembled from iron heads + wood rod + feather fletching (250 folded durability -> stack of 8, ranged_damage 1 projectile_speed 0.9508 projectile_accuracy 1.1, no vanilla patch) shot from the assembled iron bow (stuck arrow damage 3.0d parsed, pickup item the gear stack, gear arrows 8 -> 7, bow wear at most 1) where the same bow with vanilla arrows read the same 3.0d; a diamond arrow assembled (1561 -> stack of 48, ranged_damage 2) shot from the same iron bow stuck a 4.0d arrow (the +1.0 folded differential, gear arrows 48 -> 47, bow wear at most 1 more); and the iron crossbow with a diamond gear arrow stuck a 5.0d arrow (gear arrows 47 -> 46, crossbow wear at most 1); a gold pickaxe assembled with soft=3 (brilliant ratio-gated off, traits readout parsed) broke pristine stone in exactly 4 ticks and, worn to damage 16 (ratio 0.5, soft bonus -2.7), in exactly 5 ticks, while a gold helmet's traits readout carried no soft (gear_type=tool condition off for armor); a diamond pickaxe with lustrous=1 broke stone in exactly 4 ticks at sky 15 and exactly 6 ticks sealed in darkness (player-cell light parsed via ctl light), and a diamond sword's traits readout carried no lustrous; durability traits (0.2.25): an iron pickaxe (malleable=3, flexible=2 parsed) wore strictly under 20 over 20 stone breaks (parsed total wear), a stone+leather no-durability-trait control wore exactly 20, and a diamond+diamond brittle=4 pickaxe wore over 40 over 40 stone breaks (parsed); every prior exact-wear leg re-derived to deterministic per-family bounds with tick/drop assertions unchanged (notes.md durability table); ancient XP traits (0.2.26): over 120 lapis ore breaks each the stone pickaxe (ancient=1 parsed) totalled strictly more XP than the iron control (parsed totals in log), and a zombie killed with the stone pickaxe gave exactly 6 XP vs the iron control exact 5 (XP deltas parsed)"

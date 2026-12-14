@@ -1486,6 +1486,31 @@ pub fn lustrous_level(record: &GearRecord) -> u32 {
         .map_or(0, |trait_| trait_.level)
 }
 
+/// The aggregated ancient level on `record` (0 when absent or filtered
+/// out — ancient's definition condition is `gear_type = tool`, so a
+/// stone sword or helmet carries none).
+pub fn ancient_level(record: &GearRecord) -> u32 {
+    record_traits(record)
+        .iter()
+        .find(|trait_| trait_.id == "silentgear:ancient")
+        .map_or(0, |trait_| trait_.level)
+}
+
+/// The bonus XP ancient adds to one drop (`GearEvents.onBlockDrops` /
+/// `onXpDrop`): `(int)(base * 0.25 * level)` in float arithmetic with a
+/// truncating cast — upstream's `Const.Traits.ANCIENT_XP_BOOST` is
+/// 0.25f per level, uncapped. A sample under 4 at level 1 earns nothing.
+pub fn ancient_bonus_xp(base: u32, level: u32) -> u32 {
+    (base as f32 * 0.25 * level as f32) as u32
+}
+
+/// The experience a block break awards an ancient gear holder: the
+/// sampled base (already enchantment-adjusted at the pin's
+/// `block_drops`, as upstream's event value) plus its ancient bonus.
+pub fn xp_with_ancient(record: &GearRecord, base: u32) -> u32 {
+    base + ancient_bonus_xp(base, ancient_level(record))
+}
+
 /// The light lustrous reads at the player's block position
 /// (`GearEvents.getLightForLustrousTrait`): the brighter of the stored sky
 /// light and three quarters of the stored block light, integer maths. Both
@@ -6121,6 +6146,69 @@ mod tests {
         let iron = record("iron", "wood");
         assert_eq!(durability_adjusted_wear(&iron, 0, &[0.0, 0.0]), 0);
         assert_eq!(durability_adjusted_wear(&iron, -1, &[0.0, 0.0]), -1);
+    }
+
+    #[test]
+    fn ancient_bonus_is_a_quarter_of_the_sample_per_level_truncated() {
+        // Upstream (`GearEvents.onBlockDrops`/`onXpDrop`): bonus =
+        // (int)(base * 0.25 * level), float arithmetic, truncating cast.
+        assert_eq!(ancient_bonus_xp(0, 1), 0);
+        assert_eq!(ancient_bonus_xp(1, 1), 0);
+        assert_eq!(ancient_bonus_xp(3, 1), 0);
+        assert_eq!(ancient_bonus_xp(4, 1), 1);
+        assert_eq!(ancient_bonus_xp(5, 1), 1);
+        assert_eq!(ancient_bonus_xp(7, 1), 1);
+        assert_eq!(ancient_bonus_xp(8, 1), 2);
+        assert_eq!(ancient_bonus_xp(100, 1), 25);
+        assert_eq!(ancient_bonus_xp(3, 5), 3);
+        assert_eq!(ancient_bonus_xp(7, 2), 3);
+        assert_eq!(ancient_bonus_xp(100, 0), 0);
+        assert_eq!(ancient_bonus_xp(0, 5), 0);
+    }
+
+    #[test]
+    fn ancient_is_on_a_stone_pickaxe_and_off_iron_sword_and_helmet() {
+        // Stone main ancient L1 (definition condition gear_type tool);
+        // stone+wood pickaxe instances: ancient 1, flexible 2, divisor
+        // min(2/2, 1) = 1, so ancient aggregates to 1.
+        let stone = record("stone", "wood");
+        assert_eq!(traits_readout(&stone), "traits: ancient=1, flexible=2");
+        assert_eq!(ancient_level(&stone), 1);
+        // Iron carries no ancient at any used section.
+        assert_eq!(ancient_level(&record("iron", "wood")), 0);
+        // A sword descends melee_weapon -> weapon -> tool upstream
+        // (`GearTypes`: WEAPON's parent is TOOL), so the gear_type=tool
+        // definition condition matches it too: ancient applies.
+        let mut sword = record("stone", "wood");
+        sword.gear_type = SWORD.to_owned();
+        assert_eq!(ancient_level(&sword), 1);
+        // Armour likewise (the gear_type=tool condition fails).
+        let helmet = GearRecord {
+            gear_type: HELMET.to_owned(),
+            parts: vec![
+                (PartType::Main, "silentgear:stone".to_owned()),
+                (PartType::Lining, "silentgear:leather".to_owned()),
+            ],
+            stats: assemble_helmet(
+                &material("stone").expect("stone"),
+                &material("leather").expect("leather"),
+            )
+            .expect("stone helmet assembles"),
+        };
+        assert_eq!(ancient_level(&helmet), 0);
+    }
+
+    #[test]
+    fn xp_with_ancient_adds_the_bonus_only_with_the_trait() {
+        let stone = record("stone", "wood");
+        assert_eq!(xp_with_ancient(&stone, 0), 0);
+        assert_eq!(xp_with_ancient(&stone, 3), 3);
+        assert_eq!(xp_with_ancient(&stone, 4), 5);
+        assert_eq!(xp_with_ancient(&stone, 7), 8);
+        assert_eq!(xp_with_ancient(&stone, 100), 125);
+        let iron = record("iron", "wood");
+        assert_eq!(xp_with_ancient(&iron, 4), 4);
+        assert_eq!(xp_with_ancient(&iron, 100), 100);
     }
 
     #[test]

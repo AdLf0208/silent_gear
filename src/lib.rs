@@ -13,6 +13,8 @@
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
 //! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod, trident and arrow (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `durability-trait-wear` (`damage_item`, scoped) | [`GearDurabilityWear`], an `ItemPart` on every gear item: rolls the gear's aggregated durability traits (malleable/flat negations, brittle/bending extra wear) sequentially against the wear amount, upstream's `Item.damageItem` point |
+//! | `ancient-block-xp` (`block_drops`) | [`Mod::block_drops`]: an ancient gear holder's sampled block-break experience gains `(int)(experience * 0.25 * level)` (`GearEvents.onBlockDrops`) |
+//! | `ancient-mob-xp` (`living_experience_drop`) | [`Mod::living_experience_drop`]: the same bonus cut from the ORIGINAL mob experience and added to the drop (`GearEvents.onXpDrop`) |
 //! | `bow-release` / `crossbow-release` (`release_using`, scoped) | [`BowRelease`] / [`CrossbowRelease`], `ItemPart`s on the bow / crossbow: `use_duration` 72000 plus the shot on release (the pin's vanilla bow and crossbow paths are exact-id only, so a mod bow/crossbow shoots through these parts) |
 //! | `player-destroyed-block` (area break) | [`Mod::player_destroyed_block`] breaks a hammer's or excavator's extra plane blocks, and a sickle's same-block plant neighbours, as the player's own breaks |
 //! | `embedded-content` (`content_root` HEAD, AE2 pattern) | gone: one flat `.hmod` carries `assets/` and `data/` |
@@ -78,10 +80,11 @@
 //! velocity multiplier) to the bow/crossbow release parts above.
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
 use mod_api::{
-    self, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command, CommandArgument,
-    CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound, DamageItemEvent,
-    Flow, Hand, Hooks, Host, HostBlockStates, HostSide, Identifier, ItemPart, ItemStack, LevelRef,
-    LightLayer, PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent, PlayerRef, RandomSource,
+    self, BlockDropsEvent, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command,
+    CommandArgument, CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound,
+    DamageItemEvent, EntityUuid, Flow, Hand, Hooks, Host, HostBlockStates, HostSide, Identifier,
+    ItemPart, ItemStack, LevelHost, LevelRef, LightLayer, LivingExperienceDropEvent,
+    PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent, PlayerRef, RandomSource,
     RegisterCommandsEvent, Registrar, RegistrationContext, ReleaseUsingEvent, RunModCommandEvent,
     ServerHost, Tag, Text, TooltipEvent, UseDurationEvent,
 };
@@ -99,15 +102,16 @@ use runtime::{
     LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHEAR_BLADES, SHEARS,
     SHEARS_BLUEPRINT, SHIELD, SHIELD_BLUEPRINT, SHIELD_PLATE, SHOVEL, SHOVEL_BLUEPRINT,
     SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE,
-    SWORD_BLUEPRINT, TRIDENT, TRIDENT_BLUEPRINT, TRIDENT_PRONGS, Value,
-    aoe_break_speed_with_harvest, aoe_effective, aoe_similar, arrow_speed_multiplier,
-    arrow_stack_count, assemble, assemble_arrow, assemble_boots, assemble_bow, assemble_chestplate,
-    assemble_crossbow, assemble_elytra, assemble_excavator, assemble_fishing_rod, assemble_hammer,
-    assemble_helmet, assemble_leggings, assemble_shears, assemble_shield, assemble_sickle,
-    assemble_trident, bow_shot, crossbow_shot, durability_adjusted_wear, durability_roll_count,
-    effective_harvest_speed, help_lines, is_area_tool, lustrous_level, material,
-    rescaled_speed_with_harvest, sickle_extra_is_target, speed_with_lustrous,
-    stats_line_with_damage, supported, tool_patch, traits_readout, trident_shot,
+    SWORD_BLUEPRINT, TRIDENT, TRIDENT_BLUEPRINT, TRIDENT_PRONGS, Value, ancient_bonus_xp,
+    ancient_level, aoe_break_speed_with_harvest, aoe_effective, aoe_similar,
+    arrow_speed_multiplier, arrow_stack_count, assemble, assemble_arrow, assemble_boots,
+    assemble_bow, assemble_chestplate, assemble_crossbow, assemble_elytra, assemble_excavator,
+    assemble_fishing_rod, assemble_hammer, assemble_helmet, assemble_leggings, assemble_shears,
+    assemble_shield, assemble_sickle, assemble_trident, bow_shot, crossbow_shot,
+    durability_adjusted_wear, durability_roll_count, effective_harvest_speed, help_lines,
+    is_area_tool, lustrous_level, material, rescaled_speed_with_harvest, sickle_extra_is_target,
+    speed_with_lustrous, stats_line_with_damage, supported, tool_patch, traits_readout,
+    trident_shot, xp_with_ancient,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -343,6 +347,66 @@ impl Hooks for Mod {
     }
 
     /// Capture an area dig's plane before the block is removed:
+    /// `BlockEvent.BlockDropsEvent` (`GearEvents.onBlockDrops`): the ancient
+    /// trait's XP bonus on a player's block break. The event's
+    /// `experience` is the sampled, enchantment-adjusted amount about to
+    /// be awarded; an ancient gear adds `(int)(experience * 0.25 * level)`
+    /// on top, truncating. Level-side breaks (no player breaker) earn
+    /// nothing, as upstream's `getBreaker() != null` gate requires.
+    fn block_drops(&self, _level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
+        if event.cancelled || event.breaker.is_none() {
+            return Flow::Continue;
+        }
+        let Some(tool) = event.tool else {
+            return Flow::Continue;
+        };
+        let Some(record) = gear_record(tool) else {
+            return Flow::Continue;
+        };
+        if ancient_level(&record) == 0 {
+            return Flow::Continue;
+        }
+        event.experience = xp_with_ancient(&record, event.experience);
+        Flow::Continue
+    }
+
+    /// `LivingExperienceDropEvent` (`GearEvents.onXpDrop`): the ancient
+    /// trait's XP bonus on a mob kill. The bonus is cut from the
+    /// ORIGINAL experience (upstream's base) and added to the amount
+    /// about to drop, when the attacking player's main hand is an
+    /// ancient gear.
+    fn living_experience_drop(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut LivingExperienceDropEvent,
+    ) -> Flow {
+        if event.cancelled || event.original <= 0 {
+            return Flow::Continue;
+        }
+        let Some(attacker) = event.attacking_player else {
+            return Flow::Continue;
+        };
+        let Some(entity) = host.entity_by_uuid(EntityUuid(attacker)) else {
+            return Flow::Continue;
+        };
+        let Some(living) = host.living(entity) else {
+            return Flow::Continue;
+        };
+        let base: &dyn Host = &*host;
+        let Some(stack) = living.hand_item(base, Hand::Main) else {
+            return Flow::Continue;
+        };
+        let Some(record) = gear_record(&stack) else {
+            return Flow::Continue;
+        };
+        let level = ancient_level(&record);
+        if level == 0 {
+            return Flow::Continue;
+        }
+        event.amount += ancient_bonus_xp(event.original as u32, level) as i32;
+        Flow::Continue
+    }
+
     /// `player_destroyed_block` fires after the removal, when the
     /// player's pick ray already passes through the hole, so the plane
     /// (face from the pick) is read here, at `destroyBlock`'s start, and

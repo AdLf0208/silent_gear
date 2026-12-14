@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.25**): Horizon **`7ec3f5b46c2cd06bff377e8080bffef3e7edff19`**,
+version **0.2.26**): Horizon **`7ec3f5b46c2cd06bff377e8080bffef3e7edff19`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -147,7 +147,12 @@ and recorded tested/blocked/deferred in the traits section below. **0.2.24
 (lustrous, below)**: gap 3's hardcoded break-speed trait — `+4*level*light/15`
 in `player_break_speed` at the player's block position (diamond pickaxe:
 stone in exactly 4 ticks at sky 15 vs exactly 6 in a sealed darkness box,
-proven in game; a diamond sword carries no lustrous). **0.2.25
+proven in game; a diamond sword carries no lustrous). **0.2.26
+(ancient XP, below)**: gap 3's hardcoded XP trait — block breaks add
+`(int)(sampledXP * 0.25 * level)` in `block_drops` and mob kills add
+the same bonus cut from the ORIGINAL XP in `living_experience_drop`
+(stone pickaxe ancient=1: 478 vs 396 XP over 120 lapis breaks each,
+zombie 6 vs 5 exact, both parsed in game). **0.2.25
 (durability + recut, below)**: re-cut at pin `7ec3f5b` (125 tests green
 before any new behaviour, zero glue adaptations), the five curios slot
 surfaces re-probed at `7ec3f5b` — all still absent, rows stay
@@ -4492,7 +4497,7 @@ Unit 122 -> 125, red-first TDD. Curios rows unchanged
 | Family | Status |
 |---|---|
 | lustrous (hardcoded break speed) | tested (EQ lit 4 / dark 6 ticks parsed with player-cell light parsed both rigs; ER sword traits-line lustrous-absent parsed; CX shears cobweb 5 at rule 20+4; SELFTEST inverts EQ, EXIT:1) |
-| durability | tested in 0.2.25 (see the durability section) | ancient gated PRESENT, deferred — unchanged |
+| durability | tested in 0.2.25 (see the durability section) | ancient tested in 0.2.26 (see the ancient section) |
 | all other Gap 3 families | unchanged (blocked per the traits coverage table) |
 | curios bracelet/necklace | blocked(no mod-slot surface) — unchanged, not retried |
 
@@ -4691,25 +4696,118 @@ red-first TDD.
 | curios bracelet/necklace | blocked(no mod-slot surface at 7ec3f5b — re-probed, unchanged) |
 | all other Gap 3 families | unchanged (blocked/deferred per the traits coverage table) |
 
+## Ancient XP: the hardcoded XP trait (0.2.26, 2026-12-14)
+
+Gap 3's fourth landed family. Evidence:
+`../_shared/evidence/silentgear/ancientxp/` (`gate.md` logged before
+any code, `pin-gate-probe.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`, `probe-xp.log`, preserved failed runs 1-4).
+
+Formula (upstream `GearEvents.java:248-258` + `onXpDrop` 225-236,
+`Const.java:285` rate 0.25f, jar `ancient.json` empty effects,
+definition condition `gear_type = tool`, max level 5): bonus =
+`(int)(base * 0.25 * level)` float-truncated, uncapped, added to the
+drop. Block arm base = the event's dropped (sampled,
+enchantment-adjusted) experience; mob arm base = ORIGINAL experience.
+Stone main carries ancient L1: stone+wood pickaxe aggregates
+**ancient=1** (iron control: malleable=3, flexible=2, no ancient).
+A stone sword also carries ancient upstream (sword → melee_weapon →
+weapon → tool) — unit-pinned; armour does not.
+
+Pin surface (re-verified at `7ec3f5b`): the block arm belongs in
+**`hook:block_drops`** (`experience: u32`, the sampled amount silk
+touch already zeroes — upstream's exact `onBlockDrops` moment matched
+by `breaker.is_some()` + tool record), refining the traits slice's
+`break_block.exp_to_drop` citation (that field is the pre-sample
+override, None unless a block part supplies it). Mob arm:
+`hook:living_experience_drop` (`original`/`amount` mutable,
+attacker resolved by uuid → main hand).
+
+Landed: runtime `ancient_level`, `ancient_bonus_xp`,
+`xp_with_ancient` + 3 tests (133 -> 136, red first forwarded);
+glue arms in `block_drops` and `living_experience_drop`; bump 0.2.26
+(verified unused). No other leg's behaviour changes: gears without
+ancient pass experience through untouched (every prior leg green in
+the same run), and the wear paths are unchanged.
+
+In-game proof (0.2.26, pin-built launcher override, headless — no
+screenshot): EW stone pickaxe traits parsed exact
+`traits: ancient=1, flexible=2`, iron control
+`traits: malleable=3, flexible=2`; 120 lapis ore breaks each in
+survival (lapis is stone-tier mineable — diamond ore needs iron tier,
+which a stone-main gear lacks; run 3 preserved the tier error) with
+player XP totals (`ctl state` `.player.xp.total` deltas — orb entity
+reads race pickup, probe-xp.log): **control 396, ancient 478**
+(expectations 420 vs 480; bonus int(sample/4), sample uniform 2..5).
+EX: zombie (fixed 5 XP) killed with the stone pickaxe gave **6**,
+iron control **5** (deltas parsed exact). ES wear 7/20, ET 20 exact,
+EU 54/40, EQ lit 2/dark 2 in bounds, EN/EO/EP and EF-EK/EL green same
+run. `e2e-selftest.log`: FAIL at EW (`SELFTEST inverted the ancient XP
+comparison: ancient total 459 is not below control total 424`) +
+`EXIT:1`, after every prior leg passed (ES live bound held in both runs).
+
+Harness findings (not product defects; runs preserved): run1 orb
+entity readback found nothing (orbs are picked up within ctl roundtrip
+latency even from 3.5 blocks — readback moved to player XP totals,
+probe-xp.log); run2 DL golem wandered (drop 0, pre-existing flake
+class); run3 EW diamond-ore tier error (above); run4 EX capture
+polluted by unredirected `ctl wait` stdout (fixed redirections).
+Launcher route as in the durability slice: forwarded shared-launcher
+attempt logged EXIT:10 (`calls` refusal), proof legs via
+`HORIZON_LAUNCHER_OVERRIDE` pin-built launcher (shared tooling now
+supports the override; durability slice's evidence-copy pattern not
+needed).
+
+### Package (0.2.26)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 196,712 | `0cd38e2ef2821101792dfa20b69226afe1072cc726fc8112ed7d0b14e540fb01` |
+
+319 entries, no packed `Cargo.lock`. Publishable: **yes** by licence
+(MIT, rank 0) and by the green ladder + in-game run; not published by
+this slice (the orchestrator appends it via the publisher).
+
+### Changelog (0.2.26)
+
+Ancient trait: block-break experience gains `(int)(sampledXP * 0.25 *
+level)` in the pin's `block_drops` hook and mob-kill experience gains
+the same bonus cut from the original XP in
+`living_experience_drop`, mirroring upstream's two hardcoded handlers.
+A stone pickaxe (ancient=1) totals 478 XP over 120 lapis ore breaks
+against an iron control's 396 (parsed player XP deltas), and a zombie
+killed with it drops exactly 6 XP vs the control's 5. Durability
+ES/ET/EU, lustrous EQ/ER and all prior legs green in the same run.
+Unit 133 -> 136, red-first TDD.
+
+### Coverage (ancient slice)
+
+| Family | Status |
+|---|---|
+| ancient (block XP) | tested (EW parsed totals 478 vs 396 same run) |
+| ancient (mob XP) | tested (EX parsed deltas 6 vs 5 exact) |
+| durability, lustrous | tested (unchanged in 0.2.26; ES/ET/EU + EQ/ER green same run) |
+| all other Gap 3 families | unchanged (blocked/deferred per the traits coverage table) |
+| curios bracelet/necklace | blocked(no mod-slot surface) — unchanged, not retried |
+
 ## Next slice
-Gap 3 — **ancient, the hardcoded XP trait** (the traits derivation's
-gated-PRESENT deferred family; gap 3 above). Family: stone main carries
-ancient L1 (definition condition `gear_type = tool`, met by a stone
-pickaxe; aggregation over stone-main + wood-rod parts gives ancient=1).
-Upstream (`GearEvents.java:231-258`, `Const.java` 0.25/level XP boost —
-re-derive exact formula from the clone first): breaking a block with an
-ancient gear multiplies/adds experience by trait level. Why it fits the
-tier: the surface is present at this pin (`hook:break_block` carries
-mutable `exp_to_drop`, and this port's `break_block` hook already reads
-the acting player's held gear there), and the trait carry from 0.2.23
-aggregates the level. Concrete in-game assertion for that slice: a
-stone+wood pickaxe (traits line parsed `ancient=1, flexible=2`) and a
-same-run iron control break the same XP-yielding ore block (choose one
-whose 26.3 exp sample is deterministic under the pin's sampling, e.g.
-via the `exp_to_drop` value the hook sees — derive in gate) in survival;
-parsed experience gained (ctl state / break reply exp field, whichever
-the pin exposes — gate it) is strictly higher with the ancient gear,
-with the SELFTEST point inverting the comparison. Tier `deep`.
+Gap 3 remainder — **material-table expansion** (the gate that blocks
+wielder_effect, self_repair, item_magnet, attribute and most remaining
+families per the traits derivation: no instance on this port's
+10-material table). Family: carry additional jar materials
+(`silentgear_materials/*.json` beyond iron/wood/stone/diamond/gold/
+flint/leather/netherite/string/feather — inventory first, derivation
+before code) into the runtime table with their per-section traits, so
+assemblies like a copper or zinc gear fold and trait-aggregate per the
+jar. Why it fits the tier: the command model already takes any table
+material word for head/rod, the fold and aggregation are generic, and
+each new material unlocks its trait families' own gates (surfaces for
+several already exist: `hook:inventory_tick` for wielder/self-repair/
+magnet effects). Concrete in-game assertion for that slice: assemble a
+pickaxe from the first newly-carried material + wood rod; `/silentgear
+stats` line and traits line parsed exact against the jar fold, and the
+gear breaks stone in survival at the folded speed with its drop;
+SELFTEST inverting that tick expectation. Tier `deep`.
 
 ## Skills
 
@@ -4849,7 +4947,7 @@ module would otherwise report dead code.
    *Traits: carry + aggregation + harvest number-property family* above).
    Remaining per family, with gate symbols in that section's coverage
    table: lustrous landed in 0.2.24 (see its section), durability and
-   ancient gated PRESENT but deferred; attribute/wielder/self-repair/magnet/
+   ancient tested in 0.2.26; attribute/wielder/self-repair/magnet/
    cancel/extra-damage/target-effect/wind-blast/block-mining-speed/
    block-placer/block-filler/bonus-drops/enchantment/fireproof/negate/
    synergy/attach blocked per absent material, absent part, or absent
