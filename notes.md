@@ -1,7 +1,7 @@
 # Silent Gear — port notes (slice 1: gear crafting + tool stats)
 
 Port of **Silent Gear 4.2.1.1** to Horizon, now as **one flat SDK package** (`api = "0.2"`,
-version **0.2.22**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
+version **0.2.23**): Horizon **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**,
 horizon-mixins **`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**. The 0.2.1 package is recorded
 below as historical. The retired
 `.hnmod` bundle (0.1.0, campaign pin `1d63e0a5`) and its closed submission **#851** are superseded
@@ -133,8 +133,18 @@ fold (iron 250 -> a stack of 8, ranged_damage 1.0 / speed 0.9508 /
 accuracy 1.1) over the `minecraft:arrow` template with **no** vanilla
 patch, and is shot as ammo by the assembled bow/crossbow (folded
 base-damage differential parsed: diamond gear arrow + iron bow stuck
-at 4.0d vs vanilla's 3.0d). The other
-tools/armour, traits, grading, salvage,
+at 4.0d vs vanilla's 3.0d). **Curios gate (audit-only, no bump)**:
+gap 2's remaining family — `silentgear:bracelet` / `silentgear:necklace`
+— was probed derivation-first and recorded `blocked(...)` per part at
+pin `11cd443` (no mod-slot registration/storage/readback surface; see
+the curios section below), keeping the published 0.2.22 bytes green. **0.2.23
+(traits, below)**: gap 3's first landed family — the trait carry +
+aggregation + conditions for this port's materials, and the
+`number_property_modifier` harvest-speed bonus applied dynamically in the
+break-speed hook (gold soft: pristine stone 4 ticks, worn-to-half stone
+5 ticks, proven in game); every other trait family is gated per surface
+and recorded tested/blocked/deferred in the traits section below. The other
+tools/armour, grading, salvage,
 compound parts/recipe types, the blueprint book and the gear-slot system
 are the gap list below (gaps 2–8 stay open; the item-level enchantment
 value remains, see the gap list).
@@ -4025,27 +4035,320 @@ sticks at 4.0d (+1.0 folded differential, 48->47); iron crossbow +
 diamond gear arrow sticks at 5.0d (47->46). Unit 113->118, red-first
 TDD.
 
+## Curios gate: bracelet/necklace blocked (audit-only, 2026-12-14)
+
+Gap 2's curios family, derivation-first then gated at pin `11cd443` BEFORE
+any code. Evidence: `../_shared/evidence/silentgear/curios/`
+(`derivation.md`, stated before playing, with jar + upstream `file:line`
+and the pin probe chain; `pin-gate-probe.log`, `pin-hook-ids.log`, ladder
+logs, `e2e-default.log`, `e2e-selftest.log`, preserved default run 1).
+No production code changed and **no version was bumped** (0.2.23 verified
+unused: no match in this port's manifests or
+`ports/_shared/horizon-mods/ready/silentgear.toml`); the delivered 0.2.22
+package is byte-unchanged.
+
+Derivation (jar + upstream source, full citations in `derivation.md`):
+the slots are owned by the **Curios library**, not by Silent Gear — jar
+`curios/slots/bracelet.json` and `necklace.json` are size 1 (necklace
+carries the `curios:tag` validator), bound by the item tags
+`curios:item/bracelet` / `curios:item/necklace` (generated upstream at
+`ModItemTagsProvider.java:405-407`; slot strings at
+`GearItemSets.java:61-62`, unstackable). `GearCurioItem` requires
+MAIN + SETTING parts (`GearCurioItem.java:24-27`), is undamageable
+(`getMaxDamage` 0, lines 67-69), and says so in its own tooltip when
+Curios is absent (red `curiosNotInstalled`, lines 55-57). Equip rules are
+Curios `ICurio` rules (`CurioGearItemCapability.java`):
+`canEquipFromUse` true (122-124), drop rule ALWAYS_KEEP (117-119).
+Effects upstream are **trait-only**: worn modifiers come solely from
+`TraitHelper.addAttributeModifiersFromTraits` (88-96) and the tick from
+`GearHelper.inventoryTick` (81-85) — traits are gap 3 here, so the
+derived effect is **none**. Construction folds through the shipped gear
+component as readout only: band/chain carry no part properties and the
+setting part folds no numbers (jar `silentgear_parts/*.json`:
+`properties: {}`), while `GearTypes.CURIO` (`GearTypes.java:80-86`)
+marks SPECIAL the only relevant group, so the main material's
+durability/harvest block drives nothing worn (max damage stays 0). The
+four jar recipes per piece (main-only compound, plain, with-gem, quick —
+`ModRecipesProvider.java:1564-1586`) collapse to the one material word
+in this port's command model, as every head's did.
+
+Gate verdicts at `11cd443` (probed before code; logs in the evidence dir):
+
+| Part | Verdict |
+|---|---|
+| bracelet | `blocked(no mod-slot registration/storage/readback surface at 11cd443 for slot "bracelet" — hook:mod_slot_will_change is an owner-called notification only (surface doc: "the game does not know these slots"); no slot registrar trait in surface.json; player_inventory_slots ends at 42 saddle (host/players.rs:468-474))` |
+| necklace | `blocked(no mod-slot registration/storage/readback surface at 11cd443 for slot "necklace" — same surface as bracelet; the jar curios:tag validator has no pin counterpart, and NamedSlotGroup modifiers do not evaluate (item/types.rs:346-347))` |
+| effects/attributes | none — trait-only upstream (gap 3) and named-group modifiers are storage, not behaviour, at this pin |
+
+The pin's `mod_slot_*` hooks only dispatch notifications for a slot owner
+to call from its own transaction (pin impl is a pure forwarder,
+`mod_slot_events.rs:7-20`); there is no registrar, no get/set storage, no
+inventory index beyond slot 42, no named-slot equip validation
+(`hook:can_equip` names vanilla slots only), no engine tick for mod
+slots, and `NamedSlotGroup` modifiers do not apply ("Equipment
+evaluators only match vanilla group names today"). The Curios library
+itself remains `not-needed` (planned accessory slots, ledger row), so
+there is no owner surface to bind to; a private attachment-backed slot
+inside this port would be a second invisible system, recorded as a gap
+rather than faked.
+
+In-game run at `11cd443` on the launcher-built 0.2.22 game
+(`e2e-default.log`, PASS + `EXIT:0`; headless, no screenshot taken or
+claimed), parsed values:
+
+- EM (new gate phase): `give bracelet: Unknown item
+  'silentgear:bracelet'; count: 0` and the necklace mirror — both ids
+  refused parsed, so the phase fails the moment the items ever ship
+  without slots behind them.
+- EF/EG/EI/EJ/EK/EL green in the same run: trident throw drop exactly 8
+  with pickup wear 1; cross-refusals both ways, counts unchanged; iron
+  arrow assembled (250 -> stack 8, ranged 1, speed 0.9508); iron bow +
+  gear arrow stuck 3.0d (gear 8 -> 7, wear 1) and the same bow with
+  vanilla arrows 3.0d; diamond gear arrow stuck 4.0d (48 -> 47); iron
+  crossbow + diamond gear arrow stuck 5.0d (47 -> 46, wear 1). The
+  prior 16 tool families and 5 armour pieces are green in the same run
+  (their exact-tick legs all asserted before PASS).
+
+`SELFTEST=1` (`e2e-selftest.log`): unchanged inversion point at EK ->
+`FAIL: SELFTEST inverted the diamond-arrow damage expectation ... damage:
+4.0d ...` + `EXIT:1`.
+
+Harness finding (not a product defect; run preserved as
+`e2e-default-run1-em-sete.txt`): the first EM draft used `ctl give`,
+whose error reply exits non-zero under `set -e` and killed the run
+before its assertion; EM now uses the console `give @s` path the
+control leg already uses. `tools/e2e.sh` is not packed, so the package
+is unchanged.
+
+Ladder (build-slot leases, `CARGO_INCREMENTAL=0`; `BUILD_LOCAL` unset
+forwarded FIRST per step — fmt-check, test, clippy, package builds x2,
+check and fits all forwarded green on the first attempt, so no scoped-
+local step and no hand-applied fmt hunks were needed; the launcher legs
+lease themselves with `BUILD_LOCAL` unset): unit **118 passed** (was
+118; no code changed, TDD red-first does not apply to a gate verdict —
+no test was written because no behaviour was added), clippy
+`-D warnings` EXIT:0, forwarded `cargo fmt --check` EXIT:0, package x2
+byte-identical (and identical to the delivered file, `cmp` clean),
+`check` EXIT:0 (`silentgear 0.2.22`), `fits` EXIT:0 (`11cd443  made
+for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher legs above EXIT:0 /
+SELFTEST EXIT:1, `check-e2e-logs.py silentgear --strict` EXIT:0
+(51 ok).
+
+### Package (unchanged 0.2.22)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 181,339 | `a5fc09ae0589eedc12dad8b53e55b6dfdc2c85f473183fb1ed832fbe0a3d8ad3` |
+
+319 entries, no packed `Cargo.lock`. Publishable: **yes** — and already
+published at PR #2088 chain; this slice adds no version, so there is
+nothing new for the publisher to append.
+
+### Coverage (curios slice)
+
+| Family | Status |
+|---|---|
+| bracelet item + main/setting fold (readout) | blocked(no mod-slot surface at 11cd443 — see gate table) |
+| necklace item + main/setting fold (readout) | blocked(no mod-slot surface at 11cd443 — see gate table) |
+| worn-slot equip/unequip + wrong-slot refusal | blocked(same surface; EM phase parses the ids as unknown, count 0) |
+| worn effects/attributes | none upstream beyond traits (gap 3); named-group modifiers do not evaluate at this pin |
+| prior 16 tool families + 5 armour pieces | tested (same run, default PASS EXIT:0) |
+
+## Traits: carry + aggregation + harvest number-property family (0.2.23, 2026-12-14)
+
+Gap 3's first landed slice, derivation-first then gated at pin `11cd443`
+BEFORE any code. Evidence: `../_shared/evidence/silentgear/traits/`
+(`derivation.md` stated before playing: full jar inventory, upstream
+file+line per effect, per-family gate verdicts with pin citations;
+`material-trait-inventory.log`, `trait-family-table.log`,
+`supported-reachable.log`, `pin-surface-gate.log`, `pin-hook-fields.log`;
+`test-red.log`/`test-green*.log`, ladder logs, `e2e-default.log`,
+`e2e-selftest.log`, preserved lock-failed run 0).
+
+Derivation (jar + upstream, citations in `derivation.md`): 75 trait
+definitions in the jar's `silentgear_traits/*.json` (77 upstream generated;
+`oxidized`/`polished` are upstream-only, absent from the pack jar), 53 of
+them appearing in the 132 `silentgear_materials/*.json` files. Effects are
+19 effect classes (`gear/trait/effect/*`, `TraitEffectTypes.java:18-132`),
+dispatched per effect method; trait aggregation is
+`TraitListProperty.computeTraits` (levels summed, divided by
+`min(total/2, matsWithTrait)`, rounded, clamped to max) with definition +
+instance conditions filtered by `TraitInstance.conditionsMatch`
+(gear_type / material_count / material_ratio / and-or-not). Only 13
+traits reach a used section (main/rod/lining/binding/cord/fletching) on
+this port's 10-material table: malleable, flexible, brittle, bending,
+soft, jagged, crushing, ancient, lustrous, brilliant, flammable,
+snow_walker, flutter. No prior e2e leg assembles a gold/flint/stone/
+wood-main gear (iron/diamond mains only), verified by grep.
+
+**Landed (0.2.23):** the trait carry for those 13 traits (per-section
+levels + instance conditions from the jar files, definition max-levels +
+conditions), the aggregation + condition filter over the record's parts,
+the generic `number_property_bonus` for all eleven jar
+`number_property_modifier` traits (properties this port folds;
+`attack_speed`/`magic_damage` entries have no folded property here), and
+its dynamic application to harvest speed in the existing
+`player_break_speed` hook: effective = folded + Σ bonuses at
+damageRatio = damage/folded durability (`GearData.java:262`; bonus =
+multiplier × level × ratio × base, `NumberPropertyModifierTraitEffect.java:125-133`).
+`/silentgear stats` gains a second line `traits: <id>=<level>, ...` and
+the tooltip the same list; the stat line itself is unchanged, so every
+prior leg's anchored readout still matches. Gears with no harvest number
+trait (every prior leg) dig bit-identically.
+
+**Per-family verdicts** (full table in `derivation.md`): 
+number_property_modifier × harvest_speed **tested** (EN/EO/EP below);
+durability (5 traits) gated PRESENT (`player_destroyed_block` +
+`ItemStack::set_damage` + `LevelRef::with_random`) but **deferred** —
+chance wear negation/extra would RNG-ify ~100 prior exact-wear assertions;
+lustrous gated PRESENT (same hook + `LevelRef::brightness`) but deferred —
++4·level·light/15 would re-derive every diamond-main harvest leg;
+ancient gated PRESENT (mutable `hook:break_block.exp_to_drop`) but
+deferred (minimum subset); attribute
+`blocked(no reachable instance: bastion is diamond setting-section — no
+setting part/curios at this pin; flutter is feather main-section while
+feather is the fletching material here; all others absent from the table)`;
+wielder_effect/self_repair/item_magnet/cancel_effects blocked on absent
+materials (surfaces `hook:inventory_tick` etc present);
+extra_damage/target_effect/wind_blast
+`blocked(hook:attack_entity mutable damage write-back — no damage field)`;
+block_mining_speed/block_placer/block_filler/bonus_drops/enchantment/
+negate_damage/fireproof/synergy_multiplier/magmatic blocked on absent
+materials or absent parts (per-row citations in `derivation.md`);
+flammable `blocked(hook:furnace_fuel_burn_time absent)`;
+brilliant `blocked(no makesPiglinsNeutral surface)`;
+snow_walker `blocked(no powder-snow walk override surface)`;
+widen/spoon `blocked(no material instance — upgrade parts only, gap 5)`;
+oxidation `blocked(not in jar 4.2.1.1)`.
+Grades: `blocked(compound-part crafting surface — gap 4)`; synergy base
+is 1.0 per part in this port's one-material parts (the identity every
+prior fold already matches), synergy_multiplier traits blocked on absent
+materials. Curios rows stay `blocked(no mod-slot surface)` — untouched.
+
+In-game run at `11cd443` on the launcher-built 0.2.23 game
+(`e2e-default.log`, PASS + `EXIT:0`, headless, no screenshot taken or
+claimed), parsed values:
+
+- EN: `Assembled silentgear:pickaxe from gold and wood: durability=32/32
+  harvest_speed=12 enchantment_value=22 tier=gold`; stats line exact;
+  traits line `traits: malleable=1, soft=3, flexible=2` (brilliant
+  filtered: material_ratio 0.5 < 0.7); held patch
+  `#minecraft:incorrect_for_gold_tool` + `#minecraft:mineable/pickaxe`,
+  `max_damage:32`; pristine stone (after an obsidian burn dig, intact/
+  unworn asserted) **`ticks:4`**, cobblestone drop, damage 0->1.
+- EO: 15 wear breaks to damage **16** exact (1/block asserted each);
+  obsidian burn asserted intact at damage 16; worn stone **`ticks:5`**
+  (ratio 0.5, soft bonus -2.7, speed 9.3), drop, damage 16->17.
+- EP condition-off: `Assembled silentgear:helmet from gold and leather:
+  durability=77/77 armor=2 armor_toughness=0 enchantment_value=22
+  tier=gold`; traits line `traits: malleable=1, flexible=4` — **no soft**
+  (definition condition `gear_type=tool` fails for armor) parsed exact.
+- EF-EK/EL arrow legs and all prior gear legs green in the same run
+  (iron stone still exactly 8, diamond exactly 6 — no harvest number
+  trait on iron/diamond gears).
+
+`SELFTEST=1` (`e2e-selftest.log`): every leg passes through EN, then EO
+expects the pristine 4 ticks → `FAIL: the worn gold pickaxe's ticks are
+5, expected exactly 4 (damage 16/32 ratio 0.5, soft bonus
+-0.15*3*0.5*12 = -2.7, speed 9.3; pristine was 4)` + `EXIT:1`. (The
+selftest point moved from EK's arrow damage to EO; EK now asserts its
+4.0d unconditionally.)
+
+Harness finding (not a product defect; preserved as
+`e2e-default-run0-lock.txt`): the first launcher run failed before any
+game code (another job's native-build lock, `EXIT:10`); the retry passed
+every leg. The 0.25s burn helper cannot precede a gold stone dig (gold
+breaks stone in 4 ticks = 0.2s inside it), so EN/EO burn the destroy
+delay on obsidian instead (0.75s, asserted intact/unworn).
+
+Ladder (build-slot leases, `CARGO_INCREMENTAL=0`; `BUILD_LOCAL` unset
+forwarded FIRST per step — test (red and green, plus a post-clippy-fix
+re-run), clippy, package builds, check and fits all forwarded green; the
+forwarded fmt-check first failed on 29 real diffs
+(`fmt-check-forwarded.log`); the one scoped-local lease was fmt-apply
+for that exact step (`BUILD_LOCAL=1`, step `fmt`, `--manifest-path`
+in-port — EXIT:0, `fmt-apply.log`), after which the forwarded fmt-check
+re-verified EXIT:0 (`fmt.log`); say-which: forwarded =
+test/clippy/fmt-check/build/check/fits, scoped-local = fmt-apply only;
+the launcher e2e legs lease themselves with `BUILD_LOCAL` unset): unit
+**122 passed** (was 118; red first: `test-red.log` TEST_EXIT:101, 17
+missing-feature errors), clippy `-D warnings` EXIT:0 (first run flagged
+`only_used_in_recursion` on the condition evaluator's trait-id parameter;
+removed), forwarded `cargo fmt --check` EXIT:0, package x2 byte-identical
+(`cmp` clean), `check` EXIT:0 (`silentgear 0.2.23`), `fits` EXIT:0
+(`11cd443  made for`), `verify-sdk-package.py` 1/1 EXIT:0, launcher legs
+above EXIT:0 / SELFTEST EXIT:1.
+
+### Package (0.2.23)
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `silentgear.hmod` | 187,626 | `f73e69f92416f575440bea73e0999c776b4ea9ae0fe4686b01bd52f58d3b7711` |
+
+319 entries (unchanged count — code-only slice, no content added), no
+packed `Cargo.lock`. Publishable: **yes** by licence (MIT, rank 0) and by
+the green ladder + in-game run above; not published by this slice (the
+orchestrator appends it to the retained MR).
+
+### Changelog (0.2.23)
+
+Traits first slice: the trait carry (13 traits on this port's materials,
+per-section levels + instance conditions from the jar), upstream trait
+aggregation and condition filtering (`TraitListProperty.computeTraits`),
+and the `number_property_modifier` family applied dynamically — the
+break-speed hook now digs at folded harvest speed plus each carried
+trait's bonus at the current damage ratio. `/silentgear stats` and the
+tooltip list the aggregated traits. Proven in game: a gold pickaxe
+(soft=3, brilliant ratio-gated off) breaks pristine stone in exactly
+4 ticks and, worn to half durability (soft bonus -2.7), in exactly
+5 ticks; a gold helmet carries no soft (gear_type=tool condition off).
+Every other trait family is gated in the derivation evidence and recorded
+tested/blocked/deferred per surface in notes. Unit 118-122, red-first TDD.
+
+### Coverage (traits slice)
+
+| Family | Status |
+|---|---|
+| number_property_modifier (harvest_speed surface) | tested (EN pristine 4 ticks, EO worn 5 ticks at ratio 0.5, EP condition-off readout; EF-EK/EL + prior legs green same run) |
+| number_property_modifier (armor/ranged/attack/enchantment/draw surfaces) | blocked(no dynamic worn-stat recalc surface at assembly — bonuses are ratio-dynamic upstream and this port's patches are static; pure mechanism carried + unit-tested) |
+| durability | gated PRESENT (destroyed_block + set_damage + with_random), deferred — RNG wear would churn every prior exact-wear leg |
+| lustrous (hardcoded break speed) | gated PRESENT (hook:player_break_speed + LevelRef::brightness), deferred — re-derives every diamond-main harvest leg |
+| ancient (hardcoded XP) | gated PRESENT (hook:break_block.exp_to_drop), deferred |
+| attribute | blocked(no reachable instance — bastion setting-section/curios, flutter feather-main vs fletching, others absent from table) |
+| wielder_effect, self_repair, item_magnet, cancel_effects | blocked(no material instance in port table; hook:inventory_tick present) |
+| extra_damage, target_effect, wind_blast | blocked(hook:attack_entity mutable damage write-back — no damage field at 11cd443) |
+| block_mining_speed, block_placer, block_filler, bonus_drops, enchantment, negate_damage, magmatic | blocked(no material instance in port table) |
+| fireproof | blocked(no coating part in this port; other materials absent) |
+| attach_data_components (yummy) | blocked(no material instance in jar materials) |
+| synergy_multiplier + grades | blocked(no material instance in port table; grades blocked(compound-part crafting surface, gap 4)) |
+| flammable / brilliant / snow_walker / widen / spoon / oxidation / confetti / indestructible / jabberwocky / multi_break / red_card / turtle / void_ward | blocked(per-row symbols in derivation.md: hook:furnace_fuel_burn_time absent, makesPiglinsNeutral absent, no powder-snow override, upgrade parts only (gap 5), not in jar, 0 used-section instances) |
+| curios bracelet/necklace | blocked(no mod-slot surface) — unchanged, not retried |
+
 ## Next slice
-Gap 2 — **the curios family**: the jar's curio gear types
-(`silentgear:bracelet`, `silentgear:necklace` under `GearTypes.CURIO`
-in the remaining list above), derivation-first from the jar: their
-recipe parts and spellings verified from the jar (not assumed), each
-part's own fold modifiers from its `silentgear_parts/*.json`, their
-drivers (what the folded stats drive upstream — worn attribute rows,
-effects, abilities), and the pin route measured first (curios are an
-accessory-slot system: at this pin Horizon's own slot surfaces, the
-declared template's equippable slot, and whether any stamped surface
-writes worn rows for a mod curio item — probed before code, the
-trident/arrow lesson: presence and worn-effect oracles measured, not
-assumed). Absent a measured surface, record `blocked(<symbol>)` per
-part and keep the 0.2.22 legs green. Prove in game if the surface
-exists: cross-refusals both ways vs the nearest parts (counts
-unchanged parsed), iron assembly exact per the derivation (components
-parsed), and one worn-effect leg the derivation fixes (parsed
-attribute/effect differential vs the same slot empty or holding a
-vanilla equivalent); SELFTEST inverts it. Tier `deep`: the curio
-drivers are their own derivation, not an inheritance from the armour
-set.
+Gap 3 — **lustrous, the hardcoded break-speed trait** (the traits
+derivation's gated-present deferred family; evidence in
+`../_shared/evidence/silentgear/traits/derivation.md`). Family: the
+empty-effects hardcoded traits on the break-speed surface — lustrous
+only reaches a used section (diamond main/rod). Why it fits the tier:
+the surface is the same `hook:player_break_speed` this slice already
+drives, plus `LevelRef::brightness(host, LightLayer, pos)` for the
+light input (`GearEvents.java:197-220`: bonus =
+`4 * level * light / 15`, light = max(sky, block*3/4), only when the
+tool is correct for drops; aggregation already lands lustrous=1 on a
+diamond pickaxe and filters it off a diamond sword). In-game assertion
+that proves it: a diamond pickaxe at surface light 15 gains +4 speed —
+stone in exactly 4 ticks (speed 12, was 6 at speed 8) parsed, vs the
+same gear in darkness (light 0, bonus 0) at exactly 6 ticks, and a
+diamond sword's traits line still carrying no lustrous; SELFTEST
+inverts the lit tick count; EF-EK/EL, EN/EO/EP and every prior leg green
+in the same run (each diamond-main harvest leg's exact ticks must be
+re-derived at its cell's light — that re-derivation is the slice's
+blast radius and its evidence). The curios re-probe obligation stands
+unchanged: at the next pin move, re-check the five absent slot surfaces
+in `../_shared/evidence/silentgear/curios/derivation.md` before other
+work; curios rows stay `blocked(no mod-slot surface)` until then. The
+durability family follows after lustrous (its harness-wide statistical
+wear rework is the larger job). Tier `deep` either way.
 
 ## Skills
 
@@ -4170,12 +4473,28 @@ module would otherwise report dead code.
    recorded deviations there).
    The armour set is complete.
    Remaining:
-   curios. Attack damage/speed folds (every gear, incl.
+   curios — probed derivation-first and recorded `blocked(...)` per part
+   (audit-only slice above; the gate table names the five absent pin
+   surfaces: no mod-slot registrar, storage, readback index, named-slot
+   equip validation/tick, or named-group modifier evaluation at
+   `11cd443`). Attack damage/speed folds (every gear, incl.
    the sword's and dagger's blade ADDs) are not driven — the items keep
    their iron templates' attack components (see the sword and dagger
    sections).
-3. **Traits, grades and synergy.** The material files' trait lists and condition
-   gates are carried in the data only; no trait effects, no grading/synergy.
+3. **Traits, grades and synergy — partially resolved (0.2.23).** The trait
+   carry (13 traits on this port's materials), upstream aggregation and
+   condition filtering, and the `number_property_modifier` harvest-speed
+   bonus (dynamic at the damage ratio) are landed and proven in game (see
+   *Traits: carry + aggregation + harvest number-property family* above).
+   Remaining per family, with gate symbols in that section's coverage
+   table: durability and lustrous gated PRESENT but deferred, ancient
+   gated PRESENT but deferred; attribute/wielder/self-repair/magnet/
+   cancel/extra-damage/target-effect/wind-blast/block-mining-speed/
+   block-placer/block-filler/bonus-drops/enchantment/fireproof/negate/
+   synergy/attach blocked per absent material, absent part, or absent
+   hook field as itemised there. Grades
+   `blocked(compound-part crafting surface)` (gap 4); synergy base is
+   1.0 per one-material part in this port.
 4. **Compound parts and the custom recipe types.** `silentgear:gear_crafting`,
    `compound_part`, the `blueprint`/`material`/`part_type` ingredient types and
    `silentgear:material` recipes need a recipe-type API; slice 1 uses the

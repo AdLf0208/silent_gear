@@ -97,13 +97,14 @@ use runtime::{
     LEGGINGS, LEGGINGS_BLUEPRINT, LINING, PICKAXE, PartType, ROD, SHEAR_BLADES, SHEARS,
     SHEARS_BLUEPRINT, SHIELD, SHIELD_BLUEPRINT, SHIELD_PLATE, SHOVEL, SHOVEL_BLUEPRINT,
     SHOVEL_HEAD, SICKLE, SICKLE_BLADE, SICKLE_BLUEPRINT, SICKLE_BREAK_RANGE, SWORD, SWORD_BLADE,
-    SWORD_BLUEPRINT, TRIDENT, TRIDENT_BLUEPRINT, TRIDENT_PRONGS, Value, aoe_break_speed,
-    aoe_effective, aoe_similar, arrow_speed_multiplier, arrow_stack_count, assemble,
-    assemble_arrow, assemble_boots, assemble_bow, assemble_chestplate, assemble_crossbow,
-    assemble_elytra, assemble_excavator, assemble_fishing_rod, assemble_hammer, assemble_helmet,
-    assemble_leggings, assemble_shears, assemble_shield, assemble_sickle, assemble_trident,
-    bow_shot, crossbow_shot, help_lines, is_area_tool, material, rescaled_speed,
-    sickle_extra_is_target, stats_line_with_damage, supported, tool_patch, trident_shot,
+    SWORD_BLUEPRINT, TRIDENT, TRIDENT_BLUEPRINT, TRIDENT_PRONGS, Value,
+    aoe_break_speed_with_harvest, aoe_effective, aoe_similar, arrow_speed_multiplier,
+    arrow_stack_count, assemble, assemble_arrow, assemble_boots, assemble_bow, assemble_chestplate,
+    assemble_crossbow, assemble_elytra, assemble_excavator, assemble_fishing_rod, assemble_hammer,
+    assemble_helmet, assemble_leggings, assemble_shears, assemble_shield, assemble_sickle,
+    assemble_trident, bow_shot, crossbow_shot, effective_harvest_speed, help_lines, is_area_tool,
+    material, rescaled_speed_with_harvest, sickle_extra_is_target, stats_line_with_damage,
+    supported, tool_patch, traits_readout, trident_shot,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -253,7 +254,15 @@ impl Hooks for Mod {
         };
         let lines: Vec<String> = match action {
             Action::Help => help_lines().into_iter().map(str::to_owned).collect(),
-            Action::Stats => vec![stats_text(&*host, player)],
+            Action::Stats => {
+                let mut lines = vec![stats_text(&*host, player)];
+                if let Some(held) = held_item(&*host, player)
+                    && let Some(record) = gear_record(&held)
+                {
+                    lines.push(traits_readout(&record));
+                }
+                lines
+            }
             Action::Assemble {
                 gear,
                 head,
@@ -282,6 +291,12 @@ impl Hooks for Mod {
             return Flow::Continue;
         }
         if let Some((player, stack, record)) = held_gear(&host, event.player) {
+            // Trait number-property bonuses land inside the final harvest
+            // property at the current damage ratio (upstream `GearData`):
+            // a pristine gear digs at its folded speed, a worn one at its
+            // trait-adjusted effective speed. Gears without a harvest
+            // number trait are unchanged.
+            let harvest_speed = effective_harvest_speed(&record, stack.damage());
             if is_area_tool(&record.gear_type) {
                 // `IAoeTool`'s BreakSpeed handler on top of the digger
                 // rescale: isolated effective block x1.5, a plane dig at
@@ -293,20 +308,23 @@ impl Hooks for Mod {
                 };
                 match aoe_analysis(base, player, &stack, &record, event.pos) {
                     Some(analysis) => {
-                        event.new_speed = aoe_break_speed(
+                        event.new_speed = aoe_break_speed_with_harvest(
                             &record,
                             event.new_speed,
                             analysis.effective,
                             analysis.target_hardness,
                             &analysis.extra_hardnesses,
+                            harvest_speed,
                         );
                     }
                     None => {
-                        event.new_speed = rescaled_speed(&record, event.new_speed);
+                        event.new_speed =
+                            rescaled_speed_with_harvest(&record, event.new_speed, harvest_speed);
                     }
                 }
             } else {
-                event.new_speed = rescaled_speed(&record, event.new_speed);
+                event.new_speed =
+                    rescaled_speed_with_harvest(&record, event.new_speed, harvest_speed);
             }
         }
         Flow::Continue
@@ -461,6 +479,9 @@ impl ItemPart for GearTooltip {
             Text::literal(stats_line_with_damage(&record, event.stack.damage())),
             STAT_COLOR,
         ));
+        event
+            .lines
+            .push((Text::literal(traits_readout(&record)), STAT_COLOR));
     }
 }
 

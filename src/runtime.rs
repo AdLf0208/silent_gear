@@ -777,6 +777,706 @@ pub fn material(id: &str) -> Option<Material> {
     MATERIALS.into_iter().find(|material| material.id == short)
 }
 
+/// One condition on a trait instance (`ITraitCondition`): the trait only
+/// applies when every condition on it matches the gear being built.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TraitCondition {
+    /// The gear type is the named type or descends from it
+    /// (`GearTypeTraitCondition`).
+    GearType(&'static str),
+    /// At least this many parts carry the trait (`MaterialCountTraitCondition`).
+    MaterialCount(u32),
+    /// At least this share of the parts carries it (`MaterialRatioTraitCondition`).
+    MaterialRatio(f32),
+    /// Any child matches (`OrTraitCondition`).
+    Or(&'static [TraitCondition]),
+    /// Every child matches (`AndTraitCondition`).
+    And(&'static [TraitCondition]),
+    /// The single child does not match (`NotTraitCondition`).
+    Not(&'static [TraitCondition]),
+}
+
+/// One trait a material gives as one part type (`TraitInstance` in a
+/// material file's `traits` list).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TraitSpec {
+    /// The trait id.
+    id: &'static str,
+    /// The level this material section grants.
+    level: u32,
+    /// Instance conditions from the material file.
+    conditions: &'static [TraitCondition],
+}
+
+/// A trait definition carried for this port's materials: its maximum level
+/// and its definition-level conditions (the jar's `silentgear_traits/*.json`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TraitDef {
+    id: &'static str,
+    max_level: u32,
+    conditions: &'static [TraitCondition],
+}
+
+/// The trait definitions the table below references.
+const TRAIT_DEFS: &[TraitDef] = &[
+    TraitDef {
+        id: "silentgear:malleable",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:flexible",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:flammable",
+        max_level: 1,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:jagged",
+        max_level: 5,
+        conditions: &[TraitCondition::GearType("silentgear:tool")],
+    },
+    TraitDef {
+        id: "silentgear:ancient",
+        max_level: 5,
+        conditions: &[TraitCondition::GearType("silentgear:tool")],
+    },
+    TraitDef {
+        id: "silentgear:brittle",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:crushing",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:lustrous",
+        max_level: 5,
+        conditions: &[TraitCondition::GearType("silentgear:harvest_tool")],
+    },
+    TraitDef {
+        id: "silentgear:brilliant",
+        max_level: 1,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:soft",
+        max_level: 5,
+        conditions: &[TraitCondition::GearType("silentgear:tool")],
+    },
+    TraitDef {
+        id: "silentgear:bending",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:snow_walker",
+        max_level: 1,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:flutter",
+        max_level: 5,
+        conditions: &[],
+    },
+];
+
+fn trait_def(id: &str) -> Option<TraitDef> {
+    TRAIT_DEFS.iter().find(|def| def.id == id).copied()
+}
+
+/// The trait lists the jar's material files carry, per material and part
+/// type, for the sections this port's parts use (`silentgear_materials/*.json`;
+/// tip/coating/grip/setting sections have no part here and are not carried).
+const MATERIAL_TRAITS: &[(&str, PartType, &[TraitSpec])] = &[
+    (
+        "iron",
+        PartType::Main,
+        &[TraitSpec {
+            id: "silentgear:malleable",
+            level: 3,
+            conditions: &[],
+        }],
+    ),
+    (
+        "iron",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:flexible",
+            level: 2,
+            conditions: &[],
+        }],
+    ),
+    (
+        "wood",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:flammable",
+                level: 1,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:jagged",
+                level: 1,
+                conditions: &[],
+            },
+        ],
+    ),
+    (
+        "wood",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:flexible",
+            level: 2,
+            conditions: &[],
+        }],
+    ),
+    (
+        "stone",
+        PartType::Main,
+        &[TraitSpec {
+            id: "silentgear:ancient",
+            level: 1,
+            conditions: &[],
+        }],
+    ),
+    (
+        "stone",
+        PartType::Rod,
+        &[
+            TraitSpec {
+                id: "silentgear:brittle",
+                level: 2,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:crushing",
+                level: 2,
+                conditions: &[],
+            },
+        ],
+    ),
+    (
+        "diamond",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:brittle",
+                level: 2,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:lustrous",
+                level: 1,
+                conditions: &[TraitCondition::Or(&[
+                    TraitCondition::MaterialCount(3),
+                    TraitCondition::MaterialRatio(0.5),
+                ])],
+            },
+        ],
+    ),
+    (
+        "diamond",
+        PartType::Rod,
+        &[
+            TraitSpec {
+                id: "silentgear:brittle",
+                level: 5,
+                conditions: &[TraitCondition::MaterialRatio(0.5)],
+            },
+            TraitSpec {
+                id: "silentgear:lustrous",
+                level: 4,
+                conditions: &[TraitCondition::MaterialRatio(0.5)],
+            },
+        ],
+    ),
+    (
+        "gold",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:brilliant",
+                level: 1,
+                conditions: &[TraitCondition::MaterialRatio(0.7)],
+            },
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 1,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:soft",
+                level: 3,
+                conditions: &[],
+            },
+        ],
+    ),
+    (
+        "gold",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:bending",
+            level: 4,
+            conditions: &[],
+        }],
+    ),
+    (
+        "flint",
+        PartType::Main,
+        &[TraitSpec {
+            id: "silentgear:jagged",
+            level: 3,
+            conditions: &[],
+        }],
+    ),
+    (
+        "flint",
+        PartType::Rod,
+        &[
+            TraitSpec {
+                id: "silentgear:brittle",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:jagged",
+                level: 2,
+                conditions: &[],
+            },
+        ],
+    ),
+    (
+        "leather",
+        PartType::Main,
+        &[TraitSpec {
+            id: "silentgear:snow_walker",
+            level: 1,
+            conditions: &[TraitCondition::GearType("silentgear:boots")],
+        }],
+    ),
+    (
+        "leather",
+        PartType::Lining,
+        &[TraitSpec {
+            id: "silentgear:flexible",
+            level: 4,
+            conditions: &[],
+        }],
+    ),
+    (
+        "string",
+        PartType::Binding,
+        &[TraitSpec {
+            id: "silentgear:flexible",
+            level: 1,
+            conditions: &[],
+        }],
+    ),
+    (
+        "feather",
+        PartType::Main,
+        &[TraitSpec {
+            id: "silentgear:flutter",
+            level: 1,
+            conditions: &[],
+        }],
+    ),
+];
+
+fn material_traits(material_id: &str, part: PartType) -> &'static [TraitSpec] {
+    MATERIAL_TRAITS
+        .iter()
+        .find(|(id, kind, _)| *id == material_id && *kind == part)
+        .map(|(_, _, specs)| *specs)
+        .unwrap_or(&[])
+}
+
+/// The parent gear types of `gear_type` (`GearTypes` Builder parents), by
+/// short id.
+fn gear_type_ancestors(gear_type: &str) -> &'static [&'static str] {
+    match gear_type {
+        "pickaxe" | "axe" | "shovel" | "hoe" | "shears" | "sickle" | "hammer" | "excavator" => &[
+            "silentgear:harvest_tool",
+            "silentgear:tool",
+            "silentgear:all",
+        ],
+        "sword" | "dagger" => &[
+            "silentgear:melee_weapon",
+            "silentgear:weapon",
+            "silentgear:tool",
+            "silentgear:all",
+        ],
+        "bow" | "crossbow" => &[
+            "silentgear:ranged_weapon",
+            "silentgear:weapon",
+            "silentgear:tool",
+            "silentgear:all",
+        ],
+        "trident" => &[
+            "silentgear:hybrid_weapon",
+            "silentgear:weapon",
+            "silentgear:tool",
+            "silentgear:all",
+        ],
+        "fishing_rod" | "shield" => &["silentgear:tool", "silentgear:all"],
+        "helmet" | "chestplate" | "leggings" | "boots" | "elytra" => {
+            &["silentgear:armor", "silentgear:all"]
+        }
+        "arrow" => &["silentgear:projectile", "silentgear:all"],
+        "harvest_tool" => &["silentgear:tool", "silentgear:all"],
+        "melee_weapon" | "ranged_weapon" | "hybrid_weapon" => {
+            &["silentgear:weapon", "silentgear:tool", "silentgear:all"]
+        }
+        "weapon" => &["silentgear:tool", "silentgear:all"],
+        _ => &["silentgear:all"],
+    }
+}
+
+/// Whether `gear_type` is `required` or descends from it
+/// (`GearType.matches`).
+fn gear_type_matches(gear_type: &str, required: &str) -> bool {
+    let short = gear_type.strip_prefix("silentgear:").unwrap_or(gear_type);
+    gear_type == required || gear_type_ancestors(short).contains(&required)
+}
+
+fn condition_matches(
+    condition: &TraitCondition,
+    gear_type: &str,
+    parts_with_trait: usize,
+    part_count: usize,
+) -> bool {
+    match condition {
+        TraitCondition::GearType(required) => gear_type_matches(gear_type, required),
+        TraitCondition::MaterialCount(count) => parts_with_trait >= *count as usize,
+        TraitCondition::MaterialRatio(ratio) => {
+            part_count > 0 && (parts_with_trait as f32 / part_count as f32) >= *ratio
+        }
+        TraitCondition::Or(children) => children
+            .iter()
+            .any(|child| condition_matches(child, gear_type, parts_with_trait, part_count)),
+        TraitCondition::And(children) => children
+            .iter()
+            .all(|child| condition_matches(child, gear_type, parts_with_trait, part_count)),
+        TraitCondition::Not(children) => !children
+            .first()
+            .is_some_and(|child| condition_matches(child, gear_type, parts_with_trait, part_count)),
+    }
+}
+
+/// One trait on an assembled gear, after aggregation and condition
+/// filtering (`TraitInstance` in the gear's final trait list).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AggregatedTrait {
+    /// The trait id.
+    pub id: &'static str,
+    /// The aggregated level.
+    pub level: u32,
+}
+
+/// The traits an assembly carries: every part's material trait instances,
+/// aggregated with `TraitListProperty.computeTraits` (levels summed,
+/// divided by `min(total instances / 2, instances of the trait)`, rounded,
+/// clamped to the trait's maximum) and filtered by their conditions
+/// (definition conditions unioned with instance conditions,
+/// `TraitInstance.conditionsMatch`). Parts are this port's collapsed
+/// one-material-per-part list (compound parts are gap 4).
+pub fn gear_traits(parts: &[(PartType, Material)], gear_type: &str) -> Vec<AggregatedTrait> {
+    let mut instances: Vec<(&'static str, u32, Vec<TraitCondition>)> = Vec::new();
+    let mut parts_with: Vec<(&'static str, usize)> = Vec::new();
+    for (kind, material_) in parts {
+        let specs = material_traits(material_.id, *kind);
+        let mut seen_on_part: Vec<&'static str> = Vec::new();
+        for spec in specs {
+            if !seen_on_part.contains(&spec.id) {
+                seen_on_part.push(spec.id);
+                match parts_with.iter_mut().find(|(id, _)| *id == spec.id) {
+                    Some((_, count)) => *count += 1,
+                    None => parts_with.push((spec.id, 1)),
+                }
+            }
+            let mut conditions: Vec<TraitCondition> = trait_def(spec.id)
+                .map(|def| def.conditions)
+                .unwrap_or(&[])
+                .to_vec();
+            conditions.extend(spec.conditions.iter().copied());
+            instances.push((spec.id, spec.level, conditions));
+        }
+    }
+    let total = instances.len() as f32;
+    let mut order: Vec<&'static str> = Vec::new();
+    for (id, _, _) in &instances {
+        if !order.contains(id) {
+            order.push(id);
+        }
+    }
+    let mut ret = Vec::new();
+    for id in order {
+        let mut sum = 0u32;
+        let mut count = 0usize;
+        let mut conditions: Vec<TraitCondition> = Vec::new();
+        for (inst_id, level, inst_conditions) in &instances {
+            if *inst_id == id {
+                sum += *level;
+                count += 1;
+                for condition in inst_conditions {
+                    if !conditions.contains(condition) {
+                        conditions.push(*condition);
+                    }
+                }
+            }
+        }
+        let divisor = (total / 2.0).min(count as f32);
+        let level = if divisor > 0.0 {
+            (sum as f32 / divisor).round()
+        } else {
+            sum as f32
+        };
+        let max_level = trait_def(id).map(|def| def.max_level).unwrap_or(5);
+        let level = (level as i64).clamp(1, i64::from(max_level)) as u32;
+        let with = parts_with
+            .iter()
+            .find(|(part_id, _)| *part_id == id)
+            .map(|(_, count)| *count)
+            .unwrap_or(0);
+        if conditions
+            .iter()
+            .all(|condition| condition_matches(condition, gear_type, with, parts.len()))
+        {
+            ret.push(AggregatedTrait { id, level });
+        }
+    }
+    ret
+}
+
+/// The traits on a stored gear record (its carried parts, resolved through
+/// the material table).
+pub fn record_traits(record: &GearRecord) -> Vec<AggregatedTrait> {
+    let parts: Vec<(PartType, Material)> = record
+        .parts
+        .iter()
+        .filter_map(|(kind, id)| material(id).map(|material_| (*kind, material_)))
+        .collect();
+    gear_traits(&parts, &record.gear_type)
+}
+
+/// The traits readout: `traits: soft=3, malleable=1` (or `traits: none`).
+pub fn traits_readout(record: &GearRecord) -> String {
+    let traits = record_traits(record);
+    if traits.is_empty() {
+        return "traits: none".to_owned();
+    }
+    let names: Vec<String> = traits
+        .iter()
+        .map(|trait_| {
+            let short = trait_.id.strip_prefix("silentgear:").unwrap_or(trait_.id);
+            format!("{}={}", short, trait_.level)
+        })
+        .collect();
+    format!("traits: {}", names.join(", "))
+}
+
+/// One number-property modifier a trait carries
+/// (`NumberPropertyModifierTraitEffect.StatMod`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NumberPropertyMod {
+    /// The property it modifies.
+    pub property: Property,
+    /// The base multiplier per level.
+    pub multiplier: f32,
+    /// Whether the damage ratio scales it.
+    pub multiply_damage_ratio: bool,
+    /// Whether the property's base value scales it.
+    pub multiply_original_value: bool,
+}
+
+/// The number-property modifiers of the jar's eleven
+/// `number_property_modifier` traits, for the properties this port folds
+/// (the jar's `attack_speed` and `magic_damage` entries have no folded
+/// property here and are not carried).
+pub fn number_property_mods(trait_id: &str) -> &'static [NumberPropertyMod] {
+    let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
+    match short {
+        "accelerate" => &[
+            NumberPropertyMod {
+                property: Property::DrawSpeed,
+                multiplier: 0.01,
+                multiply_damage_ratio: true,
+                multiply_original_value: false,
+            },
+            NumberPropertyMod {
+                property: Property::HarvestSpeed,
+                multiplier: 2.0,
+                multiply_damage_ratio: true,
+                multiply_original_value: false,
+            },
+        ],
+        "chipping" => &[
+            NumberPropertyMod {
+                property: Property::Armor,
+                multiplier: -0.075,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+            NumberPropertyMod {
+                property: Property::HarvestSpeed,
+                multiplier: 0.25,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+        ],
+        "crushing" => &[
+            NumberPropertyMod {
+                property: Property::Armor,
+                multiplier: 0.05,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+            NumberPropertyMod {
+                property: Property::AttackDamage,
+                multiplier: -0.1667,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+        ],
+        "dulling" => &[
+            NumberPropertyMod {
+                property: Property::AttackDamage,
+                multiplier: -1.0,
+                multiply_damage_ratio: true,
+                multiply_original_value: false,
+            },
+            NumberPropertyMod {
+                property: Property::HarvestSpeed,
+                multiplier: -1.0,
+                multiply_damage_ratio: true,
+                multiply_original_value: false,
+            },
+        ],
+        "eroded" => &[
+            NumberPropertyMod {
+                property: Property::AttackDamage,
+                multiplier: -0.15,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+            NumberPropertyMod {
+                property: Property::HarvestSpeed,
+                multiplier: 0.15,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+        ],
+        "hard" => &[
+            NumberPropertyMod {
+                property: Property::HarvestSpeed,
+                multiplier: 0.05,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+            NumberPropertyMod {
+                property: Property::RangedDamage,
+                multiplier: -0.1,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+        ],
+        "jagged" => &[
+            NumberPropertyMod {
+                property: Property::AttackDamage,
+                multiplier: 0.1667,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+            NumberPropertyMod {
+                property: Property::RangedDamage,
+                multiplier: -0.1667,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+        ],
+        "organic" => &[NumberPropertyMod {
+            property: Property::EnchantmentValue,
+            multiplier: 0.1,
+            multiply_damage_ratio: true,
+            multiply_original_value: true,
+        }],
+        "sharp" => &[
+            NumberPropertyMod {
+                property: Property::AttackDamage,
+                multiplier: 0.125,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+            NumberPropertyMod {
+                property: Property::HarvestSpeed,
+                multiplier: 0.125,
+                multiply_damage_ratio: true,
+                multiply_original_value: true,
+            },
+        ],
+        "soft" => &[NumberPropertyMod {
+            property: Property::HarvestSpeed,
+            multiplier: -0.15,
+            multiply_damage_ratio: true,
+            multiply_original_value: true,
+        }],
+        _ => &[],
+    }
+}
+
+/// The bonus one trait adds to one property (`getAddedValue`):
+/// multiplier x level, scaled by the damage ratio and the base value when
+/// the modifier says so.
+pub fn number_property_bonus(
+    trait_id: &str,
+    level: u32,
+    property: Property,
+    base_value: f32,
+    damage_ratio: f32,
+) -> f32 {
+    let Some(mods) = number_property_mods(trait_id)
+        .iter()
+        .find(|mods| mods.property == property)
+    else {
+        return 0.0;
+    };
+    let mut bonus = mods.multiplier * level as f32;
+    if mods.multiply_damage_ratio {
+        bonus *= damage_ratio;
+    }
+    if mods.multiply_original_value {
+        bonus *= base_value;
+    }
+    bonus
+}
+
+/// The harvest speed a worn gear actually digs at: the folded base plus
+/// every carried trait's harvest-speed bonus at the current damage ratio
+/// (`GearData.calculateBonusProperties`, ratio = damage / folded
+/// durability, clamped to the property range).
+pub fn effective_harvest_speed(record: &GearRecord, damage: u32) -> f32 {
+    let base = record.stats.harvest_speed;
+    let ratio = if record.stats.durability > 0 {
+        (damage as f32 / record.stats.durability as f32).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let bonus: f32 = record_traits(record)
+        .iter()
+        .map(|trait_| {
+            number_property_bonus(trait_.id, trait_.level, Property::HarvestSpeed, base, ratio)
+        })
+        .sum();
+    (base + bonus).clamp(0.0, i32::MAX as f32)
+}
+
 /// The stat block the carried `silentgear:pickaxe` item is defined with
 /// (vanilla's iron pickaxe components).
 pub const ITEM_STATS: GearStats = GearStats {
@@ -2332,7 +3032,30 @@ pub fn speed_factor(record: &GearRecord) -> f32 {
     {
         return 1.0;
     }
-    let factor = record.stats.harvest_speed / ITEM_STATS.harvest_speed;
+    speed_factor_with_harvest(record, record.stats.harvest_speed)
+}
+
+/// [`speed_factor`] at an explicit harvest speed (the worn gear's
+/// effective speed from [`effective_harvest_speed`]).
+pub fn speed_factor_with_harvest(record: &GearRecord, harvest_speed: f32) -> f32 {
+    if record.gear_type == SWORD
+        || record.gear_type == DAGGER
+        || record.gear_type == SHEARS
+        || record.gear_type == BOW
+        || record.gear_type == CROSSBOW
+        || record.gear_type == HELMET
+        || record.gear_type == CHESTPLATE
+        || record.gear_type == LEGGINGS
+        || record.gear_type == BOOTS
+        || record.gear_type == ELYTRA
+        || record.gear_type == SHIELD
+        || record.gear_type == FISHING_ROD
+        || record.gear_type == TRIDENT
+        || record.gear_type == ARROW
+    {
+        return 1.0;
+    }
+    let factor = harvest_speed / ITEM_STATS.harvest_speed;
     if factor.is_finite() && factor >= 0.0 {
         factor
     } else {
@@ -2346,6 +3069,19 @@ pub fn speed_factor(record: &GearRecord) -> f32 {
 pub fn rescaled_speed(record: &GearRecord, original_speed: f32) -> f32 {
     if original_speed > 0.0 && original_speed.is_finite() {
         original_speed * speed_factor(record)
+    } else {
+        original_speed
+    }
+}
+
+/// [`rescaled_speed`] at an explicit (worn, trait-adjusted) harvest speed.
+pub fn rescaled_speed_with_harvest(
+    record: &GearRecord,
+    original_speed: f32,
+    harvest_speed: f32,
+) -> f32 {
+    if original_speed > 0.0 && original_speed.is_finite() {
+        original_speed * speed_factor_with_harvest(record, harvest_speed)
     } else {
         original_speed
     }
@@ -2442,6 +3178,21 @@ pub fn aoe_break_speed(
     extra_hardnesses: &[f32],
 ) -> f32 {
     rescaled_speed(record, original_speed)
+        * aoe_speed_factor(effective, target_hardness, extra_hardnesses)
+}
+
+/// [`aoe_break_speed`] at an explicit (worn, trait-adjusted) harvest speed:
+/// upstream's trait bonus is part of the final harvest property, so it
+/// lands inside the area factor, not on top of it.
+pub fn aoe_break_speed_with_harvest(
+    record: &GearRecord,
+    original_speed: f32,
+    effective: bool,
+    target_hardness: f32,
+    extra_hardnesses: &[f32],
+    harvest_speed: f32,
+) -> f32 {
+    rescaled_speed_with_harvest(record, original_speed, harvest_speed)
         * aoe_speed_factor(effective, target_hardness, extra_hardnesses)
 }
 
@@ -4872,5 +5623,158 @@ mod tests {
         let record = arrow_record("iron", "wood", "feather");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    fn trait_level(traits: &[AggregatedTrait], id: &str) -> Option<u32> {
+        traits
+            .iter()
+            .find(|trait_| trait_.id == id)
+            .map(|trait_| trait_.level)
+    }
+
+    #[test]
+    fn a_gold_pickaxe_carries_soft_but_brilliant_is_ratio_gated_off() {
+        // Jar gold main: brilliant L1 (material_ratio 0.7 — one of two parts
+        // carries it, ratio 0.5, so filtered), malleable L1, soft L3
+        // (definition condition gear_type tool, met by a pickaxe); wood rod
+        // flexible L2. Aggregation (`TraitListProperty.computeTraits`):
+        // total instances 4, each trait on one instance, divisor 1.
+        let gold = material("gold").expect("gold");
+        let wood = material("wood").expect("wood");
+        let traits = gear_traits(&[(PartType::Main, gold), (PartType::Rod, wood)], PICKAXE);
+        assert_eq!(
+            trait_level(&traits, "silentgear:soft"),
+            Some(3),
+            "{traits:?}"
+        );
+        assert_eq!(trait_level(&traits, "silentgear:malleable"), Some(1));
+        assert_eq!(trait_level(&traits, "silentgear:flexible"), Some(2));
+        assert_eq!(trait_level(&traits, "silentgear:brilliant"), None);
+    }
+
+    #[test]
+    fn lustrous_is_on_a_diamond_pickaxe_and_off_a_diamond_sword() {
+        // Diamond main lustrous: instance condition or(material_count>=3,
+        // material_ratio>=0.5) — ratio 1/2 met — plus definition condition
+        // gear_type harvest_tool: the pickaxe matches, the sword
+        // (melee_weapon) does not.
+        let diamond = material("diamond").expect("diamond");
+        let wood = material("wood").expect("wood");
+        let parts = [(PartType::Main, diamond), (PartType::Rod, wood)];
+        let pickaxe = gear_traits(&parts, PICKAXE);
+        assert_eq!(
+            trait_level(&pickaxe, "silentgear:lustrous"),
+            Some(1),
+            "{pickaxe:?}"
+        );
+        assert_eq!(trait_level(&pickaxe, "silentgear:brittle"), Some(2));
+        let sword = gear_traits(&parts, SWORD);
+        assert_eq!(
+            trait_level(&sword, "silentgear:lustrous"),
+            None,
+            "{sword:?}"
+        );
+        assert_eq!(trait_level(&sword, "silentgear:brittle"), Some(2));
+    }
+
+    #[test]
+    fn snow_walker_is_boots_only() {
+        // Leather main snow_walker carries the instance condition
+        // gear_type boots; the same parts on a helmet filter it out.
+        let leather = material("leather").expect("leather");
+        let parts = [(PartType::Main, leather), (PartType::Lining, leather)];
+        let boots = gear_traits(&parts, BOOTS);
+        assert_eq!(
+            trait_level(&boots, "silentgear:snow_walker"),
+            Some(1),
+            "{boots:?}"
+        );
+        assert_eq!(trait_level(&boots, "silentgear:flexible"), Some(4));
+        let helmet = gear_traits(&parts, HELMET);
+        assert_eq!(
+            trait_level(&helmet, "silentgear:snow_walker"),
+            None,
+            "{helmet:?}"
+        );
+    }
+
+    #[test]
+    fn soft_slows_a_worn_gold_tool_by_the_damage_ratio() {
+        // Upstream bonus (`NumberPropertyModifierTraitEffect.StatMod`):
+        // multiplier * level * damageRatio * original value, with
+        // damageRatio = damage / folded durability (`GearData`): soft is
+        // -0.15 per level, multiply_damage_ratio and
+        // multiply_original_value, so a pristine gold tool (ratio 0) is
+        // unmodified and a worn one slows.
+        assert!(
+            (number_property_bonus("silentgear:soft", 3, Property::HarvestSpeed, 12.0, 0.0) - 0.0)
+                .abs()
+                < 1e-6
+        );
+        assert!(
+            (number_property_bonus(
+                "silentgear:soft",
+                3,
+                Property::HarvestSpeed,
+                12.0,
+                5.0 / 32.0
+            ) + 0.84375)
+                .abs()
+                < 1e-6
+        );
+        assert!(
+            (number_property_bonus("silentgear:soft", 3, Property::HarvestSpeed, 12.0, 1.0) + 5.4)
+                .abs()
+                < 1e-6
+        );
+        // The whole jar table is carried, not just soft.
+        assert!(
+            (number_property_bonus("silentgear:accelerate", 2, Property::HarvestSpeed, 8.0, 0.5)
+                - 2.0)
+                .abs()
+                < 1e-6
+        );
+        assert!(
+            (number_property_bonus("silentgear:dulling", 1, Property::HarvestSpeed, 8.0, 1.0)
+                + 1.0)
+                .abs()
+                < 1e-6
+        );
+        assert!(
+            (number_property_bonus("silentgear:crushing", 2, Property::Armor, 10.0, 1.0) - 1.0)
+                .abs()
+                < 1e-6
+        );
+        assert!(
+            (number_property_bonus("silentgear:jagged", 3, Property::HarvestSpeed, 8.0, 1.0)).abs()
+                < 1e-6
+        );
+        let gold_record = GearRecord {
+            gear_type: PICKAXE.to_owned(),
+            parts: vec![
+                (PartType::Main, "silentgear:gold".to_owned()),
+                (PartType::Rod, "silentgear:wood".to_owned()),
+            ],
+            stats: assemble(&parts("gold", "wood")).expect("gold pickaxe assembles"),
+        };
+        assert!(
+            (gold_record.stats.harvest_speed - 12.0).abs() < 1e-4,
+            "{gold_record:?}"
+        );
+        assert!((effective_harvest_speed(&gold_record, 0) - 12.0).abs() < 1e-6);
+        assert!((effective_harvest_speed(&gold_record, 5) - 11.15625).abs() < 1e-6);
+        let iron_record = GearRecord {
+            gear_type: PICKAXE.to_owned(),
+            parts: vec![
+                (PartType::Main, "silentgear:iron".to_owned()),
+                (PartType::Rod, "silentgear:wood".to_owned()),
+            ],
+            stats: ITEM_STATS,
+        };
+        assert!((effective_harvest_speed(&iron_record, 100) - 6.0).abs() < 1e-6);
+        assert_eq!(
+            traits_readout(&iron_record),
+            "traits: malleable=3, flexible=2"
+        );
     }
 }
