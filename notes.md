@@ -4790,24 +4790,124 @@ Unit 133 -> 136, red-first TDD.
 | all other Gap 3 families | unchanged (blocked/deferred per the traits coverage table) |
 | curios bracelet/necklace | blocked(no mod-slot surface) — unchanged, not retried |
 
+## Material expansion: five materials carried (0.2.27, 2026-12-15)
+
+Gap 3 remainder, derivation first. Evidence:
+`../_shared/evidence/silentgear/materialexpansion/` (`derivation.md`
+logged before code, `material-inventory.log`, `material-analysis.log`,
+ladder logs, `e2e-default.log`, `e2e-selftest.log`, `probe-ey.log`,
+`probe-ey2.log`, preserved failed runs 1-20).
+
+Jar inventory complete: `silentgear_materials/*.json` = **132 files,
+115 distinct ids** (subdir sandstone/stone/terracotta/wood/wool
+variants inherit parents). The port's 10 materials are all in the jar;
+105 further ids were missing. Newly-carried set, chosen in derivation
+order — self-contained (`parent = silentgear:empty`), plain main fold,
+harvest tier already in the runtime enum with a vanilla incorrect-tag,
+and a gated-family instance in a used section:
+
+| Material | Main fold (dur/spd/ench/tier) | Gated instances | Carried traits (pickaxe + wood rod) |
+|---|---|---|---|
+| invar | 640 / 7 / 13 / iron | adamant L2 main, or(count>=3, ratio>=0.35) | malleable=3, adamant=2, flexible=2 |
+| lead | 260 / 4 / 15 / iron | aquatic L2 main, same condition | malleable=2, aquatic=2, flexible=2 |
+| nickel | 380 / 7 / 12 / iron | adamant L1 main, same condition | malleable=3, adamant=1, flexible=2 |
+| refined_iron | 512 / 7 / 15 / iron | stellar L1 main | malleable=4, stellar=1, flexible=2 |
+| barrier | 1337 / 5 / 5 / wood | adamant L5 + holy L5 main | adamant=5, flexible=2 (holy filtered off tools: definition condition gear_type=weapon; unit-pinned on for a sword) |
+
+Rod sections carried as their jar MULTIPLY_TOTAL modifiers (invar
+dur 0.3/atk 0.1, lead dur 0.1/spd -0.1, nickel dur 0.2/atk 0.1,
+refined_iron dur 0.15/ranged 0.1; barrier has no rod section).
+Deferred with reasons (derivation.md): amethyst (renew ratio-gated
+off a 2-part gear; tier variant + mod-namespaced incorrect tag),
+blaze_gold/crimson_steel/azure_*/quartz (non-enum tiers + tags),
+glowstone (additive, no fold), prismarine (no sections),
+phantom_membrane (durability 0), copper (plain fold, later slice),
+all parent-inheriting variants (parent-merge semantics first).
+
+Family verdicts for the carried set (pin surfaces re-probed at
+`7ec3f5b`): **wielder_effect** — surface present
+(`hook:inventory_tick` + `LivingRef::add_effect` + tick-count
+handles) but deferred: armour-set counting/refresh semantics and a
+4-piece proof rig are their own slice; instances now exist
+(invar/nickel/barrier adamant, lead aquatic, refined_iron stellar).
+**self_repair** — surface present (inventory_tick stack write-back)
+but deferred: at level 1 the 2%/level/second roll cannot be proven
+deterministically in a bounded leg. **item_magnet** —
+`blocked(no carried instance — blaze_gold tier variant + tag work;
+magnetic has 0 jar material instances)`. **attribute** —
+`blocked(no instance in carried set)`. **extra_damage** (all three
+new traits carry it) — `blocked(hook:attack_entity mutable damage
+write-back — no damage field at 7ec3f5b)`. Curios: no newly-carried
+material needs a mod-slot surface (no bracelet/necklace/setting
+sections) — no re-probe this slice; rows stay
+`blocked(no mod-slot surface)` per the durability-slice re-probe.
+
+Landed: runtime `MATERIALS` 10 -> 15 (full jar main folds incl.
+armor values, rod MULTIPLY_TOTAL modifiers), trait defs
+adamant/aquatic/stellar/holy, per-material trait instances,
+4 new tests (136 -> 140: folds exact vs jar, pickaxe traits exact,
+record round-trip, invar break-speed rescale pin 6.0 -> 7.0), bump
+0.2.27 (verified unused). No glue change: the fold, aggregation,
+command words and break-speed rescale are generic over the table.
+
+In-game proof (0.2.27, pin-built launcher override, headless — no
+screenshot claim; forwarded attempt logged EXIT:10 `calls` refusal
+under launcher 0.2.109, then override legs; SELFTEST later re-issued
+forwarded per orchestrator placement correction — far-side exact-tick
+legs failed fresh (F ticks 6, C ticks 9; runs preserved), so the
+SELFTEST leg went scoped-local on those logged exact-leg failures):
+EY invar pickaxe assembled (`Assembled silentgear:pickaxe from invar
+and wood: durability=640/640 harvest_speed=7 enchantment_value=13
+tier=iron`), stats parsed exact, traits parsed
+`traits: malleable=3, adamant=2, flexible=2`; unknown material word
+refused by name (`unknown material unobtanium.`, no pickaxe added);
+stone broken at folded speed with cobblestone drop (fastest dig
+exactly **7 ticks**, ceil(45/7); damage 1 in [0,1]); iron-tier burn
+dig on obsidian left it intact and unworn. Same run: ES iron wear 15
+(bound <=19), ET stone+leather wear exactly 20, EU diamond wear 57
+(>40), EW lapis totals control 416 vs ancient 458, EX zombie deltas
+iron exactly 5 / stone exactly 6. SELFTEST=1 inverts EY's tick
+expectation to iron's 8: FAIL at EY naming observed fastest 7
+(`digs: 7`), EXIT:1, after every prior leg passed.
+
+Harness findings (recorded, probe-evidenced): dig-start phase vs the
+tick boundary can only add ticks (invar digs read 7 clean, 8 and 12
+phase-lost; `probe-ey.log`). In the warmed main world (after EW's
+240 ore breaks) EY's digs lost a deterministic +5 (12,12,12,12,
+run17) while the identical leg in a fresh session reads 7 on dig 1
+(`probe-ey2.log`); EY therefore launches its own fresh world and
+asserts the fastest of up to four digs. Package
+**0.2.27, 198,138 B, sha256
+`a8da9104a9a03c29ac26e2cd84bb35f311e42d99ebcbe4f03a1bfa5b54b80522`**
+(builds x2 identical after the final test pin; check/fits/verify
+EXIT:0 at 7ec3f5b). Pre-existing flakes preserved in the evidence
+dir: DL/DF golem wander, EX give/assemble race and zombie-death,
+EF trident pickup walk, shovel-gate phase, shared-instance launcher
+selection races (run10-14; `--pin-isolated` + export reuse adopted).
+
+Coverage: invar/lead/nickel/refined_iron/barrier folds+traits —
+`tested` (unit exact + EY in game for invar; folds/traits of the
+other four unit-pinned exact vs jar); adamant/aquatic/stellar
+instances — carried, effects `blocked`/deferred per verdicts above;
+holy — carried, definition-filtered (unit-pinned).
+
 ## Next slice
-Gap 3 remainder — **material-table expansion** (the gate that blocks
-wielder_effect, self_repair, item_magnet, attribute and most remaining
-families per the traits derivation: no instance on this port's
-10-material table). Family: carry additional jar materials
-(`silentgear_materials/*.json` beyond iron/wood/stone/diamond/gold/
-flint/leather/netherite/string/feather — inventory first, derivation
-before code) into the runtime table with their per-section traits, so
-assemblies like a copper or zinc gear fold and trait-aggregate per the
-jar. Why it fits the tier: the command model already takes any table
-material word for head/rod, the fold and aggregation are generic, and
-each new material unlocks its trait families' own gates (surfaces for
-several already exist: `hook:inventory_tick` for wielder/self-repair/
-magnet effects). Concrete in-game assertion for that slice: assemble a
-pickaxe from the first newly-carried material + wood rod; `/silentgear
-stats` line and traits line parsed exact against the jar fold, and the
-gear breaks stone in survival at the folded speed with its drop;
-SELFTEST inverting that tick expectation. Tier `deep`.
+Gap 3 remainder — **wielder_effect family** (instances landed in
+0.2.27: invar/nickel/barrier adamant, lead aquatic, refined_iron
+stellar; surface `hook:inventory_tick` + `LivingRef::add_effect`
+re-verified at `7ec3f5b`). Family: armour-set-gated potion effects
+per upstream `WielderEffectTraitEffect` (piece-count/full-set
+counting over worn armour carrying the trait, refresh every 10
+ticks). Concrete in-game assertion: assemble a 4-piece invar armour
+set (helmet/chestplate/leggings/boots, adamant=2 aggregated per piece
+or set-wide per upstream counting — read first), equip all four,
+wait past two refresh ticks, and assert the parsed resistance effect
+is active (probe the readable surface first: `ctl state` player
+effects or entity data; 3-piece differential asserts the lower
+piece-count level), with a SELFTEST inverting the piece-count level.
+Tier `deep`. After it: self_repair (needs a deterministic proof
+design — renew via amethyst tier-variant carry, or a higher-level
+stellar instance), then item_magnet (blaze_gold tier variant).
 
 ## Skills
 
@@ -4947,11 +5047,13 @@ module would otherwise report dead code.
    *Traits: carry + aggregation + harvest number-property family* above).
    Remaining per family, with gate symbols in that section's coverage
    table: lustrous landed in 0.2.24 (see its section), durability and
-   ancient tested in 0.2.26; attribute/wielder/self-repair/magnet/
-   cancel/extra-damage/target-effect/wind-blast/block-mining-speed/
-   block-placer/block-filler/bonus-drops/enchantment/fireproof/negate/
-   synergy/attach blocked per absent material, absent part, or absent
-   hook field as itemised there. Grades
+   ancient tested in 0.2.26, five materials carried in 0.2.27 (see its
+   section: wielder/self-repair surfaces present, effects deferred with
+   proof-design reasons); attribute/magnet/cancel/extra-damage/
+   target-effect/wind-blast/block-mining-speed/block-placer/
+   block-filler/bonus-drops/enchantment/fireproof/negate/synergy/attach
+   blocked per absent material, absent part, or absent hook field as
+   itemised there. Grades
    `blocked(compound-part crafting surface)` (gap 4); synergy base is
    1.0 per one-material part in this port.
 4. **Compound parts and the custom recipe types.** `silentgear:gear_crafting`,

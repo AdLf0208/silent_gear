@@ -510,7 +510,7 @@ pub struct Material {
 
 /// The material table, taken from the jar's
 /// `data/silentgear/silentgear_materials/<id>.json` (see `FINDINGS.md`).
-const MATERIALS: [Material; 10] = [
+const MATERIALS: [Material; 15] = [
     Material {
         id: "iron",
         main: PartStats {
@@ -747,6 +747,155 @@ const MATERIALS: [Material; 10] = [
             ..PartStats::DEFAULT
         },
     },
+    // Jar `silentgear_materials/invar.json` (0.2.27): adamant-carrier main
+    // plus a durability/attack MULTIPLY_TOTAL rod.
+    Material {
+        id: "invar",
+        main: PartStats {
+            durability: Some(Modifier::average(640.0)),
+            harvest_speed: Some(Modifier::average(7.0)),
+            enchantment_value: Some(Modifier::average(13.0)),
+            draw_speed: Some(Modifier::average(0.0)),
+            ranged_damage: Some(Modifier::average(2.0)),
+            attack_damage: Some(Modifier::average(3.5)),
+            harvest_tier: Some(HarvestTier::Iron),
+            armor_durability: Some(Modifier::average(20.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            armor_chestplate: Some(Modifier::average(8.0)),
+            armor_leggings: Some(Modifier::average(6.0)),
+            armor_boots: Some(Modifier::average(2.0)),
+            armor: Some(Modifier::average(18.0)),
+            armor_toughness: Some(Modifier::average(2.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats {
+            durability: Some(Modifier::new(0.3, Operation::MultiplyTotal)),
+            attack_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/lead.json` (0.2.27): aquatic-carrier main
+    // plus a durability/harvest MULTIPLY_TOTAL rod (soft trait there).
+    Material {
+        id: "lead",
+        main: PartStats {
+            durability: Some(Modifier::average(260.0)),
+            harvest_speed: Some(Modifier::average(4.0)),
+            enchantment_value: Some(Modifier::average(15.0)),
+            draw_speed: Some(Modifier::average(-0.3)),
+            ranged_damage: Some(Modifier::average(1.0)),
+            attack_damage: Some(Modifier::average(2.0)),
+            harvest_tier: Some(HarvestTier::Iron),
+            armor_durability: Some(Modifier::average(14.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            armor_chestplate: Some(Modifier::average(5.0)),
+            armor_leggings: Some(Modifier::average(4.0)),
+            armor_boots: Some(Modifier::average(2.0)),
+            armor: Some(Modifier::average(13.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats {
+            durability: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            harvest_speed: Some(Modifier::new(-0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/nickel.json` (0.2.27): adamant-carrier main
+    // plus a durability/attack MULTIPLY_TOTAL rod.
+    Material {
+        id: "nickel",
+        main: PartStats {
+            durability: Some(Modifier::average(380.0)),
+            harvest_speed: Some(Modifier::average(7.0)),
+            enchantment_value: Some(Modifier::average(12.0)),
+            draw_speed: Some(Modifier::average(0.1)),
+            ranged_damage: Some(Modifier::average(0.5)),
+            attack_damage: Some(Modifier::average(2.5)),
+            harvest_tier: Some(HarvestTier::Iron),
+            armor_durability: Some(Modifier::average(17.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            armor_chestplate: Some(Modifier::average(5.0)),
+            armor_leggings: Some(Modifier::average(4.0)),
+            armor_boots: Some(Modifier::average(2.0)),
+            armor: Some(Modifier::average(13.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats {
+            durability: Some(Modifier::new(0.2, Operation::MultiplyTotal)),
+            attack_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/refined_iron.json` (0.2.27):
+    // stellar-carrier main plus a durability/ranged MULTIPLY_TOTAL rod.
+    Material {
+        id: "refined_iron",
+        main: PartStats {
+            durability: Some(Modifier::average(512.0)),
+            harvest_speed: Some(Modifier::average(7.0)),
+            enchantment_value: Some(Modifier::average(15.0)),
+            draw_speed: Some(Modifier::average(0.0)),
+            ranged_damage: Some(Modifier::average(2.0)),
+            attack_damage: Some(Modifier::average(3.0)),
+            harvest_tier: Some(HarvestTier::Iron),
+            armor_durability: Some(Modifier::average(20.0)),
+            armor_helmet: Some(Modifier::average(3.0)),
+            armor_chestplate: Some(Modifier::average(7.0)),
+            armor_leggings: Some(Modifier::average(5.0)),
+            armor_boots: Some(Modifier::average(3.0)),
+            armor: Some(Modifier::average(18.0)),
+            armor_toughness: Some(Modifier::average(2.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats {
+            durability: Some(Modifier::new(0.15, Operation::MultiplyTotal)),
+            ranged_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/barrier.json` (0.2.27): adamant+holy main,
+    // no rod section at all (a rod part folds nothing numeric there).
+    Material {
+        id: "barrier",
+        main: PartStats {
+            durability: Some(Modifier::average(1337.0)),
+            harvest_speed: Some(Modifier::average(5.0)),
+            enchantment_value: Some(Modifier::average(5.0)),
+            draw_speed: Some(Modifier::average(0.0)),
+            ranged_damage: Some(Modifier::average(1.0)),
+            attack_damage: Some(Modifier::average(1.0)),
+            harvest_tier: Some(HarvestTier::Wood),
+            armor_durability: Some(Modifier::average(84.0)),
+            armor_helmet: Some(Modifier::average(3.0)),
+            armor_chestplate: Some(Modifier::average(8.0)),
+            armor_leggings: Some(Modifier::average(6.0)),
+            armor_boots: Some(Modifier::average(3.0)),
+            armor: Some(Modifier::average(20.0)),
+            armor_toughness: Some(Modifier::average(10.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats::DEFAULT,
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
 ];
 
 impl PartStats {
@@ -883,6 +1032,26 @@ const TRAIT_DEFS: &[TraitDef] = &[
         id: "silentgear:flutter",
         max_level: 5,
         conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:adamant",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:aquatic",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:stellar",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:holy",
+        max_level: 5,
+        conditions: &[TraitCondition::GearType("silentgear:weapon")],
     },
 ];
 
@@ -1087,6 +1256,136 @@ const MATERIAL_TRAITS: &[(&str, PartType, &[TraitSpec])] = &[
             level: 1,
             conditions: &[],
         }],
+    ),
+    // Jar `silentgear_materials/invar.json` (0.2.27).
+    (
+        "invar",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:adamant",
+                level: 2,
+                conditions: &[TraitCondition::Or(&[
+                    TraitCondition::MaterialCount(3),
+                    TraitCondition::MaterialRatio(0.35),
+                ])],
+            },
+        ],
+    ),
+    (
+        "invar",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:malleable",
+            level: 3,
+            conditions: &[],
+        }],
+    ),
+    // Jar `silentgear_materials/lead.json` (0.2.27).
+    (
+        "lead",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 2,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:aquatic",
+                level: 2,
+                conditions: &[TraitCondition::Or(&[
+                    TraitCondition::MaterialCount(3),
+                    TraitCondition::MaterialRatio(0.35),
+                ])],
+            },
+        ],
+    ),
+    (
+        "lead",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:soft",
+            level: 4,
+            conditions: &[],
+        }],
+    ),
+    // Jar `silentgear_materials/nickel.json` (0.2.27).
+    (
+        "nickel",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:adamant",
+                level: 1,
+                conditions: &[TraitCondition::Or(&[
+                    TraitCondition::MaterialCount(3),
+                    TraitCondition::MaterialRatio(0.35),
+                ])],
+            },
+        ],
+    ),
+    (
+        "nickel",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:malleable",
+            level: 3,
+            conditions: &[],
+        }],
+    ),
+    // Jar `silentgear_materials/refined_iron.json` (0.2.27).
+    (
+        "refined_iron",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 4,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:stellar",
+                level: 1,
+                conditions: &[],
+            },
+        ],
+    ),
+    (
+        "refined_iron",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:malleable",
+            level: 4,
+            conditions: &[],
+        }],
+    ),
+    // Jar `silentgear_materials/barrier.json` (0.2.27; no rod section).
+    (
+        "barrier",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:adamant",
+                level: 5,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:holy",
+                level: 5,
+                conditions: &[],
+            },
+        ],
     ),
 ];
 
@@ -1484,6 +1783,104 @@ pub fn lustrous_level(record: &GearRecord) -> u32 {
         .iter()
         .find(|trait_| trait_.id == "silentgear:lustrous")
         .map_or(0, |trait_| trait_.level)
+}
+
+/// One wielder-effect application (`WielderEffectTraitEffect`): the
+/// vanilla effect id, the jar duration in ticks, and the amplifier
+/// (upstream `MobEffectInstance` amplifier = effect level - 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WielderApplication {
+    pub effect_id: &'static str,
+    pub duration: i32,
+    pub amplifier: i32,
+}
+
+/// Whether a wielder effect refreshes on this player tick: upstream
+/// `inventoryTick` returns early unless `tickCount % 10 == 0`.
+pub fn wielder_refresh_due(tick_count: i32) -> bool {
+    tick_count % 10 == 0
+}
+
+/// How many worn armour pieces carry `trait_id` (upstream
+/// `getSetPieceCount`: the same trait on any worn `GearArmor` piece,
+/// mixed materials included). `worn_trait_ids` is one trait-id list
+/// per worn armour slot.
+pub fn wielder_set_piece_count(worn_trait_ids: &[&[&str]], trait_id: &str) -> usize {
+    worn_trait_ids
+        .iter()
+        .filter(|traits| traits.contains(&trait_id))
+        .count()
+}
+
+/// The piece-count effect level for one jar `levels` table
+/// (`PotionData.getEffectLevel` PIECE_COUNT: clamp(pieceCount-1) into
+/// the table; a level below 1 applies nothing upstream).
+fn wielder_piece_count_level(levels: &[i32], piece_count: usize) -> Option<i32> {
+    let index = piece_count
+        .saturating_sub(1)
+        .min(levels.len().saturating_sub(1));
+    let level = levels[index];
+    (level >= 1).then_some(level)
+}
+
+/// The wielder effects the worn armour set applies (`WielderEffectTraitEffect`
+/// over the jar tables in `silentgear_traits/*.json`, armour-keyed
+/// entries): adamant resistance by piece count, aquatic water
+/// breathing full-set only, stellar speed/jump by piece count. A
+/// trait with no worn piece applies nothing (the ticking piece is a
+/// worn piece upstream, so the count is at least 1 when this fires).
+pub fn wielder_applications(worn_trait_ids: &[&[&str]]) -> Vec<WielderApplication> {
+    // (trait id, effect id, jar duration, levels, full-set-only)
+    const TABLE: &[(&str, &str, i32, &[i32], bool)] = &[
+        (
+            "silentgear:adamant",
+            "minecraft:resistance",
+            38,
+            &[1, 1, 1, 2],
+            false,
+        ),
+        (
+            "silentgear:aquatic",
+            "minecraft:water_breathing",
+            38,
+            &[1],
+            true,
+        ),
+        (
+            "silentgear:stellar",
+            "minecraft:speed",
+            38,
+            &[0, 1, 2, 3],
+            false,
+        ),
+        (
+            "silentgear:stellar",
+            "minecraft:jump_boost",
+            38,
+            &[1, 2, 3, 4],
+            false,
+        ),
+    ];
+    let mut applications = Vec::new();
+    for &(trait_id, effect_id, duration, levels, full_set_only) in TABLE {
+        let piece_count = wielder_set_piece_count(worn_trait_ids, trait_id);
+        if piece_count == 0 {
+            continue;
+        }
+        let level = if full_set_only {
+            (piece_count >= 4 && levels[0] >= 1).then_some(levels[0])
+        } else {
+            wielder_piece_count_level(levels, piece_count)
+        };
+        if let Some(level) = level {
+            applications.push(WielderApplication {
+                effect_id,
+                duration,
+                amplifier: level - 1,
+            });
+        }
+    }
+    applications
 }
 
 /// The aggregated ancient level on `record` (0 when absent or filtered
@@ -6209,6 +6606,225 @@ mod tests {
         let iron = record("iron", "wood");
         assert_eq!(xp_with_ancient(&iron, 4), 4);
         assert_eq!(xp_with_ancient(&iron, 100), 100);
+    }
+
+    #[test]
+    fn new_materials_fold_to_their_jar_numbers() {
+        // Jar `silentgear_materials/<id>.json` main sections (plain
+        // AVERAGE scalars; wood rod adds no numeric modifiers): the
+        // pickaxe fold is the main material's own block.
+        for (id, dur, spd, ench, tier) in [
+            ("invar", 640, 7.0, 13, HarvestTier::Iron),
+            ("lead", 260, 4.0, 15, HarvestTier::Iron),
+            ("nickel", 380, 7.0, 12, HarvestTier::Iron),
+            ("refined_iron", 512, 7.0, 15, HarvestTier::Iron),
+            ("barrier", 1337, 5.0, 5, HarvestTier::Wood),
+        ] {
+            let stats = assemble(&parts(id, "wood")).expect("assembles");
+            assert_eq!(stats.durability, dur, "{id}");
+            assert!((stats.harvest_speed - spd).abs() < 1e-4, "{id} {stats:?}");
+            assert_eq!(stats.enchantment_value, ench, "{id}");
+            assert_eq!(stats.harvest_tier, tier, "{id}");
+        }
+    }
+
+    #[test]
+    fn new_material_pickaxes_carry_their_gated_traits() {
+        // Aggregation over main+wood-rod instances (divisor 1 each);
+        // the adamant/aquatic instance condition or(count>=3,
+        // ratio>=0.35) passes at ratio 1/2.
+        assert_eq!(
+            traits_readout(&record("invar", "wood")),
+            "traits: malleable=3, adamant=2, flexible=2"
+        );
+        assert_eq!(
+            traits_readout(&record("lead", "wood")),
+            "traits: malleable=2, aquatic=2, flexible=2"
+        );
+        assert_eq!(
+            traits_readout(&record("nickel", "wood")),
+            "traits: malleable=3, adamant=1, flexible=2"
+        );
+        assert_eq!(
+            traits_readout(&record("refined_iron", "wood")),
+            "traits: malleable=4, stellar=1, flexible=2"
+        );
+        // Barrier's holy carries definition condition gear_type=weapon:
+        // filtered off a pickaxe (harvest_tool), on for a sword.
+        assert_eq!(
+            traits_readout(&record("barrier", "wood")),
+            "traits: adamant=5, flexible=2"
+        );
+        let mut sword = record("barrier", "wood");
+        sword.gear_type = SWORD.to_owned();
+        assert_eq!(
+            trait_level(&record_traits(&sword), "silentgear:holy"),
+            Some(5)
+        );
+        assert_eq!(ancient_level(&sword), 0);
+    }
+
+    #[test]
+    fn a_new_material_record_round_trips() {
+        let invar_record = record("invar", "wood");
+        let fields = invar_record.encode();
+        assert_eq!(GearRecord::decode(&fields), Ok(invar_record));
+        assert_eq!(supported(&record("refined_iron", "wood")), Ok(()));
+    }
+
+    #[test]
+    fn invar_break_speed_rescales_to_seven() {
+        // The in-game dig speed is the break-speed hook's rescale of the
+        // template's 6.0 by folded/6: invar's pristine effective speed is
+        // its folded 7 (no carried trait carries a harvest-speed number
+        // mod), so a stone dig takes ceil(45/7) = 7 ticks, iron's 8.
+        let invar = record("invar", "wood");
+        let effective = effective_harvest_speed(&invar, 0);
+        assert!((effective - 7.0).abs() < 1e-4, "effective {effective}");
+        let rescaled = rescaled_speed_with_harvest(&invar, 6.0, effective);
+        assert!((rescaled - 7.0).abs() < 1e-4, "rescaled {rescaled}");
+    }
+
+    #[test]
+    fn wielder_refresh_fires_every_ten_ticks() {
+        // Upstream `WielderEffectTraitEffect.inventoryTick`:
+        // `tickCount % 10 != 0` returns early.
+        assert!(wielder_refresh_due(0));
+        assert!(!wielder_refresh_due(9));
+        assert!(wielder_refresh_due(10));
+        assert!(!wielder_refresh_due(19));
+        assert!(wielder_refresh_due(20));
+    }
+
+    #[test]
+    fn wielder_piece_count_levels_match_the_jar_tables() {
+        // Jar `silentgear_traits/adamant.json`: resistance,
+        // piece_count, duration 38, levels [1,1,1,2] (amplifier =
+        // level-1). Stellar speed [0,1,2,3]: 1 piece is level 0,
+        // which upstream drops (`effectLevel < 1` -> null).
+        let worn4: [&[&str]; 4] = [&["silentgear:adamant"]; 4];
+        assert_eq!(
+            wielder_applications(&worn4),
+            vec![WielderApplication {
+                effect_id: "minecraft:resistance",
+                duration: 38,
+                amplifier: 1,
+            }]
+        );
+        let worn3: [&[&str]; 4] = [
+            &["silentgear:adamant"],
+            &["silentgear:adamant"],
+            &["silentgear:adamant"],
+            &[],
+        ];
+        assert_eq!(
+            wielder_applications(&worn3),
+            vec![WielderApplication {
+                effect_id: "minecraft:resistance",
+                duration: 38,
+                amplifier: 0,
+            }]
+        );
+        let worn1: [&[&str]; 4] = [&["silentgear:stellar"], &[], &[], &[]];
+        assert_eq!(
+            wielder_applications(&worn1),
+            vec![WielderApplication {
+                effect_id: "minecraft:jump_boost",
+                duration: 38,
+                amplifier: 0,
+            }]
+        );
+    }
+
+    #[test]
+    fn wielder_mixed_sets_count_the_same_trait_across_pieces() {
+        // Upstream counting: worn armour stacks carrying the *same
+        // trait*, any material. Two adamant + two stellar pieces:
+        // resistance at 2 pieces (amp 0), stellar speed at 2 pieces
+        // (level 1, amp 0) and jump at 2 pieces (level 2, amp 1).
+        let worn: [&[&str]; 4] = [
+            &["silentgear:adamant"],
+            &["silentgear:stellar"],
+            &["silentgear:adamant", "silentgear:stellar"],
+            &[],
+        ];
+        assert_eq!(wielder_set_piece_count(&worn, "silentgear:adamant"), 2);
+        assert_eq!(wielder_set_piece_count(&worn, "silentgear:stellar"), 2);
+        assert_eq!(wielder_set_piece_count(&worn, "silentgear:aquatic"), 0);
+        assert_eq!(
+            wielder_applications(&worn),
+            vec![
+                WielderApplication {
+                    effect_id: "minecraft:resistance",
+                    duration: 38,
+                    amplifier: 0,
+                },
+                WielderApplication {
+                    effect_id: "minecraft:speed",
+                    duration: 38,
+                    amplifier: 0,
+                },
+                WielderApplication {
+                    effect_id: "minecraft:jump_boost",
+                    duration: 38,
+                    amplifier: 1,
+                },
+            ]
+        );
+        // Aquatic is full_set_only: three pieces give nothing, four
+        // give water_breathing amp 0.
+        let worn3: [&[&str]; 4] = [
+            &["silentgear:aquatic"],
+            &["silentgear:aquatic"],
+            &["silentgear:aquatic"],
+            &[],
+        ];
+        assert!(wielder_applications(&worn3).is_empty());
+        let worn4: [&[&str]; 4] = [&["silentgear:aquatic"]; 4];
+        assert_eq!(
+            wielder_applications(&worn4),
+            vec![WielderApplication {
+                effect_id: "minecraft:water_breathing",
+                duration: 38,
+                amplifier: 0,
+            }]
+        );
+        let none: [&[&str]; 4] = [&[]; 4];
+        assert!(wielder_applications(&none).is_empty());
+    }
+
+    #[test]
+    fn invar_armour_folds_to_the_jar_numbers() {
+        // Jar invar main: armor_durability 20, armor/helmet 2,
+        // chestplate 8, leggings 6, boots 2, toughness 2, ench 13;
+        // leather lining is traits-only. Durability multipliers
+        // 11/16/15/13 (GearTypes).
+        let invar = material("invar").expect("invar material");
+        let leather = material("leather").expect("leather material");
+        let helmet = assemble_helmet(invar, leather).expect("helmet");
+        assert_eq!((helmet.durability, helmet.armor), (220, 2));
+        assert_eq!(helmet.armor_toughness, 2.0);
+        assert_eq!(helmet.enchantment_value, 13);
+        let chest = assemble_chestplate(invar, leather).expect("chestplate");
+        assert_eq!((chest.durability, chest.armor), (320, 8));
+        let legs = assemble_leggings(invar, leather).expect("leggings");
+        assert_eq!((legs.durability, legs.armor), (300, 6));
+        let boots = assemble_boots(invar, leather).expect("boots");
+        assert_eq!((boots.durability, boots.armor), (260, 2));
+        // The adamant instance condition passes on invar+leather
+        // armour (ratio 1/2 >= 0.35): level 2 aggregated.
+        let record = GearRecord {
+            gear_type: HELMET.to_owned(),
+            parts: vec![
+                (PartType::Main, "silentgear:invar".to_owned()),
+                (PartType::Lining, "silentgear:leather".to_owned()),
+            ],
+            stats: helmet,
+        };
+        assert_eq!(
+            trait_level(&record_traits(&record), "silentgear:adamant"),
+            Some(2)
+        );
     }
 
     #[test]
