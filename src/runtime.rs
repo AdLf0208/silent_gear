@@ -446,6 +446,9 @@ pub enum HarvestTier {
     Stone,
     /// Iron.
     Iron,
+    /// Blaze gold: ranks exactly with iron (its incorrect-blocks tag is the
+    /// iron one, and its level hint is iron's "2").
+    BlazeGold,
     /// Diamond.
     Diamond,
     /// Gold.
@@ -462,6 +465,7 @@ impl HarvestTier {
             HarvestTier::Wood => "wood",
             HarvestTier::Stone => "stone",
             HarvestTier::Iron => "iron",
+            HarvestTier::BlazeGold => "blaze_gold",
             HarvestTier::Diamond => "diamond",
             HarvestTier::Gold => "gold",
             HarvestTier::Netherite => "netherite",
@@ -475,6 +479,7 @@ impl HarvestTier {
             HarvestTier::Wood,
             HarvestTier::Stone,
             HarvestTier::Iron,
+            HarvestTier::BlazeGold,
             HarvestTier::Diamond,
             HarvestTier::Gold,
             HarvestTier::Netherite,
@@ -510,7 +515,7 @@ pub struct Material {
 
 /// The material table, taken from the jar's
 /// `data/silentgear/silentgear_materials/<id>.json` (see `FINDINGS.md`).
-const MATERIALS: [Material; 15] = [
+const MATERIALS: [Material; 19] = [
     Material {
         id: "iron",
         main: PartStats {
@@ -692,6 +697,21 @@ const MATERIALS: [Material; 15] = [
         rod: PartStats::DEFAULT,
         // The jar's leather lining carries traits only (no numeric fold).
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    Material {
+        // Jar `silentgear_materials/slime.json`: its only section is the
+        // lining (armor_toughness ADD 0.5; its `bounce` trait instance is in
+        // MATERIAL_TRAITS), so it is refused as a head like the end rod.
+        id: "slime",
+        main: PartStats::DEFAULT,
+        rod: PartStats::DEFAULT,
+        lining: PartStats {
+            armor_toughness: Some(Modifier::new(0.5, Operation::Add)),
+            ..PartStats::DEFAULT
+        },
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
         fletching: PartStats::DEFAULT,
@@ -896,6 +916,90 @@ const MATERIALS: [Material; 15] = [
         cord: PartStats::DEFAULT,
         fletching: PartStats::DEFAULT,
     },
+    // Jar `silentgear_materials/blaze_gold.json` (0.2.31): main
+    // 69/15/24 with its own tier variant (the iron tag), armour
+    // 13/2/5/4/2 and toughness 1, ranged/attack rows; rod harvest
+    // speed MULTIPLY_TOTAL 0.1. Tip/coating sections exist in the jar
+    // but have no part type in this port.
+    Material {
+        id: "blaze_gold",
+        main: PartStats {
+            durability: Some(Modifier::average(69.0)),
+            harvest_speed: Some(Modifier::average(15.0)),
+            enchantment_value: Some(Modifier::average(24.0)),
+            draw_speed: Some(Modifier::average(0.2)),
+            ranged_damage: Some(Modifier::average(1.0)),
+            attack_damage: Some(Modifier::average(2.0)),
+            projectile_speed: Some(Modifier::average(1.2)),
+            projectile_accuracy: Some(Modifier::average(0.9)),
+            harvest_tier: Some(HarvestTier::BlazeGold),
+            armor_durability: Some(Modifier::average(9.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            armor_chestplate: Some(Modifier::average(5.0)),
+            armor_leggings: Some(Modifier::average(4.0)),
+            armor_boots: Some(Modifier::average(2.0)),
+            armor: Some(Modifier::average(13.0)),
+            armor_toughness: Some(Modifier::average(1.0)),
+        },
+        rod: PartStats {
+            harvest_speed: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/lumium.json` (0.2.34): main 920/15/14 with
+    // the diamond tier, armour 20/2/8/6/2 + toughness 4, ranged 2, attack 4;
+    // rod harvest speed MULTIPLY_TOTAL 0.2 and ranged MULTIPLY_TOTAL 0.1.
+    // Main and rod both carry malleable 3 and refractive 1 (ratio 0.5).
+    Material {
+        id: "lumium",
+        main: PartStats {
+            durability: Some(Modifier::average(920.0)),
+            harvest_speed: Some(Modifier::average(15.0)),
+            enchantment_value: Some(Modifier::average(14.0)),
+            draw_speed: Some(Modifier::average(0.0)),
+            ranged_damage: Some(Modifier::average(2.0)),
+            attack_damage: Some(Modifier::average(4.0)),
+            harvest_tier: Some(HarvestTier::Diamond),
+            armor_durability: Some(Modifier::average(20.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            armor_chestplate: Some(Modifier::average(8.0)),
+            armor_leggings: Some(Modifier::average(6.0)),
+            armor_boots: Some(Modifier::average(2.0)),
+            armor: Some(Modifier::average(18.0)),
+            armor_toughness: Some(Modifier::average(4.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats {
+            harvest_speed: Some(Modifier::new(0.2, Operation::MultiplyTotal)),
+            ranged_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/end_rod.json` (0.2.35): a rod-only material
+    // (no main section) whose rod carries attack/ranged MULTIPLY_TOTAL 0.1
+    // and harvest speed 0.2. Its traits are in `MATERIAL_TRAITS`.
+    Material {
+        id: "end_rod",
+        main: PartStats::DEFAULT,
+        rod: PartStats {
+            attack_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            harvest_speed: Some(Modifier::new(0.2, Operation::MultiplyTotal)),
+            ranged_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
 ];
 
 impl PartStats {
@@ -978,6 +1082,14 @@ const TRAIT_DEFS: &[TraitDef] = &[
         max_level: 5,
         conditions: &[],
     },
+    // Jar `silentgear_traits/sturdy.json` (0.2.35): max level 5, no
+    // definition conditions (a durability trait, its effect parameters in
+    // `durability_mods`).
+    TraitDef {
+        id: "silentgear:sturdy",
+        max_level: 5,
+        conditions: &[],
+    },
     TraitDef {
         id: "silentgear:flammable",
         max_level: 1,
@@ -1052,6 +1164,32 @@ const TRAIT_DEFS: &[TraitDef] = &[
         id: "silentgear:holy",
         max_level: 5,
         conditions: &[TraitCondition::GearType("silentgear:weapon")],
+    },
+    // Jar `silentgear_traits/greedy.json` and `magnetic.json` (0.2.31):
+    // the item_magnet carriers (the block-mining-speed effect greedy also
+    // carries is a separate family, still gap 3).
+    TraitDef {
+        id: "silentgear:greedy",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:magnetic",
+        max_level: 5,
+        conditions: &[],
+    },
+    // Jar `silentgear_traits/refractive.json` (0.2.34): the block placer.
+    TraitDef {
+        id: "silentgear:refractive",
+        max_level: 1,
+        conditions: &[TraitCondition::GearType("silentgear:tool")],
+    },
+    // Jar `silentgear_traits/bounce.json` (0.2.36): the negate_damage
+    // carrier, definition condition gear_type silentgear:armor.
+    TraitDef {
+        id: "silentgear:bounce",
+        max_level: 1,
+        conditions: &[TraitCondition::GearType("silentgear:armor")],
     },
 ];
 
@@ -1240,6 +1378,15 @@ const MATERIAL_TRAITS: &[(&str, PartType, &[TraitSpec])] = &[
         }],
     ),
     (
+        "slime",
+        PartType::Lining,
+        &[TraitSpec {
+            id: "silentgear:bounce",
+            level: 1,
+            conditions: &[],
+        }],
+    ),
+    (
         "string",
         PartType::Binding,
         &[TraitSpec {
@@ -1383,6 +1530,95 @@ const MATERIAL_TRAITS: &[(&str, PartType, &[TraitSpec])] = &[
             TraitSpec {
                 id: "silentgear:holy",
                 level: 5,
+                conditions: &[],
+            },
+        ],
+    ),
+    // Jar `silentgear_materials/blaze_gold.json` (0.2.31): main brilliant 1
+    // (ratio-gated at 0.7), greedy 3, malleable 3; rod flexible 3.
+    (
+        "blaze_gold",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:brilliant",
+                level: 1,
+                conditions: &[TraitCondition::MaterialRatio(0.7)],
+            },
+            TraitSpec {
+                id: "silentgear:greedy",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 3,
+                conditions: &[],
+            },
+        ],
+    ),
+    (
+        "blaze_gold",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:flexible",
+            level: 3,
+            conditions: &[],
+        }],
+    ),
+    // Jar `silentgear_materials/lumium.json` (0.2.34): main and rod carry
+    // malleable 3 and refractive 1 under material_ratio >= 0.5.
+    (
+        "lumium",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:refractive",
+                level: 1,
+                conditions: &[TraitCondition::MaterialRatio(0.5)],
+            },
+        ],
+    ),
+    (
+        "lumium",
+        PartType::Rod,
+        &[
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:refractive",
+                level: 1,
+                conditions: &[TraitCondition::MaterialRatio(0.5)],
+            },
+        ],
+    ),
+    // Jar `silentgear_materials/end_rod.json` (0.2.35): the rod carries
+    // flexible 4, sturdy 2 and refractive 1.
+    (
+        "end_rod",
+        PartType::Rod,
+        &[
+            TraitSpec {
+                id: "silentgear:flexible",
+                level: 4,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:sturdy",
+                level: 2,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:refractive",
+                level: 1,
                 conditions: &[],
             },
         ],
@@ -1776,6 +2012,111 @@ pub fn effective_harvest_speed(record: &GearRecord, damage: u32) -> f32 {
     (base + bonus).clamp(0.0, i32::MAX as f32)
 }
 
+/// The `speed_modifier` of the `block_mining_speed` trait effect
+/// (`BlockMiningSpeedTraitEffect`, jar `silentgear_traits/greedy.json`:
+/// 0.2 over the `c:ores` block tag), per trait level.
+pub const GREEDY_BLOCK_MINING_SPEED: f32 = 0.2;
+
+/// The summed block-mining-speed modifier of `record`'s carried traits for a
+/// dug block (`GearHelper.getTraitModifiedMiningSpeed`): each effect adds
+/// `level * speed_modifier` when the block is in the effect's tag. `greedy`
+/// is the only carried trait with a `block_mining_speed` effect.
+pub fn block_mining_speed_modifier(record: &GearRecord, block_in_ores: bool) -> f32 {
+    if !block_in_ores {
+        return 0.0;
+    }
+    let level: u32 = record_traits(record)
+        .iter()
+        .filter(|trait_| trait_.id == "silentgear:greedy")
+        .map(|trait_| trait_.level)
+        .sum();
+    level as f32 * GREEDY_BLOCK_MINING_SPEED
+}
+
+/// `GearHelper.getTraitModifiedMiningSpeed`: the speed scaled by
+/// `1 + modifier`. A non-positive or non-finite speed (a cancelled or
+/// unbreakable dig) is left untouched.
+pub fn speed_with_block_mining(base_speed: f32, modifier: f32) -> f32 {
+    if base_speed > 0.0 && base_speed.is_finite() {
+        base_speed * (1.0 + modifier)
+    } else {
+        base_speed
+    }
+}
+
+/// One `block_placer` effect a trait carries (`BlockPlacerTraitEffect`,
+/// its parameters read from the jar's `silentgear_traits/<trait>.json`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockPlacerMod {
+    /// The block state placed, as `/setblock` names it.
+    pub block: &'static str,
+    /// The wear one placement costs (0: free).
+    pub damage_on_use: i32,
+    /// The item cooldown in ticks after a placement (0: none).
+    pub cooldown: i32,
+    /// The sound event played at the clicked block.
+    pub sound: &'static str,
+    /// The sound's volume.
+    pub volume: f32,
+    /// The sound's base pitch (upstream draws a deviation around it).
+    pub pitch: f32,
+}
+
+/// The `block_placer` effects `trait_id` carries (jar parameters).
+pub fn block_placer_mods(trait_id: &str) -> &'static [BlockPlacerMod] {
+    match trait_id {
+        // `silentgear_traits/refractive.json`: phantom_light
+        // (waterlogged=false), 5 wear, no cooldown, amethyst step 0.75 @ 0.5.
+        "silentgear:refractive" => &[BlockPlacerMod {
+            block: "silentgear:phantom_light",
+            damage_on_use: 5,
+            cooldown: 0,
+            sound: "minecraft:block.amethyst_block.step",
+            volume: 0.75,
+            pitch: 0.5,
+        }],
+        _ => &[],
+    }
+}
+
+/// The block-placer effects on `record`'s aggregated traits, in trait order.
+pub fn block_placer_effects(record: &GearRecord) -> Vec<BlockPlacerMod> {
+    record_traits(record)
+        .iter()
+        .flat_map(|trait_| block_placer_mods(trait_.id))
+        .copied()
+        .collect()
+}
+
+/// Where a block placement lands (`BlockItem.useOn`): a replaceable clicked
+/// block is replaced in place; otherwise the clicked face's neighbour.
+pub fn block_placement_target(
+    clicked: [i32; 3],
+    face: [i32; 3],
+    clicked_replaceable: bool,
+) -> [i32; 3] {
+    if clicked_replaceable {
+        clicked
+    } else {
+        [
+            clicked[0] + face[0],
+            clicked[1] + face[1],
+            clicked[2] + face[2],
+        ]
+    }
+}
+
+/// Whether a block-placer use may run: `damage_on_use < 1` or the gear has
+/// more than the effect's wear left (`BlockPlacerTraitEffect.onItemUse`:
+/// `damage < max_damage - damage_on_use - 1`).
+pub fn block_placer_can_use(damage: u32, max_damage: u32, damage_on_use: i32) -> bool {
+    if damage_on_use < 1 {
+        return true;
+    }
+    let room = i64::from(max_damage) - i64::from(damage_on_use) - 1;
+    i64::from(damage) < room
+}
+
 /// The aggregated lustrous level on `record` (0 when the trait is absent or
 /// filtered out — a diamond sword's definition condition fails upstream).
 pub fn lustrous_level(record: &GearRecord) -> u32 {
@@ -1799,6 +2140,15 @@ pub struct WielderApplication {
 /// `inventoryTick` returns early unless `tickCount % 10 == 0`.
 pub fn wielder_refresh_due(tick_count: i32) -> bool {
     tick_count % 10 == 0
+}
+
+/// The refresh tick the wielder part reads from the level clock:
+/// `game_time % 10`. Upstream reads `player.tickCount % 10`, and
+/// `EntityRef::tick_count` refuses players at this pin (the self-repair
+/// finding), so the glue passes the level's game time instead - the same
+/// once-per-second period, phase-shifted.
+pub fn wielder_refresh_tick(game_time: i64) -> i32 {
+    game_time.rem_euclid(10) as i32
 }
 
 /// How many worn armour pieces carry `trait_id` (upstream
@@ -1966,10 +2316,8 @@ pub struct DurabilityMod {
 /// The durability wear modifiers of the jar's five wear-modification traits
 /// (`silentgear_traits/<trait>.json`, one `durability` effect each):
 /// malleable and sturdy negate at 0.1/0.175 per level, flexible negates at
-/// 0.075, brittle and bending add at 0.1/0.075. Sturdy has no instance on
-/// this port's material table, so it never fires in game here; it is carried
-/// so the family table is the jar's, exactly as for the number-property
-/// traits. Every other trait id carries none.
+/// 0.075, brittle and bending add at 0.1/0.075. Sturdy's first material
+/// instance is end_rod's rod (0.2.35); every other trait id carries none.
 pub fn durability_mods(trait_id: &str) -> &'static [DurabilityMod] {
     let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
     match short {
@@ -2040,6 +2388,303 @@ pub fn durability_adjusted_wear(record: &GearRecord, amount: i32, draws: &[f32])
         }
     }
     running
+}
+
+/// One self-repair effect a trait carries (`SelfRepairTraitEffect`'s
+/// activation chance and repair amount).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelfRepairMod {
+    /// The activation chance per aggregated trait level, rolled once
+    /// per second (every 20 player ticks) at a due tick.
+    pub chance_per_level: f32,
+    /// The damage restored per aggregated trait level on activation.
+    pub repair_per_level: i32,
+}
+
+/// The self-repair modifiers of the two jar traits that carry a
+/// `self_repair` effect: `renew` (0.018/level, restore 1/level —
+/// `TraitsProvider`) and `stellar` (0.02/level, restore 1/level, the
+/// effect bundled into the stellar wielder trait). No other carried
+/// trait self-repairs. Renew has no reachable instance on this port's
+/// material table (its amethyst instance is ratio-gated off a 2-part
+/// gear); stellar fires at level 1 on refined-iron mains.
+pub fn self_repair_mods(trait_id: &str) -> &'static [SelfRepairMod] {
+    let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
+    match short {
+        "renew" => &[SelfRepairMod {
+            chance_per_level: 0.018,
+            repair_per_level: 1,
+        }],
+        "stellar" => &[SelfRepairMod {
+            chance_per_level: 0.02,
+            repair_per_level: 1,
+        }],
+        _ => &[],
+    }
+}
+
+/// How many random draws one renewal check on `record` may consume:
+/// one per self-repair effect on its aggregated traits, in trait-list
+/// order. The glue provisions exactly this many draws, and only on a
+/// due tick, so gears without a self-repair trait never move the
+/// level stream.
+pub fn self_repair_roll_count(record: &GearRecord) -> usize {
+    record_traits(record)
+        .iter()
+        .map(|trait_| self_repair_mods(trait_.id).len())
+        .sum()
+}
+
+/// Whether a player tick is a renewal tick: upstream rolls only when
+/// `player.tickCount % 20 == 0` (once per second).
+pub fn self_repair_due(tick_count: i32) -> bool {
+    tick_count % 20 == 0
+}
+
+/// The damage a worn gear carries after one renewal check
+/// (`SelfRepairTraitEffect.inventoryTick` -> `GearHelper.attemptDamage`
+/// with a negative amount): on a due tick in survival, each
+/// self-repair effect rolls its draw against chance x level (strict
+/// `<`, as upstream's `tryPercentage`) and on a hit restores
+/// repair x level damage, clamped to `0..=durability` (upstream's
+/// `max(0, damage + amount)` for the restoring direction). Off
+/// cadence, in creative (upstream's instabuild early return) and for
+/// a gear with no self-repair trait, the damage is exact and
+/// unchanged. A missing draw never fires.
+pub fn self_repair_damage_after(
+    record: &GearRecord,
+    damage: u32,
+    tick_count: i32,
+    creative: bool,
+    draws: &[f32],
+) -> u32 {
+    if creative || !self_repair_due(tick_count) {
+        return damage;
+    }
+    let mut running = damage as i32;
+    let mut draw = 0usize;
+    for trait_ in record_traits(record) {
+        for repair_mod in self_repair_mods(trait_.id) {
+            let rolled = draws.get(draw).copied();
+            draw += 1;
+            let threshold = repair_mod.chance_per_level * trait_.level as f32;
+            if rolled.is_some_and(|value| value < threshold) {
+                running -= repair_mod.repair_per_level * trait_.level as i32;
+                running = running.clamp(0, record.stats.durability as i32);
+            }
+        }
+    }
+    running.max(0) as u32
+}
+
+/// One item_magnet effect a trait carries (`ItemMagnetTraitEffect`'s
+/// range, strength and item filter).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MagnetMod {
+    /// The range added per aggregated trait level: the effect's
+    /// `effect_range`, read as `effect_range * level + 1`.
+    pub effect_range: f32,
+    /// The length of the pull vector the effect applies
+    /// (`pull_strength`, 0.06 in both jar traits).
+    pub pull_strength: f64,
+    /// The item tag the effect attracts (`affected_items`), or `None`
+    /// for every item.
+    pub affected_tag: Option<&'static str>,
+}
+
+/// The item_magnet effects of the jar traits that carry one
+/// (`silentgear_traits/greedy.json`: range 2.0 over
+/// `#silentgear:greedy_magnet_attracted`; `magnetic.json`: range 3.0 over
+/// all items). No other carried trait magnetises. Greedy has a material
+/// instance (blaze_gold main, level 3); magnetic is defined but has no
+/// material instance in the jar.
+pub fn magnet_mods(trait_id: &str) -> &'static [MagnetMod] {
+    let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
+    match short {
+        "greedy" => &[MagnetMod {
+            effect_range: 2.0,
+            pull_strength: 0.06,
+            affected_tag: Some("silentgear:greedy_magnet_attracted"),
+        }],
+        "magnetic" => &[MagnetMod {
+            effect_range: 3.0,
+            pull_strength: 0.06,
+            affected_tag: None,
+        }],
+        _ => &[],
+    }
+}
+
+/// One resolved magnet effect on an assembled gear: the mod's values
+/// with the range scaled by the aggregated trait level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MagnetEffect {
+    /// `effect_range * level + 1`, the radius the effect reads (block
+    /// distance to the player, strict `<`).
+    pub range: f32,
+    /// The pull vector's length.
+    pub pull_strength: f64,
+    /// The attracted item tag, or `None` for every item.
+    pub affected_tag: Option<&'static str>,
+}
+
+/// The magnet effects an assembled gear carries, in aggregated trait
+/// order (`ItemMagnetTraitEffect` instances on the gear's traits).
+pub fn magnet_effects(record: &GearRecord) -> Vec<MagnetEffect> {
+    let mut effects = Vec::new();
+    for trait_ in record_traits(record) {
+        for magnet_mod in magnet_mods(trait_.id) {
+            effects.push(MagnetEffect {
+                range: magnet_mod.effect_range * trait_.level as f32 + 1.0,
+                pull_strength: magnet_mod.pull_strength,
+                affected_tag: magnet_mod.affected_tag,
+            });
+        }
+    }
+    effects
+}
+
+/// Whether an item at `item` is inside a magnet of `range`: upstream's
+/// `e.distanceToSqr(player) < range * range`, a strict boundary.
+pub fn magnet_in_range(item: [f64; 3], target: [f64; 3], range: f32) -> bool {
+    let dx = item[0] - target[0];
+    let dy = item[1] - target[1];
+    let dz = item[2] - target[2];
+    let range = f64::from(range);
+    dx * dx + dy * dy + dz * dz < range * range
+}
+
+/// The pull vector one magnet effect adds to an item's velocity
+/// (`ItemMagnetTraitEffect.tickMagnet`): from the item to the player's
+/// mid-body point (`player.getY(0.5)`), normalised (`Vec3.normalize`,
+/// near-zero stays zero) and scaled by the pull strength; an item below
+/// that point also gains `0.005 + xzDistanceSquared / 1000` upward.
+pub fn magnet_pull(item: [f64; 3], player: [f64; 3], pull_strength: f64) -> [f64; 3] {
+    let target = [player[0], player[1] + 0.5, player[2]];
+    let delta = [
+        target[0] - item[0],
+        target[1] - item[1],
+        target[2] - item[2],
+    ];
+    let length = (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt();
+    let mut pull = if length < 1.0e-4 {
+        [0.0; 3]
+    } else {
+        [
+            delta[0] / length * pull_strength,
+            delta[1] / length * pull_strength,
+            delta[2] / length * pull_strength,
+        ]
+    };
+    if item[1] < target[1] {
+        let xz_distance_sq = (item[0] - target[0]).powi(2) + (item[2] - target[2]).powi(2);
+        pull[1] += 0.005 + xz_distance_sq / 1000.0;
+    }
+    pull
+}
+
+/// The velocity after one pull: upstream's `item.push(force)` adds the
+/// force to the entity's current delta movement.
+pub fn magnet_velocity_after(current: [f64; 3], pull: [f64; 3]) -> [f64; 3] {
+    [
+        current[0] + pull[0],
+        current[1] + pull[1],
+        current[2] + pull[2],
+    ]
+}
+
+/// Whether a dropped item may be pulled (`canMagneticPullItem`): it must
+/// have no pickup delay (`!hasPickUpDelay`, the signed delay `<= 0`) and
+/// pass the effect's item filter. Upstream also refuses an item flagged
+/// `PreventRemoteMovement`; that persistent-data key has no instance in
+/// this port's proof and is a recorded deviation (see `notes.md`).
+pub fn magnet_can_pull(pickup_delay: i32, affected: bool) -> bool {
+    pickup_delay <= 0 && affected
+}
+
+/// Whether a magnet is disabled for a crouching player: upstream's
+/// `isCrouching() && Config.Common.magnetPullDisabledOnCrouch`, whose
+/// default is `true` (the port has no config surface, so the default is
+/// the rule).
+pub fn magnet_pull_disabled(crouching: bool) -> bool {
+    crouching
+}
+
+/// One `negate_damage` effect a trait carries (`NegateDamageTraitEffect`,
+/// its parameters read from the jar's `silentgear_traits/<trait>.json`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NegateDamageMod {
+    /// The damage-type tag the effect protects against (`damage_type_tag`).
+    pub damage_type_tag: &'static str,
+    /// The share of the hit's ORIGINAL damage negated per level and per
+    /// armour piece (`negated_damage_scale`).
+    pub negated_damage_scale: f32,
+}
+
+/// The `negate_damage` effects `trait_id` carries (jar parameters).
+pub fn negate_damage_mods(trait_id: &str) -> &'static [NegateDamageMod] {
+    match trait_id {
+        // `silentgear_traits/bounce.json`: bounce_protects, 0.2 per level.
+        "silentgear:bounce" => &[NegateDamageMod {
+            damage_type_tag: "silentgear:bounce_protects",
+            negated_damage_scale: 0.2,
+        }],
+        _ => &[],
+    }
+}
+
+/// The members of a carried damage-type tag. The pin's `Tags` service reads
+/// item, block and fluid tags only, so the native side mirrors the carried
+/// data files here (recorded deviation in `notes.md`).
+fn damage_type_tag_members(tag: &str) -> &'static [&'static str] {
+    match tag {
+        // `data/silentgear/tags/damage_type/bounce_protects.json`
+        "silentgear:bounce_protects" => &["minecraft:fly_into_wall"],
+        _ => &[],
+    }
+}
+
+/// Whether `damage_type` is in the damage-type tag `tag` (`DamageSource.is`).
+pub fn damage_type_in_tag(tag: &str, damage_type: &str) -> bool {
+    damage_type_tag_members(tag).contains(&damage_type)
+}
+
+/// The `negate_damage` applications one armour piece contributes against
+/// `damage_type`: `(scale, level)` per matching effect on `record`'s
+/// aggregated traits, in trait order.
+pub fn negate_damage_effects_for(record: &GearRecord, damage_type: &str) -> Vec<(f32, u32)> {
+    record_traits(record)
+        .iter()
+        .flat_map(|trait_| {
+            negate_damage_mods(trait_.id)
+                .iter()
+                .filter(|effect| damage_type_in_tag(effect.damage_type_tag, damage_type))
+                .map(move |effect| (effect.negated_damage_scale, trait_.level))
+        })
+        .collect()
+}
+
+/// The damage left after every worn piece's `negate_damage` effects, applied
+/// in order as upstream does:
+/// `clamp(amount - original * scale * level, 0, amount)`. The reduction is
+/// off the ORIGINAL amount each time; only the amount it is subtracted from
+/// runs down.
+pub fn negate_damage_after(amount: f32, original: f32, effects: &[(f32, u32)]) -> f32 {
+    let mut amount = amount;
+    for (scale, level) in effects {
+        let reduction = original * scale * *level as f32;
+        // `Mth.clamp(amount - reduction, 0, amount)` without the panic
+        // `f32::clamp` has when the running amount is already negative.
+        let reduced = amount - reduction;
+        amount = if reduced < 0.0 {
+            0.0
+        } else if reduced > amount {
+            amount
+        } else {
+            reduced
+        };
+    }
+    amount
 }
 
 /// The stat block the carried `silentgear:pickaxe` item is defined with
@@ -3770,6 +4415,9 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
         HarvestTier::Wood => Some("#minecraft:incorrect_for_wooden_tool"),
         HarvestTier::Stone => Some("#minecraft:incorrect_for_stone_tool"),
         HarvestTier::Iron => Some("#minecraft:incorrect_for_iron_tool"),
+        // The jar's `incorrect_for_blaze_gold_tools.json` holds exactly
+        // `#minecraft:incorrect_for_iron_tool`, so blaze gold ranks with iron.
+        HarvestTier::BlazeGold => Some("#minecraft:incorrect_for_iron_tool"),
         HarvestTier::Diamond => Some("#minecraft:incorrect_for_diamond_tool"),
         HarvestTier::Gold => Some("#minecraft:incorrect_for_gold_tool"),
         HarvestTier::Netherite => Some("#minecraft:incorrect_for_netherite_tool"),
@@ -6697,6 +7345,26 @@ mod tests {
     }
 
     #[test]
+    fn wielder_refresh_tick_reads_the_level_clock() {
+        // The pin refuses `EntityRef::tick_count` for players (the
+        // self-repair finding), so the wielder part takes its cadence from
+        // the level's game time: the same once-per-second period as
+        // upstream's `player.tickCount % 10`, phase-shifted. Exact values
+        // over a decade and over a long-running world's clock.
+        assert_eq!(wielder_refresh_tick(0), 0);
+        assert_eq!(wielder_refresh_tick(9), 9);
+        assert_eq!(wielder_refresh_tick(10), 0);
+        assert_eq!(wielder_refresh_tick(19), 9);
+        assert_eq!(wielder_refresh_tick(20), 0);
+        assert_eq!(wielder_refresh_tick(1_234_570), 0);
+        assert_eq!(wielder_refresh_tick(1_234_569), 9);
+        let due: Vec<i64> = (1_234_567..1_234_587)
+            .filter(|t| wielder_refresh_due(wielder_refresh_tick(*t)))
+            .collect();
+        assert_eq!(due, vec![1_234_570, 1_234_580]);
+    }
+
+    #[test]
     fn wielder_piece_count_levels_match_the_jar_tables() {
         // Jar `silentgear_traits/adamant.json`: resistance,
         // piece_count, duration 38, levels [1,1,1,2] (amplifier =
@@ -6801,16 +7469,16 @@ mod tests {
         // 11/16/15/13 (GearTypes).
         let invar = material("invar").expect("invar material");
         let leather = material("leather").expect("leather material");
-        let helmet = assemble_helmet(invar, leather).expect("helmet");
-        assert_eq!((helmet.durability, helmet.armor), (220, 2));
+        let helmet = assemble_helmet(&invar, &leather).expect("helmet");
+        assert_eq!((helmet.durability, helmet.armor), (220, 2.0));
         assert_eq!(helmet.armor_toughness, 2.0);
         assert_eq!(helmet.enchantment_value, 13);
-        let chest = assemble_chestplate(invar, leather).expect("chestplate");
-        assert_eq!((chest.durability, chest.armor), (320, 8));
-        let legs = assemble_leggings(invar, leather).expect("leggings");
-        assert_eq!((legs.durability, legs.armor), (300, 6));
-        let boots = assemble_boots(invar, leather).expect("boots");
-        assert_eq!((boots.durability, boots.armor), (260, 2));
+        let chest = assemble_chestplate(&invar, &leather).expect("chestplate");
+        assert_eq!((chest.durability, chest.armor), (320, 8.0));
+        let legs = assemble_leggings(&invar, &leather).expect("leggings");
+        assert_eq!((legs.durability, legs.armor), (300, 6.0));
+        let boots = assemble_boots(&invar, &leather).expect("boots");
+        assert_eq!((boots.durability, boots.armor), (260, 2.0));
         // The adamant instance condition passes on invar+leather
         // armour (ratio 1/2 >= 0.35): level 2 aggregated.
         let record = GearRecord {
@@ -6836,5 +7504,436 @@ mod tests {
         assert_eq!(durability_adjusted_wear(&iron, 1, &[]), 1);
         assert_eq!(durability_adjusted_wear(&iron, 1, &[0.99]), 1);
         assert_eq!(durability_adjusted_wear(&iron, 2, &[0.0]), 1);
+    }
+
+    #[test]
+    fn self_repair_mods_match_the_jar_trait_definitions() {
+        // Jar `silentgear_traits/renew.json` effect and the stellar
+        // trait's bundled effect (TraitsProvider): renew rolls
+        // 0.018/level to restore 1/level; stellar rolls 0.02/level to
+        // restore 1/level. No other carried trait self-repairs.
+        assert_eq!(self_repair_mods("silentgear:renew").len(), 1);
+        assert_eq!(
+            self_repair_mods("silentgear:renew")[0].chance_per_level,
+            0.018
+        );
+        assert_eq!(self_repair_mods("silentgear:renew")[0].repair_per_level, 1);
+        assert_eq!(self_repair_mods("silentgear:stellar").len(), 1);
+        assert_eq!(
+            self_repair_mods("silentgear:stellar")[0].chance_per_level,
+            0.02
+        );
+        assert_eq!(
+            self_repair_mods("silentgear:stellar")[0].repair_per_level,
+            1
+        );
+        assert!(self_repair_mods("silentgear:malleable").is_empty());
+        assert!(self_repair_mods("silentgear:flexible").is_empty());
+    }
+
+    #[test]
+    fn self_repair_drops_exactly_one_damage_per_activation_at_level_1() {
+        // Refined iron main carries stellar 1 (aggregated on a
+        // refined_iron + wood pickaxe); one due roll below 0.02
+        // restores exactly repair x level = 1 damage.
+        let gear = record("refined_iron", "wood");
+        assert_eq!(self_repair_roll_count(&gear), 1);
+        assert!(self_repair_due(0));
+        assert!(self_repair_due(20));
+        assert!(!self_repair_due(19));
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, false, &[0.019]), 9);
+        // Strict inequality at the threshold, as for durability rolls.
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, false, &[0.02]), 10);
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, false, &[0.99]), 10);
+        // A missing draw (no level stream provisioned) never fires.
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, false, &[]), 10);
+    }
+
+    #[test]
+    fn self_repair_never_fires_off_cadence_in_creative_or_at_zero_damage() {
+        let gear = record("refined_iron", "wood");
+        // Off cadence (tick % 20 != 0): no roll, damage exact.
+        assert_eq!(self_repair_damage_after(&gear, 10, 19, false, &[0.0]), 10);
+        assert_eq!(self_repair_damage_after(&gear, 10, 21, false, &[0.0]), 10);
+        // Creative (instabuild): upstream attemptDamage returns early.
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, true, &[0.0]), 10);
+        // Repair clamps at zero damage (GearHelper max(0, damage + amount)).
+        assert_eq!(self_repair_damage_after(&gear, 0, 20, false, &[0.0]), 0);
+        assert_eq!(self_repair_damage_after(&gear, 1, 20, false, &[0.0]), 0);
+    }
+
+    #[test]
+    fn worn_gear_without_a_self_repair_trait_never_renews() {
+        // The no-renewal differential: an iron + wood pickaxe carries
+        // malleable/flexible only — no roll is provisioned and its
+        // worn damage is exact under every tick/draw combination.
+        let iron = record("iron", "wood");
+        assert_eq!(self_repair_roll_count(&iron), 0);
+        assert_eq!(self_repair_damage_after(&iron, 10, 20, false, &[0.0]), 10);
+        assert_eq!(self_repair_damage_after(&iron, 10, 0, false, &[0.0]), 10);
+        assert_eq!(self_repair_damage_after(&iron, 10, 20, false, &[]), 10);
+    }
+
+    #[test]
+    fn blaze_gold_folds_its_jar_main_and_rod_sections() {
+        // Jar `silentgear_materials/blaze_gold.json`: main 69/15/24 with its
+        // own tier variant; rod harvest speed MULTIPLY_TOTAL 0.1.
+        let blaze = material("blaze_gold").expect("blaze_gold is carried");
+        assert_eq!(blaze.main.durability, Some(Modifier::average(69.0)));
+        assert_eq!(blaze.main.harvest_speed, Some(Modifier::average(15.0)));
+        assert_eq!(blaze.main.enchantment_value, Some(Modifier::average(24.0)));
+        assert_eq!(blaze.main.harvest_tier, Some(HarvestTier::BlazeGold));
+        assert_eq!(
+            blaze.rod.harvest_speed,
+            Some(Modifier::new(0.1, Operation::MultiplyTotal))
+        );
+        // The jar's tier tag is exactly the iron one, and level_hint 2 too.
+        assert_eq!(
+            incorrect_tag(HarvestTier::BlazeGold),
+            Some("#minecraft:incorrect_for_iron_tool")
+        );
+        assert_eq!(
+            HarvestTier::from_name("blaze_gold"),
+            Some(HarvestTier::BlazeGold)
+        );
+        assert_eq!(HarvestTier::BlazeGold.name(), "blaze_gold");
+    }
+
+    #[test]
+    fn blaze_gold_carries_greedy_and_filters_brilliant_at_half_ratio() {
+        // Main: brilliant 1 (ratio 0.7 -> filtered at 1/2), greedy 3,
+        // malleable 3; wood rod adds flexible 2.
+        let gear = record("blaze_gold", "wood");
+        let traits: Vec<(&str, u32)> = record_traits(&gear)
+            .iter()
+            .map(|trait_| (trait_.id, trait_.level))
+            .collect();
+        assert_eq!(
+            traits,
+            vec![
+                ("silentgear:greedy", 3),
+                ("silentgear:malleable", 3),
+                ("silentgear:flexible", 2),
+            ]
+        );
+        assert_eq!(
+            traits_readout(&gear),
+            "traits: greedy=3, malleable=3, flexible=2"
+        );
+    }
+
+    #[test]
+    fn magnet_effects_scale_range_by_aggregated_level() {
+        // Greedy 3 on blaze_gold: range = 2.0 * 3 + 1 = 7, pull 0.06, the
+        // jar's attracted-item tag. Magnetic has a definition but no
+        // material instance in the jar.
+        let gear = record("blaze_gold", "wood");
+        let effects = magnet_effects(&gear);
+        assert_eq!(effects.len(), 1);
+        assert_eq!(effects[0].range, 7.0);
+        assert_eq!(effects[0].pull_strength, 0.06);
+        assert_eq!(
+            effects[0].affected_tag,
+            Some("silentgear:greedy_magnet_attracted")
+        );
+        assert!(magnet_mods("silentgear:magnetic").len() == 1);
+        assert!(magnet_mods("silentgear:magnetic")[0].affected_tag.is_none());
+        assert!(magnet_effects(&record("iron", "wood")).is_empty());
+    }
+
+    #[test]
+    fn magnet_range_boundary_is_strict() {
+        let player = [0.5, 101.0, 0.5];
+        // 6.5 blocks away: inside 7.
+        assert!(magnet_in_range([7.0, 101.5, 0.5], player, 7.0));
+        // Exactly 7.0 blocks (dx 7, dy 0): distance squared is exactly 49,
+        // and upstream's filter is `< range * range` -> excluded.
+        assert!(!magnet_in_range([7.5, 101.0, 0.5], player, 7.0));
+        // Just inside the boundary.
+        assert!(magnet_in_range([7.4, 101.0, 0.5], player, 7.0));
+    }
+
+    #[test]
+    fn magnet_pull_is_the_normalised_strength_with_the_below_boost() {
+        // Same height as the target (player y + 0.5): pure horizontal.
+        let pull = magnet_pull([3.5, 101.5, 0.5], [0.5, 101.0, 0.5], 0.06);
+        assert!((pull[0] + 0.06).abs() < 1e-12, "{pull:?}");
+        assert_eq!(pull[1], 0.0);
+        assert_eq!(pull[2], 0.0);
+        // Below the target: y gains 0.005 + xzDistanceSquared / 1000 on top
+        // of the normalised (now non-horizontal) vector.
+        let below = magnet_pull([3.5, 101.0, 0.5], [0.5, 101.0, 0.5], 0.06);
+        let length = (9.0f64 + 0.25).sqrt();
+        assert!(
+            (below[0] - (-3.0 / length * 0.06)).abs() < 1e-12,
+            "{below:?}"
+        );
+        assert!(
+            (below[1] - (0.5 / length * 0.06 + 0.005 + 9.0 / 1000.0)).abs() < 1e-12,
+            "{below:?}"
+        );
+        assert_eq!(below[2], 0.0);
+        // At the target itself the normalized vector is zero.
+        assert_eq!(
+            magnet_pull([0.5, 101.5, 0.5], [0.5, 101.0, 0.5], 0.06),
+            [0.0; 3]
+        );
+    }
+
+    #[test]
+    fn magnet_velocity_adds_and_eligibility_follows_the_jar() {
+        let after = magnet_velocity_after([0.1, 0.0, -0.2], [-0.06, 0.014, 0.0]);
+        assert!((after[0] - 0.04).abs() < 1e-12, "{after:?}");
+        assert_eq!(after[1], 0.014);
+        assert_eq!(after[2], -0.2);
+        // !hasPickUpDelay (delay <= 0) and the affected-item filter.
+        assert!(magnet_can_pull(0, true));
+        assert!(magnet_can_pull(-1, true));
+        assert!(!magnet_can_pull(1, true));
+        assert!(!magnet_can_pull(32767, true));
+        assert!(!magnet_can_pull(0, false));
+        // Config `magnetPullDisabledOnCrouch` default true.
+        assert!(magnet_pull_disabled(true));
+        assert!(!magnet_pull_disabled(false));
+    }
+
+    #[test]
+    fn greedy_block_mining_speed_is_level_times_point_two_on_ores_only() {
+        // Jar `silentgear_traits/greedy.json`: block_mining_speed over
+        // `c:ores` with speed_modifier 0.2; upstream
+        // `GearHelper.getTraitModifiedMiningSpeed` = speed * (1 + level*0.2).
+        let blaze = record("blaze_gold", "wood"); // greedy=3
+        let ore_mod = block_mining_speed_modifier(&blaze, true);
+        assert!((ore_mod - 0.6).abs() < 1e-6, "{ore_mod}");
+        assert_eq!(block_mining_speed_modifier(&blaze, false), 0.0);
+        // The folded 15 digs at 24 on an ore and stays 15 off the tag.
+        let ore_speed = speed_with_block_mining(15.0, ore_mod);
+        assert!((ore_speed - 24.0).abs() < 1e-4, "{ore_speed}");
+        assert_eq!(speed_with_block_mining(15.0, 0.0), 15.0);
+        // The no-trait iron control is unchanged either way.
+        let iron = record("iron", "wood");
+        assert_eq!(block_mining_speed_modifier(&iron, true), 0.0);
+        assert_eq!(speed_with_block_mining(6.0, 0.0), 6.0);
+        // A cancelled or unbreakable dig (non-positive speed) is untouched.
+        assert_eq!(speed_with_block_mining(0.0, 0.6), 0.0);
+    }
+
+    #[test]
+    fn refractive_carries_the_jar_block_placer_parameters() {
+        // Jar `silentgear_traits/refractive.json`: a block_placer of
+        // silentgear:phantom_light (waterlogged=false), damage_on_use 5,
+        // cooldown 0, amethyst step 0.75 at pitch 0.5.
+        let mods = block_placer_mods("silentgear:refractive");
+        assert_eq!(mods.len(), 1);
+        assert_eq!(mods[0].block, "silentgear:phantom_light");
+        assert_eq!(mods[0].damage_on_use, 5);
+        assert_eq!(mods[0].cooldown, 0);
+        assert_eq!(mods[0].sound, "minecraft:block.amethyst_block.step");
+        assert!((mods[0].volume - 0.75).abs() < 1e-6);
+        assert!((mods[0].pitch - 0.5).abs() < 1e-6);
+        // No other carried trait has a block_placer effect.
+        assert!(block_placer_mods("silentgear:malleable").is_empty());
+    }
+
+    #[test]
+    fn a_lumium_gear_finds_the_refractive_block_placer_and_iron_does_not() {
+        assert_eq!(block_placer_effects(&record("lumium", "wood")).len(), 1);
+        assert!(block_placer_effects(&record("iron", "wood")).is_empty());
+    }
+
+    #[test]
+    fn the_block_placer_targets_the_clicked_cell_when_it_is_replaceable() {
+        // `BlockItem.useOn`: a replaceable clicked block is replaced in
+        // place, otherwise the clicked face decides the neighbour.
+        assert_eq!(
+            block_placement_target([2, 100, 0], [0, 1, 0], true),
+            [2, 100, 0]
+        );
+        assert_eq!(
+            block_placement_target([2, 100, 0], [0, 1, 0], false),
+            [2, 101, 0]
+        );
+        assert_eq!(
+            block_placement_target([2, 100, 0], [0, -1, 0], false),
+            [2, 99, 0]
+        );
+        assert_eq!(
+            block_placement_target([2, 100, 0], [1, 0, 0], false),
+            [3, 100, 0]
+        );
+    }
+
+    #[test]
+    fn the_block_placer_needs_room_for_its_wear() {
+        // `BlockPlacerTraitEffect.onItemUse`: the use runs when
+        // damage_on_use < 1 or damage < max_damage - damage_on_use - 1.
+        assert!(block_placer_can_use(0, 920, 5));
+        assert!(block_placer_can_use(913, 920, 5));
+        assert!(!block_placer_can_use(914, 920, 5));
+        assert!(!block_placer_can_use(919, 920, 5));
+        // A free effect (damage_on_use 0) always runs.
+        assert!(block_placer_can_use(919, 920, 0));
+        // A gear thinner than the effect cannot take it at all.
+        assert!(!block_placer_can_use(0, 1, 5));
+    }
+
+    #[test]
+    fn lumium_folds_to_its_jar_numbers() {
+        // Jar `silentgear_materials/lumium.json` main section (wood rod adds
+        // no numeric modifiers): 920 / 15 / 14 / diamond.
+        let stats = assemble(&parts("lumium", "wood")).expect("assembles");
+        assert_eq!(stats.durability, 920);
+        assert!((stats.harvest_speed - 15.0).abs() < 1e-4, "{stats:?}");
+        assert_eq!(stats.enchantment_value, 14);
+        assert_eq!(stats.harvest_tier, HarvestTier::Diamond);
+    }
+
+    #[test]
+    fn a_lumium_pickaxe_carries_refractive() {
+        // Lumium main malleable 3 + refractive 1 (ratio 1/2 >= 0.5); wood rod
+        // flexible 2. Aggregation over three instances divides by
+        // min(3/2, 1) = 1 each; refractive's 2 clamps to its max_level 1.
+        assert_eq!(
+            traits_readout(&record("lumium", "wood")),
+            "traits: malleable=3, refractive=1, flexible=2"
+        );
+    }
+
+    #[test]
+    fn refractive_needs_a_material_ratio_of_half() {
+        // A three-part gear with lumium only in the main: one part of three
+        // carries it, 1/3 < the jar instance condition's 0.5, so it filters off.
+        let bow_parts = vec![
+            (PartType::Main, material("lumium").expect("lumium")),
+            (PartType::Rod, material("wood").expect("wood")),
+            (PartType::Cord, material("string").expect("string")),
+        ];
+        let traits = gear_traits(&bow_parts, BOW);
+        assert!(
+            traits
+                .iter()
+                .all(|trait_| trait_.id != "silentgear:refractive"),
+            "{traits:?}"
+        );
+    }
+
+    #[test]
+    fn end_rod_rod_folds_to_its_jar_numbers() {
+        // Jar `silentgear_materials/end_rod.json` rod section: the iron
+        // main's 250/6/14 with the rod's harvest speed MULTIPLY_TOTAL 0.2
+        // -> 7.2 (attack/ranged 0.1 are not pickaxe stats).
+        let stats = assemble(&parts("iron", "end_rod")).expect("assembles");
+        assert_eq!(stats.durability, 250);
+        assert!((stats.harvest_speed - 7.2).abs() < 1e-4, "{stats:?}");
+        assert_eq!(stats.enchantment_value, 14);
+        assert_eq!(stats.harvest_tier, HarvestTier::Iron);
+        // end_rod has no main section: it is a rod material only.
+        assert!(matches!(
+            assemble(&parts("end_rod", "wood")),
+            Err(AssembleError::NotGearMaterial(_))
+        ));
+    }
+
+    #[test]
+    fn an_end_rod_rod_carries_refractive_and_sturdy() {
+        // end_rod rod flexible 4, sturdy 2, refractive 1 (no instance
+        // conditions); iron main malleable 3. Four instances aggregate
+        // each at min(4/2, 1) = 1.
+        assert_eq!(
+            traits_readout(&record("iron", "end_rod")),
+            "traits: malleable=3, flexible=4, sturdy=2, refractive=1"
+        );
+        assert_eq!(block_placer_effects(&record("iron", "end_rod")).len(), 1);
+    }
+
+    #[test]
+    fn sturdy_negates_wear_at_its_jar_chance() {
+        // Jar `silentgear_traits/sturdy.json`: activation_chance 0.175,
+        // effect_scale -1. The end_rod rod carries sturdy 2 beside flexible 4,
+        // and the iron main malleable 3: three negating rolls in trait order.
+        let gear = record("iron", "end_rod");
+        assert_eq!(durability_roll_count(&gear), 3);
+        assert_eq!(durability_adjusted_wear(&gear, 5, &[0.0, 0.0, 0.0]), 2);
+        assert_eq!(durability_adjusted_wear(&gear, 5, &[1.0, 1.0, 1.0]), 5);
+        // sturdy 2 fires below 0.35: the boundary is exact.
+        assert_eq!(durability_adjusted_wear(&gear, 5, &[1.0, 1.0, 0.34]), 4);
+        assert_eq!(durability_adjusted_wear(&gear, 5, &[1.0, 1.0, 0.35]), 5);
+    }
+
+    #[test]
+    fn a_slime_lining_folds_toughness_and_bounce() {
+        // Jar `silentgear_materials/slime.json`: the only section is the
+        // lining, carrying armor_toughness ADD 0.5 and one `bounce` instance
+        // at level 1 with no instance conditions. The helmet's own armour
+        // rows come from the iron plates, so the toughness is the only
+        // numeric difference from a leather lining.
+        let helmet = helmet_record("iron", "slime");
+        assert_eq!(supported(&helmet), Ok(()));
+        assert_eq!(helmet.stats.durability, 165);
+        assert!((helmet.stats.armor - 2.0).abs() < 1e-4, "{helmet:?}");
+        assert!((helmet.stats.armor_toughness - 0.5).abs() < 1e-4, "{helmet:?}");
+        assert_eq!(
+            traits_readout(&helmet),
+            "traits: malleable=3, bounce=1",
+            "the slime lining's bounce joins the iron main's malleable"
+        );
+    }
+
+    #[test]
+    fn slime_cannot_be_a_main_part() {
+        // The jar's slime material has no `main` section, so it gives a
+        // head nothing (the end_rod rule).
+        assert!(matches!(
+            assemble_helmet(
+                &material("slime").expect("slime material"),
+                &material("leather").expect("leather material")
+            ),
+            Err(AssembleError::NotGearMaterial(_))
+        ));
+    }
+
+    #[test]
+    fn bounce_negates_a_fifth_of_the_original_damage_per_piece() {
+        // Jar `bounce.json`: negated_damage_scale 0.2, applied once per
+        // armour piece as clamp(amount - original * 0.2 * level, 0, amount).
+        let one = [(0.2, 1)];
+        assert!((negate_damage_after(4.0, 4.0, &one) - 3.2).abs() < 1e-5);
+        let four = [(0.2, 1); 4];
+        assert!((negate_damage_after(4.0, 4.0, &four) - 0.8).abs() < 1e-5);
+        // The clamp floors at zero and never goes below it.
+        let ten = [(0.2, 1); 10];
+        assert_eq!(negate_damage_after(4.0, 4.0, &ten), 0.0);
+        // No piece leaves the amount untouched.
+        assert_eq!(negate_damage_after(4.0, 4.0, &[]), 4.0);
+        // The reduction is off the ORIGINAL, not off the running amount:
+        // a second piece still takes 0.8 from 3.2, not 0.64.
+        let two = [(0.2, 1); 2];
+        assert!((negate_damage_after(4.0, 4.0, &two) - 2.4).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_bounce_protects_tag_is_the_carried_member_list() {
+        // Carried `data/silentgear/tags/damage_type/bounce_protects.json`:
+        // values ["minecraft:fly_into_wall"]. The pin's Tags service reads
+        // item, block and fluid tags only, so the native side mirrors the
+        // carried list (recorded deviation).
+        assert!(damage_type_in_tag("silentgear:bounce_protects", "minecraft:fly_into_wall"));
+        assert!(!damage_type_in_tag("silentgear:bounce_protects", "minecraft:fall"));
+        assert!(!damage_type_in_tag("silentgear:another_tag", "minecraft:fly_into_wall"));
+    }
+
+    #[test]
+    fn only_tagged_hits_collect_bounce_effects() {
+        let slime = helmet_record("iron", "slime");
+        // A hit the tag protects: one 0.2-scale application at bounce 1.
+        assert_eq!(
+            negate_damage_effects_for(&slime, "minecraft:fly_into_wall"),
+            vec![(0.2, 1)]
+        );
+        // A hit the tag does not protect: the bounce trait is inert.
+        assert!(negate_damage_effects_for(&slime, "minecraft:fall").is_empty());
+        // A lining without the trait: nothing to negate.
+        let leather = helmet_record("iron", "leather");
+        assert!(negate_damage_effects_for(&leather, "minecraft:fly_into_wall").is_empty());
     }
 }

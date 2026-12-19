@@ -8,6 +8,6 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 cd "$root"
-eval "$(ports/tools/launcher-game.sh env silentgear)"
+# REMOVED launcher-game local path (GH-only 2026-12-15): hosted workflow sets env/builds — see gh-slice.sh
 cd ports/silentgear
 SELFTEST=1 exec bash tools/e2e.sh

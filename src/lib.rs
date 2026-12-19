@@ -13,6 +13,9 @@
 //! | `perform-command` (`perform_command`, 8) | [`Mod::run_mod_command`], typed `CommandInvocation` |
 //! | `gear-tooltip` (`tooltip`, 12) | [`GearTooltip`], an `ItemPart` on the pickaxe, axe, shovel, hoe, sword, dagger, helmet, chestplate, leggings, boots, elytra, hammer, excavator, sickle, shears, bow, crossbow, shield, fishing rod, trident and arrow (`tooltip` is a scoped hook, not a `Hooks` method) |
 //! | `durability-trait-wear` (`damage_item`, scoped) | [`GearDurabilityWear`], an `ItemPart` on every gear item: rolls the gear's aggregated durability traits (malleable/flat negations, brittle/bending extra wear) sequentially against the wear amount, upstream's `Item.damageItem` point |
+//! | `self-repair` (`inventory_tick`, scoped) | [`GearSelfRepair`], an `ItemPart` on every gear item: on every 20th level tick in survival, rolls the gear's self-repair effects (stellar 0.02/level, renew 0.018/level) and writes the restored damage back to the ticked stack's inventory slot, upstream's `SelfRepairTraitEffect.inventoryTick` point (`game_time % 20`; the pin refuses `tick_count` for players) |
+//! | `item-magnet` (`inventory_tick`, scoped) | [`GearMagnet`], an `ItemPart` on every gear item: while a magnet-carrying gear is equipped, pulls eligible dropped items inside each effect's range toward the player (`ItemMagnetTraitEffect.inventoryTick`) |
+//! | `block-placer` (`use_on`, scoped) | [`GearBlockPlacer`], an `ItemPart` on every gear item: a refractive gear places `silentgear:phantom_light` on the clicked face and wears its `damage_on_use` (`BlockPlacerTraitEffect.onItemUse`) |
 //! | `ancient-block-xp` (`block_drops`) | [`Mod::block_drops`]: an ancient gear holder's sampled block-break experience gains `(int)(experience * 0.25 * level)` (`GearEvents.onBlockDrops`) |
 //! | `ancient-mob-xp` (`living_experience_drop`) | [`Mod::living_experience_drop`]: the same bonus cut from the ORIGINAL mob experience and added to the drop (`GearEvents.onXpDrop`) |
 //! | `bow-release` / `crossbow-release` (`release_using`, scoped) | [`BowRelease`] / [`CrossbowRelease`], `ItemPart`s on the bow / crossbow: `use_duration` 72000 plus the shot on release (the pin's vanilla bow and crossbow paths are exact-id only, so a mod bow/crossbow shoots through these parts) |
@@ -79,14 +82,18 @@
 //! arrow carried as ammo contributes its folded ranged damage (and
 //! velocity multiplier) to the bow/crossbow release parts above.
 //! Enchantment value stays the item's (gap 7). See `notes.md`.
+use std::sync::{Mutex, OnceLock};
+
 use mod_api::{
-    self, BlockDropsEvent, BlockFace, BlockState, BreakBlockEvent, ClientHost, Command,
-    CommandArgument, CommandArgumentValue, CommandSource, Component, ComponentTypesEvent, Compound,
-    DamageItemEvent, EntityUuid, Flow, Hand, Hooks, Host, HostBlockStates, HostSide, Identifier,
-    ItemPart, ItemStack, LevelHost, LevelRef, LightLayer, LivingExperienceDropEvent,
-    PlayerBreakSpeedEvent, PlayerDestroyedBlockEvent, PlayerRef, RandomSource,
-    RegisterCommandsEvent, Registrar, RegistrationContext, ReleaseUsingEvent, RunModCommandEvent,
-    ServerHost, Tag, Text, TooltipEvent, UseDurationEvent,
+    self, ActiveEffect, BlockDropsEvent, BlockFace, BlockState, BlockUpdateFlags, BreakBlockEvent,
+    ClientHost, Command, CommandArgument, CommandArgumentValue, CommandSource, Component,
+    ComponentTypesEvent, Compound, DamageItemEvent, EffectKey, EntityUuid, EquipmentSlot, Flow,
+    Hand, Hooks, Host, HostBlockStates, HostSide, Identifier, InteractionResult,
+    InventoryTickEvent, ItemPart, ItemStack, LevelHost, LevelRandomHost, LevelRef, LightLayer,
+    LivingExperienceDropEvent, LivingIncomingDamageEvent, PlayerBreakSpeedEvent,
+    PlayerDestroyedBlockEvent, PlayerRef, PlayerTickPostEvent, RandomSource, RegisterCommandsEvent,
+    Registrar, RegistrationContext, ReleaseUsingEvent, RunModCommandEvent, ServerHost, SoundSource,
+    Tag, Text, TooltipEvent, UseDurationEvent, UseOnEvent,
 };
 
 pub mod runtime;
@@ -107,11 +114,16 @@ use runtime::{
     arrow_speed_multiplier, arrow_stack_count, assemble, assemble_arrow, assemble_boots,
     assemble_bow, assemble_chestplate, assemble_crossbow, assemble_elytra, assemble_excavator,
     assemble_fishing_rod, assemble_hammer, assemble_helmet, assemble_leggings, assemble_shears,
-    assemble_shield, assemble_sickle, assemble_trident, bow_shot, crossbow_shot,
-    durability_adjusted_wear, durability_roll_count, effective_harvest_speed, help_lines,
-    is_area_tool, lustrous_level, material, rescaled_speed_with_harvest, sickle_extra_is_target,
-    speed_with_lustrous, stats_line_with_damage, supported, tool_patch, traits_readout,
-    trident_shot, xp_with_ancient,
+    assemble_shield, assemble_sickle, assemble_trident, block_mining_speed_modifier,
+    block_placement_target, block_placer_can_use, block_placer_effects, bow_shot, crossbow_shot,
+    damage_type_in_tag, durability_adjusted_wear, durability_roll_count, effective_harvest_speed,
+    help_lines, is_area_tool, lustrous_level, magnet_can_pull, magnet_effects, magnet_in_range,
+    magnet_pull, magnet_pull_disabled, magnet_velocity_after, material, negate_damage_after,
+    negate_damage_mods, record_traits,
+    rescaled_speed_with_harvest, self_repair_damage_after, self_repair_due, self_repair_roll_count,
+    sickle_extra_is_target, speed_with_block_mining, speed_with_lustrous, stats_line_with_damage,
+    supported, tool_patch, traits_readout, trident_shot, wielder_applications, wielder_refresh_due,
+    wielder_refresh_tick, xp_with_ancient,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,
@@ -202,6 +214,24 @@ impl Hooks for Mod {
             r.item_part(tooltip_key, GearTooltip);
             let wear_key = r.item_key(id);
             r.item_part(wear_key, GearDurabilityWear);
+            let repair_key = r.item_key(id);
+            r.item_part(repair_key, GearSelfRepair);
+            let magnet_key = r.item_key(id);
+            r.item_part(magnet_key, GearMagnet);
+            let placer_key = r.item_key(id);
+            r.item_part(placer_key, GearBlockPlacer);
+        }
+        // Wielder-effect keys (vanilla ids resolved through the
+        // registrar, as rootsclassic resolves `minecraft:blindness`)
+        // and the part on the four armour items: their worn set
+        // drives the armour-keyed wielder effects.
+        let _ = RESISTANCE_KEY.set(r.effect_key("minecraft:resistance"));
+        let _ = WATER_BREATHING_KEY.set(r.effect_key("minecraft:water_breathing"));
+        let _ = SPEED_KEY.set(r.effect_key("minecraft:speed"));
+        let _ = JUMP_BOOST_KEY.set(r.effect_key("minecraft:jump_boost"));
+        for id in [HELMET, CHESTPLATE, LEGGINGS, BOOTS] {
+            let wielder_key = r.item_key(id);
+            r.item_part(wielder_key, GearWielderEffect);
         }
         let bow_release = r.item_key(BOW);
         r.item_part(bow_release, BowRelease);
@@ -320,6 +350,24 @@ impl Hooks for Mod {
             } else {
                 event.new_speed =
                     rescaled_speed_with_harvest(&record, event.new_speed, harvest_speed);
+            }
+            // Greedy's block-mining-speed half (`BlockMiningSpeedTraitEffect`):
+            // upstream `GearHelper.getDestroySpeed` applies it only when the
+            // tool is correct for drops, adding `level * 0.2` for blocks in the
+            // effect's declared tag (`c:ores`). An unreadable block or tag
+            // leaves the speed unchanged.
+            if let Some(level) = player.level(base)
+                && let Some(state) = level.block_state(base, event.pos)
+                && base
+                    .block_states()
+                    .is_correct_tool_for_drops(state, &stack)
+                    .unwrap_or(false)
+            {
+                let modifier = block_mining_speed_modifier(
+                    &record,
+                    block_in_tag(base, state.block(), "c:ores"),
+                );
+                event.new_speed = speed_with_block_mining(event.new_speed, modifier);
             }
             // Lustrous (`GearEvents.onBreakSpeed`): on top of the speed
             // computed so far, only on a correct-for-drops dig, reading the
@@ -540,6 +588,58 @@ impl Hooks for Mod {
         }
         AREA_BREAK.with(|flag| flag.set(false));
     }
+
+    /// `LivingIncomingDamageEvent`: a worn slime lining's `bounce` negates
+    /// 20% of the hit's ORIGINAL damage per level per armour piece off
+    /// `silentgear:bounce_protects` (upstream
+    /// `NegateDamageTraitEffect.onEntityIncomingDamage`, applied once per
+    /// worn `GearArmor` piece). The worn levels come from
+    /// [`cache_worn_negate`] because this hook carries no Host; the amount
+    /// is the container's mutable `new_damage`.
+    fn living_incoming_damage(
+        &self,
+        _level: &mut dyn LevelRandomHost,
+        event: &mut LivingIncomingDamageEvent<'_>,
+    ) -> Flow {
+        if event.cancelled {
+            return Flow::Continue;
+        }
+        let Ok(entity) = u32::try_from(event.entity) else {
+            return Flow::Continue;
+        };
+        let effects = worn_negate_of(entity);
+        if effects.is_empty() {
+            return Flow::Continue;
+        }
+        let damage_type = event.source.damage_type;
+        let applications: Vec<(f32, u32)> = effects
+            .iter()
+            .filter(|effect| damage_type_in_tag(effect.tag, damage_type))
+            .map(|effect| (effect.scale, effect.level))
+            .collect();
+        if applications.is_empty() {
+            return Flow::Continue;
+        }
+        let amount = event.container.new_damage();
+        let original = event.container.original();
+        let after = negate_damage_after(amount, original, &applications);
+        event.container.set_new_damage(after);
+        // Upstream cancels a fully negated hit (`< 0.0001`); four level-1
+        // pieces reach 3.2, not 0, but the rule is kept honest.
+        if after < 0.0001 && original > 0.0 {
+            return Flow::Cancel;
+        }
+        Flow::Continue
+    }
+
+    /// `PlayerTickEvent.Post`: refresh the worn `negate_damage` effects the
+    /// incoming-damage hook reads (see [`cache_worn_negate`]).
+    fn player_tick_post(&self, host: HostSide<'_>, event: &mut PlayerTickPostEvent) {
+        let HostSide::Server(host) = host else {
+            return;
+        };
+        cache_worn_negate(host, event.player);
+    }
 }
 
 /// `Item.appendHoverText`: the assembled gear's stat line, read from the component on the stack.
@@ -617,6 +717,465 @@ impl ItemPart for GearDurabilityWear {
             .and_then(|living| living.entity().level(&*host));
         event.amount = adjusted_wear_for_level(host, level, &record, event.amount);
         Flow::Continue
+    }
+}
+
+/// The block-placer trait family (`BlockPlacerTraitEffect.onItemUse`
+/// upstream): using a gear on a block places the effect's block on the
+/// clicked face (or into the clicked cell when it is replaceable), plays the
+/// effect's sound and wears the gear by its `damage_on_use`, rolled through
+/// the gear's durability traits at this write site as the ranged release does.
+struct GearBlockPlacer;
+
+#[mod_api::horizon_part]
+impl ItemPart for GearBlockPlacer {
+    fn use_on(&self, host: HostSide<'_>, event: &mut UseOnEvent<'_>) -> Option<InteractionResult> {
+        let HostSide::Server(host) = host else {
+            return None;
+        };
+        let record = gear_record(event.stack)?;
+        let effect = block_placer_effects(&record).first().copied()?;
+        let player = host.player(event.player)?;
+        let level = player.level(&*host)?;
+        let clicked = level.block_state(&*host, event.pos)?;
+        let replaceable = host.block_states().replaceable(clicked)?;
+        let target = block_placement_target(event.pos, event.face, replaceable);
+        let target_state = level.block_state(&*host, target)?;
+        if !host
+            .block_states()
+            .replaceable(target_state)
+            .unwrap_or(false)
+        {
+            return None;
+        }
+        // Upstream's gate: a gear too worn for the effect consumes the use
+        // without placing anything (its particles are not carried).
+        if !block_placer_can_use(
+            event.stack.damage(),
+            record.stats.durability,
+            effect.damage_on_use,
+        ) {
+            return Some(InteractionResult::Success);
+        }
+        let state = host.block_state_id(effect.block)?;
+        let flags = BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS;
+        if !matches!(level.set_block(host, target, state, flags), Ok(true)) {
+            return None;
+        }
+        let at = [
+            f64::from(event.pos[0]) + 0.5,
+            f64::from(event.pos[1]) + 0.5,
+            f64::from(event.pos[2]) + 0.5,
+        ];
+        let _ = level.play_sound(
+            host,
+            effect.sound,
+            at,
+            SoundSource::Blocks,
+            effect.volume,
+            effect.pitch,
+        );
+        if !player.is_creative(&*host).unwrap_or(false) && effect.damage_on_use > 0 {
+            let wear = adjusted_wear_for_level(host, Some(level), &record, effect.damage_on_use);
+            wear_held_gear(host, player, event.stack, &record, wear);
+        }
+        Some(InteractionResult::Success)
+    }
+}
+
+/// Applies `wear` to the held gear's carried stack (the ranged release's slot
+/// write): the stack is found by item and components, damaged, and removed
+/// when the wear reaches the folded durability.
+fn wear_held_gear(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+    held: &ItemStack,
+    record: &GearRecord,
+    wear: i32,
+) {
+    if wear <= 0 {
+        return;
+    }
+    let Some(slots) = player.inventory_slots(&*host) else {
+        return;
+    };
+    for (slot, carried) in slots {
+        if carried.same_item(held) && carried.same_components(held) {
+            let damage = carried.damage() + wear as u32;
+            let next = if damage >= record.stats.durability {
+                None
+            } else {
+                let mut stack = carried.clone();
+                stack.set_damage(damage);
+                Some(stack)
+            };
+            let _ = player.set_inventory_slot(&mut *host, slot, next);
+            break;
+        }
+    }
+}
+
+/// The self-repair renewal (`SelfRepairTraitEffect.inventoryTick`
+/// upstream): on every 20th player tick, a survival player's carried
+/// gear carrying a self-repair effect (stellar, or renew where an
+/// instance exists) rolls once per effect and restores the rolled
+/// damage in place. The cadence reads the level's game time:
+/// upstream's `player.tickCount % 20` has no equivalent at this pin
+/// because `EntityRef::tick_count` refuses players (it answers for
+/// mobs, item entities, experience orbs and minecarts only;
+/// `native_entity_state.rs` and its own test
+/// `assert_eq!(player.tick_count(game), None)`), so `game_time % 20`
+/// gives the same once-per-second period, phase-shifted. Draws come
+/// from the player's level stream, as for the durability rolls
+/// (upstream draws from its own stream — recorded deviation in
+/// `notes.md`); off cadence, in creative (upstream's instabuild early
+/// return in `attemptDamage`) and for a gear with no self-repair
+/// trait, no draw is consumed and the stack is untouched. The
+/// write-back goes through the inventory slot write the assembly and
+/// ranged-wear paths already prove in game, matching the ticked stack
+/// by item, components and current damage (identical stacks are
+/// interchangeable, so the first match is the ticked one).
+struct GearSelfRepair;
+
+#[mod_api::horizon_part]
+impl ItemPart for GearSelfRepair {
+    fn inventory_tick(&self, host: &mut dyn ServerHost, event: &mut InventoryTickEvent<'_>) {
+        let Some(record) = gear_record(event.stack) else {
+            return;
+        };
+        let rolls = self_repair_roll_count(&record);
+        if rolls == 0 {
+            return;
+        }
+        let Some(player) = host.players().acting_player() else {
+            return;
+        };
+        let creative = player.is_creative(&*host).unwrap_or(false);
+        if creative {
+            return;
+        }
+        let Some(level) = player.level(&*host) else {
+            return;
+        };
+        let Some(game_time) = level.game_time(&*host) else {
+            return;
+        };
+        let tick = game_time.rem_euclid(20) as i32;
+        if !self_repair_due(tick) {
+            return;
+        }
+        let damage = event.stack.damage();
+        if damage == 0 {
+            return;
+        }
+        let draws = level.with_random(&mut *host, |random| {
+            (0..rolls)
+                .map(|_| random.next_float())
+                .collect::<Vec<f32>>()
+        });
+        let Some(draws) = draws else {
+            return;
+        };
+        let repaired = self_repair_damage_after(&record, damage, tick, creative, &draws);
+        if repaired == damage {
+            return;
+        }
+        for (slot, carried) in player.inventory_slots(&*host).unwrap_or_default() {
+            if carried.same_item(event.stack)
+                && carried.same_components(event.stack)
+                && carried.damage() == damage
+            {
+                let mut stack = carried.clone();
+                stack.set_damage(repaired);
+                let _ = player.set_inventory_slot(&mut *host, slot, Some(stack));
+                break;
+            }
+        }
+    }
+}
+
+/// The item-magnet pull (`ItemMagnetTraitEffect.inventoryTick` upstream):
+/// while a magnet-carrying gear is equipped, each magnet effect on it
+/// queries the dropped items in a box around the player, keeps the ones
+/// strictly inside the effect's range (`distanceToSqr < range * range`),
+/// and adds the effect's pull vector to the velocity of every eligible
+/// item (no pickup delay, item filter). Crouching disables it
+/// (`magnetPullDisabledOnCrouch` default true). Recorded deviations in
+/// `notes.md`: pushes apply per part instead of upstream's per-tick
+/// max-force dedup (`MagnetPullTracker` needs an end-of-level-tick hook
+/// this pin does not have), and the `PreventRemoteMovement`
+/// persistent-data flag is not read.
+struct GearMagnet;
+
+#[mod_api::horizon_part]
+impl ItemPart for GearMagnet {
+    fn inventory_tick(&self, host: &mut dyn ServerHost, event: &mut InventoryTickEvent<'_>) {
+        let Some(record) = gear_record(event.stack) else {
+            return;
+        };
+        let effects = magnet_effects(&record);
+        if effects.is_empty() {
+            return;
+        }
+        // Upstream's isEquipped (the stack occupies an equipment slot):
+        // the held slot (`selected`), the off hand (-106), or a worn
+        // armour slot in every numbering the pin exposes them under
+        // (the same ranges as `GearWielderEffect`). A stack carried in a
+        // non-selected hotbar slot or the main inventory is not equipped.
+        let equipped = event.selected
+            || event.slot == -106
+            || (100..=103).contains(&event.slot)
+            || (36..=39).contains(&event.slot)
+            || (500..=503).contains(&event.slot);
+        if !equipped {
+            return;
+        }
+        let Some(player) = host.players().acting_player() else {
+            return;
+        };
+        let crouching = player.entity().is_crouching(&*host).unwrap_or(false);
+        if magnet_pull_disabled(crouching) {
+            return;
+        }
+        let Some(player_pos) = player.entity().position(&*host) else {
+            return;
+        };
+        let Some(level) = player.level(&*host) else {
+            return;
+        };
+        for effect in effects {
+            let range = f64::from(effect.range);
+            // Upstream's AABB: player ± range, one block wider on the
+            // positive side; the range itself is filtered below.
+            let min = [
+                player_pos[0] - range,
+                player_pos[1] - range,
+                player_pos[2] - range,
+            ];
+            let max = [
+                player_pos[0] + range + 1.0,
+                player_pos[1] + range + 1.0,
+                player_pos[2] + range + 1.0,
+            ];
+            let Some(entities) = level.entities_in(&*host, min, max) else {
+                continue;
+            };
+            for entity in entities {
+                let Some(item) = host.item_entity(entity) else {
+                    continue;
+                };
+                let Some(item_pos) = entity.position(&*host) else {
+                    continue;
+                };
+                if !magnet_in_range(item_pos, player_pos, effect.range) {
+                    continue;
+                }
+                let Some(delay) = item.pickup_delay(&*host) else {
+                    continue;
+                };
+                let Some(stack) = item.stack(&*host) else {
+                    continue;
+                };
+                let affected = effect
+                    .affected_tag
+                    .is_none_or(|tag| item_in_tag(&*host, stack.item(), tag));
+                if !magnet_can_pull(delay, affected) {
+                    continue;
+                }
+                let Some(current) = entity.velocity(&*host) else {
+                    continue;
+                };
+                let pull = magnet_pull(item_pos, player_pos, effect.pull_strength);
+                let _ = entity.set_velocity(&mut *host, magnet_velocity_after(current, pull));
+            }
+        }
+    }
+}
+
+/// Whether `item` is in the server's merged item tag `tag` (the
+/// bibliocraft pattern; unknown tags answer false).
+fn item_in_tag(host: &dyn Host, item: mod_api::ItemKey, tag: &str) -> bool {
+    let Ok(tag_id) = Identifier::parse(tag) else {
+        return false;
+    };
+    let Some(key) = host.tags().key(&tag_id) else {
+        return false;
+    };
+    host.tags().is_in_tag(item, key).unwrap_or(false)
+}
+
+/// Whether `block` is in the server's merged block tag `tag` (the same
+/// pattern as [`item_in_tag`]: the tag's member list is read, since the
+/// pin's `Tags` has no block-membership query; unknown tags answer false).
+fn block_in_tag(host: &dyn Host, block: mod_api::BlockKey, tag: &str) -> bool {
+    let Ok(tag_id) = Identifier::parse(tag) else {
+        return false;
+    };
+    let Some(key) = host.tags().key(&tag_id) else {
+        return false;
+    };
+    host.tags()
+        .blocks(key)
+        .is_some_and(|members| members.contains(&block))
+}
+
+/// One worn `negate_damage` application: the damage-type tag it protects
+/// against, its scale and the aggregated trait level of the piece carrying
+/// it.
+#[derive(Clone, Copy)]
+struct WornNegate {
+    tag: &'static str,
+    scale: f32,
+    level: u32,
+}
+
+/// The worn `negate_damage` applications per entity id, refreshed on the
+/// player tick. `living_incoming_damage` carries no Host (`LevelRandomHost`
+/// has no entity access), so it cannot read the victim's armour itself - the
+/// `extended_industrialization` quantum pattern. A player's four armour slots
+/// are read once a tick and the entry is overwritten in place.
+static WORN_NEGATE: Mutex<Vec<(u32, Vec<WornNegate>)>> = Mutex::new(Vec::new());
+
+/// Reads `player`'s four armour slots and stores its worn `negate_damage`
+/// applications for the incoming-damage hook.
+fn cache_worn_negate(host: &mut dyn ServerHost, player: PlayerRef) {
+    let Some(living) = host.living(player.entity()) else {
+        return;
+    };
+    let mut effects: Vec<WornNegate> = Vec::new();
+    for slot in [
+        EquipmentSlot::Feet,
+        EquipmentSlot::Legs,
+        EquipmentSlot::Chest,
+        EquipmentSlot::Head,
+    ] {
+        let Some(record) = living
+            .equipment(&*host, slot)
+            .and_then(|stack| gear_record(&stack))
+        else {
+            continue;
+        };
+        for trait_ in record_traits(&record) {
+            for effect in negate_damage_mods(trait_.id) {
+                effects.push(WornNegate {
+                    tag: effect.damage_type_tag,
+                    scale: effect.negated_damage_scale,
+                    level: trait_.level,
+                });
+            }
+        }
+    }
+    let id = player.entity().id();
+    let mut cache = WORN_NEGATE
+        .lock()
+        .expect("the worn negate cache lock is held");
+    match cache.iter_mut().find(|(entity, _)| *entity == id) {
+        Some((_, worn)) => *worn = effects,
+        None => cache.push((id, effects)),
+    }
+}
+
+/// The worn `negate_damage` applications cached for `entity` (empty when it
+/// was never a ticking player).
+fn worn_negate_of(entity: u32) -> Vec<WornNegate> {
+    WORN_NEGATE
+        .lock()
+        .expect("the worn negate cache lock is held")
+        .iter()
+        .find(|(id, _)| *id == entity)
+        .map(|(_, worn)| worn.clone())
+        .unwrap_or_default()
+}
+
+/// The wielder-effect keys, resolved at registration (the registry
+/// is fixed until restart, so a key taken once stays valid).
+static RESISTANCE_KEY: OnceLock<EffectKey> = OnceLock::new();
+static WATER_BREATHING_KEY: OnceLock<EffectKey> = OnceLock::new();
+static SPEED_KEY: OnceLock<EffectKey> = OnceLock::new();
+static JUMP_BOOST_KEY: OnceLock<EffectKey> = OnceLock::new();
+
+fn wielder_effect_key(effect_id: &str) -> Option<EffectKey> {
+    match effect_id {
+        "minecraft:resistance" => RESISTANCE_KEY.get().copied(),
+        "minecraft:water_breathing" => WATER_BREATHING_KEY.get().copied(),
+        "minecraft:speed" => SPEED_KEY.get().copied(),
+        "minecraft:jump_boost" => JUMP_BOOST_KEY.get().copied(),
+        _ => None,
+    }
+}
+
+/// The armour wielder-effect part (`WielderEffectTraitEffect`): on
+/// the worn armour pieces' inventory tick, every tenth level tick
+/// (`game_time % 10` - the pin refuses the player's tick count, the
+/// self-repair finding), count worn pieces carrying each trait and
+/// apply the jar effect for the count. Deviation from upstream: the
+/// trigger is the armour slots only (upstream also fires for a held
+/// armour piece, whose count still reads the worn set) - see `notes.md`.
+struct GearWielderEffect;
+
+#[mod_api::horizon_part]
+impl ItemPart for GearWielderEffect {
+    fn inventory_tick(&self, host: &mut dyn ServerHost, event: &mut InventoryTickEvent<'_>) {
+        // Armour slots in every numbering the pin exposes them under
+        // (Inventory save 100..=103 per the hook doc; the inventory
+        // readback's 36..=39 and 500..=503 accepted too - the part is
+        // armour-item-scoped, so a stray range can only over-fire,
+        // never misfire on a non-armour stack).
+        if !(100..=103).contains(&event.slot)
+            && !(36..=39).contains(&event.slot)
+            && !(500..=503).contains(&event.slot)
+        {
+            return;
+        }
+        let Some(player) = host.players().acting_player() else {
+            return;
+        };
+        let Some(level) = player.level(&*host) else {
+            return;
+        };
+        let Some(game_time) = level.game_time(&*host) else {
+            return;
+        };
+        if !wielder_refresh_due(wielder_refresh_tick(game_time)) {
+            return;
+        }
+        let Some(living) = host.living(player.entity()) else {
+            return;
+        };
+        let mut worn: Vec<Vec<&'static str>> = Vec::with_capacity(4);
+        for slot in [
+            EquipmentSlot::Feet,
+            EquipmentSlot::Legs,
+            EquipmentSlot::Chest,
+            EquipmentSlot::Head,
+        ] {
+            let traits = living
+                .equipment(&*host, slot)
+                .and_then(|stack| gear_record(&stack))
+                .map(|record| {
+                    record_traits(&record)
+                        .iter()
+                        .map(|trait_| trait_.id)
+                        .collect::<Vec<&'static str>>()
+                })
+                .unwrap_or_default();
+            worn.push(traits);
+        }
+        let worn_refs: Vec<&[&str]> = worn.iter().map(Vec::as_slice).collect();
+        for application in wielder_applications(&worn_refs) {
+            let Some(key) = wielder_effect_key(application.effect_id) else {
+                continue;
+            };
+            let effect = ActiveEffect::new(
+                key,
+                application.duration,
+                application.amplifier,
+                true,
+                false,
+                true,
+            );
+            let _ = living.add_effect(host, &effect);
+        }
     }
 }
 
