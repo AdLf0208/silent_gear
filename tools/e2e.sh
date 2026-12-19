@@ -517,7 +517,7 @@
 #     refractive=1`) places the same block and wears 2..5 (three negating
 #     durability traits), the same no-trait control being its differential.
 #
-#   * BN bounce negate_damage: an iron-plates helmet with a slime lining
+#   * SL bounce negate_damage: an iron-plates helmet with a slime lining
 #     (jar slime lining: armor_toughness ADD 0.5, bounce 1; traits parsed
 #     `malleable=3, bounce=1`) worn in survival takes one
 #     `damage @s 4 minecraft:fly_into_wall` hit (fly_into_wall is the only
@@ -894,18 +894,18 @@ fi
 # so the inverted leg is decided by EZ2 alone (`selftest_name=ez2-wielder`).
 if [ "${SELFTEST:-0}" = ez2-wielder ]; then EZ2_ONLY=1; fi
 if [ "${EZ2_ONLY:-0}" = 1 ]; then
-    eval "$(sed -n '/^echo "== EZ2\./,/^echo "== FA\./{/^echo "== FA\./d;p}' "$SELF")"
+    eval "$(sed -n '/^echo "== EZ2\./,/^echo "== SL\./{/^echo "== SL\./d;p}' "$SELF")"
     exit 0
 fi
 
-# BOUNCE_ONLY=1: run just the BN bounce negate_damage phase and stop. BN is
+# BOUNCE_ONLY=1: run just the SL bounce negate_damage phase and stop. SL is
 # self-contained (it recreates the arena, assembles and equips its own helmet
 # and control, and takes its own command hits). The family SELFTEST name
-# implies it, so the inverted leg is decided by BN alone
+# implies it, so the inverted leg is decided by SL alone
 # (`selftest_name=bounce-negate`).
 if [ "${SELFTEST:-0}" = bounce-negate ]; then BOUNCE_ONLY=1; fi
 if [ "${BOUNCE_ONLY:-0}" = 1 ]; then
-    eval "$(sed -n '/^echo "== BN\./,/^echo "== FA\./{/^echo "== FA\./d;p}' "$SELF")"
+    eval "$(sed -n '/^echo "== SL\./,/^echo "== FA\./{/^echo "== FA\./d;p}' "$SELF")"
     exit 0
 fi
 
@@ -7146,7 +7146,7 @@ ez2_assert lead-3pc none none none
 ez2_leg boots boot_plates lead "Assembled silentgear:boots from lead and leather: durability=182/182 armor=2 armor_toughness=0 enchantment_value=15 tier=iron" 182
 ez2_assert lead-4pc none none 0
 
-echo "== BN. bounce negate_damage: a slime-lining helmet takes exactly 80% of the leather control's fly_into_wall hit =="
+echo "== SL. bounce negate_damage: a slime-lining helmet takes exactly 80% of the leather control's fly_into_wall hit =="
 # Jar `silentgear_traits/bounce.json`: one `negate_damage` effect off
 # `silentgear:bounce_protects` (in 26.3 the tag holds only
 # minecraft:fly_into_wall) at 0.2 x trait level, applied once per worn
