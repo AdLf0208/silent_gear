@@ -119,11 +119,10 @@ use runtime::{
     damage_type_in_tag, durability_adjusted_wear, durability_roll_count, effective_harvest_speed,
     help_lines, is_area_tool, lustrous_level, magnet_can_pull, magnet_effects, magnet_in_range,
     magnet_pull, magnet_pull_disabled, magnet_velocity_after, material, negate_damage_after,
-    negate_damage_mods, record_traits,
-    rescaled_speed_with_harvest, self_repair_damage_after, self_repair_due, self_repair_roll_count,
-    sickle_extra_is_target, speed_with_block_mining, speed_with_lustrous, stats_line_with_damage,
-    supported, tool_patch, traits_readout, trident_shot, wielder_applications, wielder_refresh_due,
-    wielder_refresh_tick, xp_with_ancient,
+    negate_damage_mods, record_traits, rescaled_speed_with_harvest, self_repair_damage_after,
+    self_repair_due, self_repair_roll_count, sickle_extra_is_target, speed_with_block_mining,
+    speed_with_lustrous, stats_line_with_damage, supported, tool_patch, traits_readout,
+    trident_shot, wielder_applications, wielder_refresh_due, wielder_refresh_tick, xp_with_ancient,
 };
 
 /// The tooltip colour of the stat line, in the HUD's `0xAABBGGRR` packing (`rgba(170, 170, 170,

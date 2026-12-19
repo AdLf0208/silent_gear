@@ -7871,7 +7871,10 @@ mod tests {
         assert_eq!(supported(&helmet), Ok(()));
         assert_eq!(helmet.stats.durability, 165);
         assert!((helmet.stats.armor - 2.0).abs() < 1e-4, "{helmet:?}");
-        assert!((helmet.stats.armor_toughness - 0.5).abs() < 1e-4, "{helmet:?}");
+        assert!(
+            (helmet.stats.armor_toughness - 0.5).abs() < 1e-4,
+            "{helmet:?}"
+        );
         assert_eq!(
             traits_readout(&helmet),
             "traits: malleable=3, bounce=1",
@@ -7917,9 +7920,18 @@ mod tests {
         // values ["minecraft:fly_into_wall"]. The pin's Tags service reads
         // item, block and fluid tags only, so the native side mirrors the
         // carried list (recorded deviation).
-        assert!(damage_type_in_tag("silentgear:bounce_protects", "minecraft:fly_into_wall"));
-        assert!(!damage_type_in_tag("silentgear:bounce_protects", "minecraft:fall"));
-        assert!(!damage_type_in_tag("silentgear:another_tag", "minecraft:fly_into_wall"));
+        assert!(damage_type_in_tag(
+            "silentgear:bounce_protects",
+            "minecraft:fly_into_wall"
+        ));
+        assert!(!damage_type_in_tag(
+            "silentgear:bounce_protects",
+            "minecraft:fall"
+        ));
+        assert!(!damage_type_in_tag(
+            "silentgear:another_tag",
+            "minecraft:fly_into_wall"
+        ));
     }
 
     #[test]
