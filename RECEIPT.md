@@ -1,15 +1,15 @@
-# Package receipt — silentgear 0.2.27
+# Package receipt — silentgear 0.2.46
 
 | field | value |
 |---|---|
-| version | `0.2.27` |
+| version | `0.2.46` |
 | file | `silentgear.hmod` |
-| bytes | 198,138 |
-| sha256 | `a8da9104a9a03c29ac26e2cd84bb35f311e42d99ebcbe4f03a1bfa5b54b80522` |
+| bytes | 252,798 |
+| sha256 | `ff0246329ef6b89965a4f083b8dfc123d1866ee08ee151dd20827da1ab912b03` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
-| horizon | `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` |
-| horizon-mixins | `e59da9094f0c2fdda6c627fe9eff22dec6a906f0` |
+| horizon | `ee172b7b26ebc080a62d0914363e5e3c4de68c84` |
+| horizon-mixins | `4b21053b491513f3991272cca1898e39889de06c` |
 
 ## Verification of these exact bytes
 

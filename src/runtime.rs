@@ -367,6 +367,10 @@ pub struct PartStats {
     /// folded projectile damage input; folded only by
     /// [`assemble_trident`]).
     pub attack_damage: Option<Modifier>,
+    /// `GearProperties.ATTACK_SPEED` for this part (the melee fold's
+    /// charge rate; folded only by the sword's and dagger's
+    /// [`assemble_sword`] / [`assemble_dagger`]).
+    pub attack_speed: Option<Modifier>,
     /// `GearProperties.PROJECTILE_SPEED` for this part (the trident's
     /// folded throw velocity multiplier; folded only by
     /// [`assemble_trident`]).
@@ -393,6 +397,7 @@ impl PartStats {
             Property::DrawSpeed => self.draw_speed,
             Property::RangedDamage => self.ranged_damage,
             Property::AttackDamage => self.attack_damage,
+            Property::AttackSpeed => self.attack_speed,
             Property::ProjectileSpeed => self.projectile_speed,
             Property::ProjectileAccuracy => self.projectile_accuracy,
         };
@@ -429,6 +434,8 @@ pub enum Property {
     RangedDamage,
     /// Attack damage (the trident's projectile-damage input).
     AttackDamage,
+    /// Attack speed (the melee weapons' charge rate).
+    AttackSpeed,
     /// Projectile speed (the trident's throw velocity multiplier).
     ProjectileSpeed,
     /// Projectile accuracy (the arrow's folded accuracy).
@@ -446,6 +453,9 @@ pub enum HarvestTier {
     Stone,
     /// Iron.
     Iron,
+    /// Blaze gold: ranks exactly with iron (its incorrect-blocks tag is the
+    /// iron one, and its level hint is iron's "2").
+    BlazeGold,
     /// Diamond.
     Diamond,
     /// Gold.
@@ -462,6 +472,7 @@ impl HarvestTier {
             HarvestTier::Wood => "wood",
             HarvestTier::Stone => "stone",
             HarvestTier::Iron => "iron",
+            HarvestTier::BlazeGold => "blaze_gold",
             HarvestTier::Diamond => "diamond",
             HarvestTier::Gold => "gold",
             HarvestTier::Netherite => "netherite",
@@ -475,6 +486,7 @@ impl HarvestTier {
             HarvestTier::Wood,
             HarvestTier::Stone,
             HarvestTier::Iron,
+            HarvestTier::BlazeGold,
             HarvestTier::Diamond,
             HarvestTier::Gold,
             HarvestTier::Netherite,
@@ -510,7 +522,7 @@ pub struct Material {
 
 /// The material table, taken from the jar's
 /// `data/silentgear/silentgear_materials/<id>.json` (see `FINDINGS.md`).
-const MATERIALS: [Material; 15] = [
+const MATERIALS: [Material; 19] = [
     Material {
         id: "iron",
         main: PartStats {
@@ -520,6 +532,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(0.1)),
             ranged_damage: Some(Modifier::average(1.0)),
             attack_damage: Some(Modifier::average(2.0)),
+            attack_speed: Some(Modifier::average(0.0)),
             projectile_speed: Some(Modifier::average(1.0)),
             projectile_accuracy: Some(Modifier::average(1.1)),
             harvest_tier: Some(HarvestTier::Iron),
@@ -546,6 +559,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(0.0)),
             ranged_damage: Some(Modifier::average(0.0)),
             attack_damage: Some(Modifier::average(0.0)),
+            attack_speed: Some(Modifier::average(0.0)),
             projectile_speed: Some(Modifier::average(1.0)),
             projectile_accuracy: Some(Modifier::average(0.9)),
             harvest_tier: Some(HarvestTier::Wood),
@@ -572,6 +586,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(-0.2)),
             ranged_damage: Some(Modifier::average(0.0)),
             attack_damage: Some(Modifier::average(1.0)),
+            attack_speed: Some(Modifier::average(0.0)),
             projectile_speed: Some(Modifier::average(1.0)),
             projectile_accuracy: Some(Modifier::average(0.8)),
             harvest_tier: Some(HarvestTier::Stone),
@@ -601,6 +616,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(-0.2)),
             ranged_damage: Some(Modifier::average(2.0)),
             attack_damage: Some(Modifier::average(3.0)),
+            attack_speed: Some(Modifier::average(0.0)),
             projectile_speed: Some(Modifier::average(0.9)),
             projectile_accuracy: Some(Modifier::average(1.1)),
             harvest_tier: Some(HarvestTier::Diamond),
@@ -630,6 +646,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(0.3)),
             ranged_damage: Some(Modifier::average(0.0)),
             attack_damage: Some(Modifier::average(0.0)),
+            attack_speed: Some(Modifier::average(0.0)),
             projectile_speed: Some(Modifier::average(1.1)),
             projectile_accuracy: Some(Modifier::average(1.0)),
             harvest_tier: Some(HarvestTier::Gold),
@@ -659,6 +676,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(-0.3)),
             ranged_damage: Some(Modifier::average(1.0)),
             attack_damage: Some(Modifier::average(2.0)),
+            attack_speed: Some(Modifier::average(-0.1)),
             projectile_speed: Some(Modifier::average(1.0)),
             projectile_accuracy: Some(Modifier::average(1.0)),
             harvest_tier: Some(HarvestTier::Stone),
@@ -692,6 +710,21 @@ const MATERIALS: [Material; 15] = [
         rod: PartStats::DEFAULT,
         // The jar's leather lining carries traits only (no numeric fold).
         lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    Material {
+        // Jar `silentgear_materials/slime.json`: its only section is the
+        // lining (armor_toughness ADD 0.5; its `bounce` trait instance is in
+        // MATERIAL_TRAITS), so it is refused as a head like the end rod.
+        id: "slime",
+        main: PartStats::DEFAULT,
+        rod: PartStats::DEFAULT,
+        lining: PartStats {
+            armor_toughness: Some(Modifier::new(0.5, Operation::Add)),
+            ..PartStats::DEFAULT
+        },
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
         fletching: PartStats::DEFAULT,
@@ -758,6 +791,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(0.0)),
             ranged_damage: Some(Modifier::average(2.0)),
             attack_damage: Some(Modifier::average(3.5)),
+            attack_speed: Some(Modifier::average(0.0)),
             harvest_tier: Some(HarvestTier::Iron),
             armor_durability: Some(Modifier::average(20.0)),
             armor_helmet: Some(Modifier::average(2.0)),
@@ -789,6 +823,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(-0.3)),
             ranged_damage: Some(Modifier::average(1.0)),
             attack_damage: Some(Modifier::average(2.0)),
+            attack_speed: Some(Modifier::average(-0.4)),
             harvest_tier: Some(HarvestTier::Iron),
             armor_durability: Some(Modifier::average(14.0)),
             armor_helmet: Some(Modifier::average(2.0)),
@@ -819,6 +854,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(0.1)),
             ranged_damage: Some(Modifier::average(0.5)),
             attack_damage: Some(Modifier::average(2.5)),
+            attack_speed: Some(Modifier::average(0.1)),
             harvest_tier: Some(HarvestTier::Iron),
             armor_durability: Some(Modifier::average(17.0)),
             armor_helmet: Some(Modifier::average(2.0)),
@@ -849,6 +885,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(0.0)),
             ranged_damage: Some(Modifier::average(2.0)),
             attack_damage: Some(Modifier::average(3.0)),
+            attack_speed: Some(Modifier::average(0.0)),
             harvest_tier: Some(HarvestTier::Iron),
             armor_durability: Some(Modifier::average(20.0)),
             armor_helmet: Some(Modifier::average(3.0)),
@@ -880,6 +917,7 @@ const MATERIALS: [Material; 15] = [
             draw_speed: Some(Modifier::average(0.0)),
             ranged_damage: Some(Modifier::average(1.0)),
             attack_damage: Some(Modifier::average(1.0)),
+            attack_speed: Some(Modifier::average(0.0)),
             harvest_tier: Some(HarvestTier::Wood),
             armor_durability: Some(Modifier::average(84.0)),
             armor_helmet: Some(Modifier::average(3.0)),
@@ -891,6 +929,92 @@ const MATERIALS: [Material; 15] = [
             ..PartStats::DEFAULT
         },
         rod: PartStats::DEFAULT,
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/blaze_gold.json` (0.2.31): main
+    // 69/15/24 with its own tier variant (the iron tag), armour
+    // 13/2/5/4/2 and toughness 1, ranged/attack rows; rod harvest
+    // speed MULTIPLY_TOTAL 0.1. Tip/coating sections exist in the jar
+    // but have no part type in this port.
+    Material {
+        id: "blaze_gold",
+        main: PartStats {
+            durability: Some(Modifier::average(69.0)),
+            harvest_speed: Some(Modifier::average(15.0)),
+            enchantment_value: Some(Modifier::average(24.0)),
+            draw_speed: Some(Modifier::average(0.2)),
+            ranged_damage: Some(Modifier::average(1.0)),
+            attack_damage: Some(Modifier::average(2.0)),
+            attack_speed: Some(Modifier::average(0.1)),
+            projectile_speed: Some(Modifier::average(1.2)),
+            projectile_accuracy: Some(Modifier::average(0.9)),
+            harvest_tier: Some(HarvestTier::BlazeGold),
+            armor_durability: Some(Modifier::average(9.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            armor_chestplate: Some(Modifier::average(5.0)),
+            armor_leggings: Some(Modifier::average(4.0)),
+            armor_boots: Some(Modifier::average(2.0)),
+            armor: Some(Modifier::average(13.0)),
+            armor_toughness: Some(Modifier::average(1.0)),
+        },
+        rod: PartStats {
+            harvest_speed: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/lumium.json` (0.2.34): main 920/15/14 with
+    // the diamond tier, armour 20/2/8/6/2 + toughness 4, ranged 2, attack 4;
+    // rod harvest speed MULTIPLY_TOTAL 0.2 and ranged MULTIPLY_TOTAL 0.1.
+    // Main and rod both carry malleable 3 and refractive 1 (ratio 0.5).
+    Material {
+        id: "lumium",
+        main: PartStats {
+            durability: Some(Modifier::average(920.0)),
+            harvest_speed: Some(Modifier::average(15.0)),
+            enchantment_value: Some(Modifier::average(14.0)),
+            draw_speed: Some(Modifier::average(0.0)),
+            ranged_damage: Some(Modifier::average(2.0)),
+            attack_damage: Some(Modifier::average(4.0)),
+            attack_speed: Some(Modifier::average(0.2)),
+            harvest_tier: Some(HarvestTier::Diamond),
+            armor_durability: Some(Modifier::average(20.0)),
+            armor_helmet: Some(Modifier::average(2.0)),
+            armor_chestplate: Some(Modifier::average(8.0)),
+            armor_leggings: Some(Modifier::average(6.0)),
+            armor_boots: Some(Modifier::average(2.0)),
+            armor: Some(Modifier::average(18.0)),
+            armor_toughness: Some(Modifier::average(4.0)),
+            ..PartStats::DEFAULT
+        },
+        rod: PartStats {
+            harvest_speed: Some(Modifier::new(0.2, Operation::MultiplyTotal)),
+            ranged_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    },
+    // Jar `silentgear_materials/end_rod.json` (0.2.35): a rod-only material
+    // (no main section) whose rod carries attack/ranged MULTIPLY_TOTAL 0.1
+    // and harvest speed 0.2. Its traits are in `MATERIAL_TRAITS`.
+    Material {
+        id: "end_rod",
+        main: PartStats::DEFAULT,
+        rod: PartStats {
+            attack_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            harvest_speed: Some(Modifier::new(0.2, Operation::MultiplyTotal)),
+            ranged_damage: Some(Modifier::new(0.1, Operation::MultiplyTotal)),
+            ..PartStats::DEFAULT
+        },
         lining: PartStats::DEFAULT,
         binding: PartStats::DEFAULT,
         cord: PartStats::DEFAULT,
@@ -915,6 +1039,7 @@ impl PartStats {
         draw_speed: None,
         ranged_damage: None,
         attack_damage: None,
+        attack_speed: None,
         projectile_speed: None,
         projectile_accuracy: None,
     };
@@ -975,6 +1100,14 @@ const TRAIT_DEFS: &[TraitDef] = &[
     },
     TraitDef {
         id: "silentgear:flexible",
+        max_level: 5,
+        conditions: &[],
+    },
+    // Jar `silentgear_traits/sturdy.json` (0.2.35): max level 5, no
+    // definition conditions (a durability trait, its effect parameters in
+    // `durability_mods`).
+    TraitDef {
+        id: "silentgear:sturdy",
         max_level: 5,
         conditions: &[],
     },
@@ -1052,6 +1185,32 @@ const TRAIT_DEFS: &[TraitDef] = &[
         id: "silentgear:holy",
         max_level: 5,
         conditions: &[TraitCondition::GearType("silentgear:weapon")],
+    },
+    // Jar `silentgear_traits/greedy.json` and `magnetic.json` (0.2.31):
+    // the item_magnet carriers (the block-mining-speed effect greedy also
+    // carries is a separate family, still gap 3).
+    TraitDef {
+        id: "silentgear:greedy",
+        max_level: 5,
+        conditions: &[],
+    },
+    TraitDef {
+        id: "silentgear:magnetic",
+        max_level: 5,
+        conditions: &[],
+    },
+    // Jar `silentgear_traits/refractive.json` (0.2.34): the block placer.
+    TraitDef {
+        id: "silentgear:refractive",
+        max_level: 1,
+        conditions: &[TraitCondition::GearType("silentgear:tool")],
+    },
+    // Jar `silentgear_traits/bounce.json` (0.2.36): the negate_damage
+    // carrier, definition condition gear_type silentgear:armor.
+    TraitDef {
+        id: "silentgear:bounce",
+        max_level: 1,
+        conditions: &[TraitCondition::GearType("silentgear:armor")],
     },
 ];
 
@@ -1240,6 +1399,15 @@ const MATERIAL_TRAITS: &[(&str, PartType, &[TraitSpec])] = &[
         }],
     ),
     (
+        "slime",
+        PartType::Lining,
+        &[TraitSpec {
+            id: "silentgear:bounce",
+            level: 1,
+            conditions: &[],
+        }],
+    ),
+    (
         "string",
         PartType::Binding,
         &[TraitSpec {
@@ -1383,6 +1551,95 @@ const MATERIAL_TRAITS: &[(&str, PartType, &[TraitSpec])] = &[
             TraitSpec {
                 id: "silentgear:holy",
                 level: 5,
+                conditions: &[],
+            },
+        ],
+    ),
+    // Jar `silentgear_materials/blaze_gold.json` (0.2.31): main brilliant 1
+    // (ratio-gated at 0.7), greedy 3, malleable 3; rod flexible 3.
+    (
+        "blaze_gold",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:brilliant",
+                level: 1,
+                conditions: &[TraitCondition::MaterialRatio(0.7)],
+            },
+            TraitSpec {
+                id: "silentgear:greedy",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 3,
+                conditions: &[],
+            },
+        ],
+    ),
+    (
+        "blaze_gold",
+        PartType::Rod,
+        &[TraitSpec {
+            id: "silentgear:flexible",
+            level: 3,
+            conditions: &[],
+        }],
+    ),
+    // Jar `silentgear_materials/lumium.json` (0.2.34): main and rod carry
+    // malleable 3 and refractive 1 under material_ratio >= 0.5.
+    (
+        "lumium",
+        PartType::Main,
+        &[
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:refractive",
+                level: 1,
+                conditions: &[TraitCondition::MaterialRatio(0.5)],
+            },
+        ],
+    ),
+    (
+        "lumium",
+        PartType::Rod,
+        &[
+            TraitSpec {
+                id: "silentgear:malleable",
+                level: 3,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:refractive",
+                level: 1,
+                conditions: &[TraitCondition::MaterialRatio(0.5)],
+            },
+        ],
+    ),
+    // Jar `silentgear_materials/end_rod.json` (0.2.35): the rod carries
+    // flexible 4, sturdy 2 and refractive 1.
+    (
+        "end_rod",
+        PartType::Rod,
+        &[
+            TraitSpec {
+                id: "silentgear:flexible",
+                level: 4,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:sturdy",
+                level: 2,
+                conditions: &[],
+            },
+            TraitSpec {
+                id: "silentgear:refractive",
+                level: 1,
                 conditions: &[],
             },
         ],
@@ -1597,8 +1854,8 @@ pub struct NumberPropertyMod {
 
 /// The number-property modifiers of the jar's eleven
 /// `number_property_modifier` traits, for the properties this port folds
-/// (the jar's `attack_speed` and `magic_damage` entries have no folded
-/// property here and are not carried).
+/// (the jar's `attack_speed` trait entries are not carried yet even though
+/// the melee fold now reads it; `magic_damage` has no folded property).
 pub fn number_property_mods(trait_id: &str) -> &'static [NumberPropertyMod] {
     let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
     match short {
@@ -1776,6 +2033,111 @@ pub fn effective_harvest_speed(record: &GearRecord, damage: u32) -> f32 {
     (base + bonus).clamp(0.0, i32::MAX as f32)
 }
 
+/// The `speed_modifier` of the `block_mining_speed` trait effect
+/// (`BlockMiningSpeedTraitEffect`, jar `silentgear_traits/greedy.json`:
+/// 0.2 over the `c:ores` block tag), per trait level.
+pub const GREEDY_BLOCK_MINING_SPEED: f32 = 0.2;
+
+/// The summed block-mining-speed modifier of `record`'s carried traits for a
+/// dug block (`GearHelper.getTraitModifiedMiningSpeed`): each effect adds
+/// `level * speed_modifier` when the block is in the effect's tag. `greedy`
+/// is the only carried trait with a `block_mining_speed` effect.
+pub fn block_mining_speed_modifier(record: &GearRecord, block_in_ores: bool) -> f32 {
+    if !block_in_ores {
+        return 0.0;
+    }
+    let level: u32 = record_traits(record)
+        .iter()
+        .filter(|trait_| trait_.id == "silentgear:greedy")
+        .map(|trait_| trait_.level)
+        .sum();
+    level as f32 * GREEDY_BLOCK_MINING_SPEED
+}
+
+/// `GearHelper.getTraitModifiedMiningSpeed`: the speed scaled by
+/// `1 + modifier`. A non-positive or non-finite speed (a cancelled or
+/// unbreakable dig) is left untouched.
+pub fn speed_with_block_mining(base_speed: f32, modifier: f32) -> f32 {
+    if base_speed > 0.0 && base_speed.is_finite() {
+        base_speed * (1.0 + modifier)
+    } else {
+        base_speed
+    }
+}
+
+/// One `block_placer` effect a trait carries (`BlockPlacerTraitEffect`,
+/// its parameters read from the jar's `silentgear_traits/<trait>.json`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockPlacerMod {
+    /// The block state placed, as `/setblock` names it.
+    pub block: &'static str,
+    /// The wear one placement costs (0: free).
+    pub damage_on_use: i32,
+    /// The item cooldown in ticks after a placement (0: none).
+    pub cooldown: i32,
+    /// The sound event played at the clicked block.
+    pub sound: &'static str,
+    /// The sound's volume.
+    pub volume: f32,
+    /// The sound's base pitch (upstream draws a deviation around it).
+    pub pitch: f32,
+}
+
+/// The `block_placer` effects `trait_id` carries (jar parameters).
+pub fn block_placer_mods(trait_id: &str) -> &'static [BlockPlacerMod] {
+    match trait_id {
+        // `silentgear_traits/refractive.json`: phantom_light
+        // (waterlogged=false), 5 wear, no cooldown, amethyst step 0.75 @ 0.5.
+        "silentgear:refractive" => &[BlockPlacerMod {
+            block: "silentgear:phantom_light",
+            damage_on_use: 5,
+            cooldown: 0,
+            sound: "minecraft:block.amethyst_block.step",
+            volume: 0.75,
+            pitch: 0.5,
+        }],
+        _ => &[],
+    }
+}
+
+/// The block-placer effects on `record`'s aggregated traits, in trait order.
+pub fn block_placer_effects(record: &GearRecord) -> Vec<BlockPlacerMod> {
+    record_traits(record)
+        .iter()
+        .flat_map(|trait_| block_placer_mods(trait_.id))
+        .copied()
+        .collect()
+}
+
+/// Where a block placement lands (`BlockItem.useOn`): a replaceable clicked
+/// block is replaced in place; otherwise the clicked face's neighbour.
+pub fn block_placement_target(
+    clicked: [i32; 3],
+    face: [i32; 3],
+    clicked_replaceable: bool,
+) -> [i32; 3] {
+    if clicked_replaceable {
+        clicked
+    } else {
+        [
+            clicked[0] + face[0],
+            clicked[1] + face[1],
+            clicked[2] + face[2],
+        ]
+    }
+}
+
+/// Whether a block-placer use may run: `damage_on_use < 1` or the gear has
+/// more than the effect's wear left (`BlockPlacerTraitEffect.onItemUse`:
+/// `damage < max_damage - damage_on_use - 1`).
+pub fn block_placer_can_use(damage: u32, max_damage: u32, damage_on_use: i32) -> bool {
+    if damage_on_use < 1 {
+        return true;
+    }
+    let room = i64::from(max_damage) - i64::from(damage_on_use) - 1;
+    i64::from(damage) < room
+}
+
 /// The aggregated lustrous level on `record` (0 when the trait is absent or
 /// filtered out — a diamond sword's definition condition fails upstream).
 pub fn lustrous_level(record: &GearRecord) -> u32 {
@@ -1799,6 +2161,15 @@ pub struct WielderApplication {
 /// `inventoryTick` returns early unless `tickCount % 10 == 0`.
 pub fn wielder_refresh_due(tick_count: i32) -> bool {
     tick_count % 10 == 0
+}
+
+/// The refresh tick the wielder part reads from the level clock:
+/// `game_time % 10`. Upstream reads `player.tickCount % 10`, and
+/// `EntityRef::tick_count` refuses players at this pin (the self-repair
+/// finding), so the glue passes the level's game time instead - the same
+/// once-per-second period, phase-shifted.
+pub fn wielder_refresh_tick(game_time: i64) -> i32 {
+    game_time.rem_euclid(10) as i32
 }
 
 /// How many worn armour pieces carry `trait_id` (upstream
@@ -1966,10 +2337,8 @@ pub struct DurabilityMod {
 /// The durability wear modifiers of the jar's five wear-modification traits
 /// (`silentgear_traits/<trait>.json`, one `durability` effect each):
 /// malleable and sturdy negate at 0.1/0.175 per level, flexible negates at
-/// 0.075, brittle and bending add at 0.1/0.075. Sturdy has no instance on
-/// this port's material table, so it never fires in game here; it is carried
-/// so the family table is the jar's, exactly as for the number-property
-/// traits. Every other trait id carries none.
+/// 0.075, brittle and bending add at 0.1/0.075. Sturdy's first material
+/// instance is end_rod's rod (0.2.35); every other trait id carries none.
 pub fn durability_mods(trait_id: &str) -> &'static [DurabilityMod] {
     let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
     match short {
@@ -2042,6 +2411,329 @@ pub fn durability_adjusted_wear(record: &GearRecord, amount: i32, draws: &[f32])
     running
 }
 
+/// One self-repair effect a trait carries (`SelfRepairTraitEffect`'s
+/// activation chance and repair amount).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelfRepairMod {
+    /// The activation chance per aggregated trait level, rolled once
+    /// per second (every 20 player ticks) at a due tick.
+    pub chance_per_level: f32,
+    /// The damage restored per aggregated trait level on activation.
+    pub repair_per_level: i32,
+}
+
+/// The self-repair modifiers of the two jar traits that carry a
+/// `self_repair` effect: `renew` (0.018/level, restore 1/level —
+/// `TraitsProvider`) and `stellar` (0.02/level, restore 1/level, the
+/// effect bundled into the stellar wielder trait). No other carried
+/// trait self-repairs. Renew has no reachable instance on this port's
+/// material table (its amethyst instance is ratio-gated off a 2-part
+/// gear); stellar fires at level 1 on refined-iron mains.
+pub fn self_repair_mods(trait_id: &str) -> &'static [SelfRepairMod] {
+    let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
+    match short {
+        "renew" => &[SelfRepairMod {
+            chance_per_level: 0.018,
+            repair_per_level: 1,
+        }],
+        "stellar" => &[SelfRepairMod {
+            chance_per_level: 0.02,
+            repair_per_level: 1,
+        }],
+        _ => &[],
+    }
+}
+
+/// How many random draws one renewal check on `record` may consume:
+/// one per self-repair effect on its aggregated traits, in trait-list
+/// order. The glue provisions exactly this many draws, and only on a
+/// due tick, so gears without a self-repair trait never move the
+/// level stream.
+pub fn self_repair_roll_count(record: &GearRecord) -> usize {
+    record_traits(record)
+        .iter()
+        .map(|trait_| self_repair_mods(trait_.id).len())
+        .sum()
+}
+
+/// Whether a player tick is a renewal tick: upstream rolls only when
+/// `player.tickCount % 20 == 0` (once per second).
+pub fn self_repair_due(tick_count: i32) -> bool {
+    tick_count % 20 == 0
+}
+
+/// The damage a worn gear carries after one renewal check
+/// (`SelfRepairTraitEffect.inventoryTick` -> `GearHelper.attemptDamage`
+/// with a negative amount): on a due tick in survival, each
+/// self-repair effect rolls its draw against chance x level (strict
+/// `<`, as upstream's `tryPercentage`) and on a hit restores
+/// repair x level damage, clamped to `0..=durability` (upstream's
+/// `max(0, damage + amount)` for the restoring direction). Off
+/// cadence, in creative (upstream's instabuild early return) and for
+/// a gear with no self-repair trait, the damage is exact and
+/// unchanged. A missing draw never fires.
+pub fn self_repair_damage_after(
+    record: &GearRecord,
+    damage: u32,
+    tick_count: i32,
+    creative: bool,
+    draws: &[f32],
+) -> u32 {
+    if creative || !self_repair_due(tick_count) {
+        return damage;
+    }
+    let mut running = damage as i32;
+    let mut draw = 0usize;
+    for trait_ in record_traits(record) {
+        for repair_mod in self_repair_mods(trait_.id) {
+            let rolled = draws.get(draw).copied();
+            draw += 1;
+            let threshold = repair_mod.chance_per_level * trait_.level as f32;
+            if rolled.is_some_and(|value| value < threshold) {
+                running -= repair_mod.repair_per_level * trait_.level as i32;
+                running = running.clamp(0, record.stats.durability as i32);
+            }
+        }
+    }
+    running.max(0) as u32
+}
+
+/// One item_magnet effect a trait carries (`ItemMagnetTraitEffect`'s
+/// range, strength and item filter).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MagnetMod {
+    /// The range added per aggregated trait level: the effect's
+    /// `effect_range`, read as `effect_range * level + 1`.
+    pub effect_range: f32,
+    /// The length of the pull vector the effect applies
+    /// (`pull_strength`, 0.06 in both jar traits).
+    pub pull_strength: f64,
+    /// The item tag the effect attracts (`affected_items`), or `None`
+    /// for every item.
+    pub affected_tag: Option<&'static str>,
+}
+
+/// The item_magnet effects of the jar traits that carry one
+/// (`silentgear_traits/greedy.json`: range 2.0 over
+/// `#silentgear:greedy_magnet_attracted`; `magnetic.json`: range 3.0 over
+/// all items). No other carried trait magnetises. Greedy has a material
+/// instance (blaze_gold main, level 3); magnetic is defined but has no
+/// material instance in the jar.
+pub fn magnet_mods(trait_id: &str) -> &'static [MagnetMod] {
+    let short = trait_id.strip_prefix("silentgear:").unwrap_or(trait_id);
+    match short {
+        "greedy" => &[MagnetMod {
+            effect_range: 2.0,
+            pull_strength: 0.06,
+            affected_tag: Some("silentgear:greedy_magnet_attracted"),
+        }],
+        "magnetic" => &[MagnetMod {
+            effect_range: 3.0,
+            pull_strength: 0.06,
+            affected_tag: None,
+        }],
+        _ => &[],
+    }
+}
+
+/// One resolved magnet effect on an assembled gear: the mod's values
+/// with the range scaled by the aggregated trait level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MagnetEffect {
+    /// `effect_range * level + 1`, the radius the effect reads (block
+    /// distance to the player, strict `<`).
+    pub range: f32,
+    /// The pull vector's length.
+    pub pull_strength: f64,
+    /// The attracted item tag, or `None` for every item.
+    pub affected_tag: Option<&'static str>,
+}
+
+/// The magnet effects an assembled gear carries, in aggregated trait
+/// order (`ItemMagnetTraitEffect` instances on the gear's traits).
+pub fn magnet_effects(record: &GearRecord) -> Vec<MagnetEffect> {
+    let mut effects = Vec::new();
+    for trait_ in record_traits(record) {
+        for magnet_mod in magnet_mods(trait_.id) {
+            effects.push(MagnetEffect {
+                range: magnet_mod.effect_range * trait_.level as f32 + 1.0,
+                pull_strength: magnet_mod.pull_strength,
+                affected_tag: magnet_mod.affected_tag,
+            });
+        }
+    }
+    effects
+}
+
+/// Whether an item at `item` is inside a magnet of `range`: upstream's
+/// `e.distanceToSqr(player) < range * range`, a strict boundary.
+pub fn magnet_in_range(item: [f64; 3], target: [f64; 3], range: f32) -> bool {
+    let dx = item[0] - target[0];
+    let dy = item[1] - target[1];
+    let dz = item[2] - target[2];
+    let range = f64::from(range);
+    dx * dx + dy * dy + dz * dz < range * range
+}
+
+/// The pull vector one magnet effect adds to an item's velocity
+/// (`ItemMagnetTraitEffect.tickMagnet`): from the item to the player's
+/// mid-body point (`player.getY(0.5)`), normalised (`Vec3.normalize`,
+/// near-zero stays zero) and scaled by the pull strength; an item below
+/// that point also gains `0.005 + xzDistanceSquared / 1000` upward.
+pub fn magnet_pull(item: [f64; 3], player: [f64; 3], pull_strength: f64) -> [f64; 3] {
+    let target = [player[0], player[1] + 0.5, player[2]];
+    let delta = [
+        target[0] - item[0],
+        target[1] - item[1],
+        target[2] - item[2],
+    ];
+    let length = (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt();
+    let mut pull = if length < 1.0e-4 {
+        [0.0; 3]
+    } else {
+        [
+            delta[0] / length * pull_strength,
+            delta[1] / length * pull_strength,
+            delta[2] / length * pull_strength,
+        ]
+    };
+    if item[1] < target[1] {
+        let xz_distance_sq = (item[0] - target[0]).powi(2) + (item[2] - target[2]).powi(2);
+        pull[1] += 0.005 + xz_distance_sq / 1000.0;
+    }
+    pull
+}
+
+/// The velocity after one pull: upstream's `item.push(force)` adds the
+/// force to the entity's current delta movement.
+pub fn magnet_velocity_after(current: [f64; 3], pull: [f64; 3]) -> [f64; 3] {
+    [
+        current[0] + pull[0],
+        current[1] + pull[1],
+        current[2] + pull[2],
+    ]
+}
+
+/// Whether a dropped item may be pulled (`canMagneticPullItem`): it must
+/// have no pickup delay (`!hasPickUpDelay`, the signed delay `<= 0`) and
+/// pass the effect's item filter. Upstream also refuses an item flagged
+/// `PreventRemoteMovement`; that persistent-data key has no instance in
+/// this port's proof and is a recorded deviation (see `notes.md`).
+pub fn magnet_can_pull(pickup_delay: i32, affected: bool) -> bool {
+    pickup_delay <= 0 && affected
+}
+
+/// Whether a magnet is disabled for a crouching player: upstream's
+/// `isCrouching() && Config.Common.magnetPullDisabledOnCrouch`, whose
+/// default is `true` (the port has no config surface, so the default is
+/// the rule).
+pub fn magnet_pull_disabled(crouching: bool) -> bool {
+    crouching
+}
+
+/// One `negate_damage` effect a trait carries (`NegateDamageTraitEffect`,
+/// its parameters read from the jar's `silentgear_traits/<trait>.json`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NegateDamageMod {
+    /// The damage-type tag the effect protects against (`damage_type_tag`).
+    pub damage_type_tag: &'static str,
+    /// The share of the hit's ORIGINAL damage negated per level and per
+    /// armour piece (`negated_damage_scale`).
+    pub negated_damage_scale: f32,
+}
+
+/// The `negate_damage` effects `trait_id` carries (jar parameters).
+pub fn negate_damage_mods(trait_id: &str) -> &'static [NegateDamageMod] {
+    match trait_id {
+        // `silentgear_traits/bounce.json`: bounce_protects, 0.2 per level.
+        "silentgear:bounce" => &[NegateDamageMod {
+            damage_type_tag: "silentgear:bounce_protects",
+            negated_damage_scale: 0.2,
+        }],
+        _ => &[],
+    }
+}
+
+/// The members of a carried damage-type tag. The pin's `Tags` service reads
+/// item, block and fluid tags only, so the native side mirrors the carried
+/// data files here (recorded deviation in `notes.md`).
+fn damage_type_tag_members(tag: &str) -> &'static [&'static str] {
+    match tag {
+        // `data/silentgear/tags/damage_type/bounce_protects.json`
+        "silentgear:bounce_protects" => &["minecraft:fly_into_wall"],
+        _ => &[],
+    }
+}
+
+/// Whether `damage_type` is in the damage-type tag `tag` (`DamageSource.is`).
+pub fn damage_type_in_tag(tag: &str, damage_type: &str) -> bool {
+    damage_type_tag_members(tag).contains(&damage_type)
+}
+
+/// The `negate_damage` applications one armour piece contributes against
+/// `damage_type`: `(scale, level)` per matching effect on `record`'s
+/// aggregated traits, in trait order.
+pub fn negate_damage_effects_for(record: &GearRecord, damage_type: &str) -> Vec<(f32, u32)> {
+    record_traits(record)
+        .iter()
+        .flat_map(|trait_| {
+            negate_damage_mods(trait_.id)
+                .iter()
+                .filter(|effect| damage_type_in_tag(effect.damage_type_tag, damage_type))
+                .map(move |effect| (effect.negated_damage_scale, trait_.level))
+        })
+        .collect()
+}
+
+/// The damage left after every worn piece's `negate_damage` effects, applied
+/// in order as upstream does:
+/// `clamp(amount - original * scale * level, 0, amount)`. The reduction is
+/// off the ORIGINAL amount each time; only the amount it is subtracted from
+/// runs down.
+pub fn negate_damage_after(amount: f32, original: f32, effects: &[(f32, u32)]) -> f32 {
+    let mut amount = amount;
+    for (scale, level) in effects {
+        let reduction = original * scale * *level as f32;
+        // `Mth.clamp(amount - reduction, 0, amount)` without the panic
+        // `f32::clamp` has when the running amount is already negative.
+        let reduced = amount - reduction;
+        amount = if reduced < 0.0 {
+            0.0
+        } else if reduced > amount {
+            amount
+        } else {
+            reduced
+        };
+    }
+    amount
+}
+
+/// The highest `bounce` trait level a worn piece carries (upstream
+/// `TraitHelper.getHighestLevelArmorOrCurio(..., BOUNCE)`, taken across the
+/// worn pieces by the caller; [`record_traits`] aggregates one piece).
+pub fn worn_bounce_level(record: &GearRecord) -> u32 {
+    record_traits(record)
+        .iter()
+        .filter(|trait_| trait_.id == "silentgear:bounce")
+        .map(|trait_| trait_.level)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Whether a fall is cancelled by a worn bounce gear (upstream
+/// `GearEvents.onLivingFall`): a fall over 3 blocks, bounce worn, not
+/// suppressing bounce (sneaking) and not elytra-flying. The bounce push, the
+/// feet wear and the slime sound have no write surface in the hook and are
+/// recorded `blocked(no Host in living_fall ...)`.
+pub fn fall_cancelled(
+    bounce: u32,
+    distance: f64,
+    suppressing_bounce: bool,
+    fall_flying: bool,
+) -> bool {
+    distance > 3.0 && bounce > 0 && !suppressing_bounce && !fall_flying
+}
+
 /// The stat block the carried `silentgear:pickaxe` item is defined with
 /// (vanilla's iron pickaxe components).
 pub const ITEM_STATS: GearStats = GearStats {
@@ -2054,6 +2746,7 @@ pub const ITEM_STATS: GearStats = GearStats {
     draw_speed: 0.0,
     ranged_damage: 0.0,
     attack_damage: 0.0,
+    attack_speed: 0.0,
     projectile_speed: 0.0,
     projectile_accuracy: 0.0,
 };
@@ -2079,6 +2772,8 @@ pub struct GearStats {
     pub ranged_damage: f32,
     /// The trident's folded attack damage (0 for every other gear).
     pub attack_damage: f32,
+    /// The sword's and dagger's folded attack speed (0 for every other gear).
+    pub attack_speed: f32,
     /// The trident's folded projectile speed (0 for every other gear).
     pub projectile_speed: f32,
     /// The arrow's folded projectile accuracy (0 for every other gear).
@@ -2233,9 +2928,157 @@ pub fn assemble(parts: &[(PartType, Material)]) -> Result<GearStats, AssembleErr
         draw_speed: 0.0,
         ranged_damage: 0.0,
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: 0.0,
         projectile_accuracy: 0.0,
     })
+}
+
+/// The sword blade's own `attack_damage` ADD (jar
+/// `silentgear_parts/sword_blade.json`).
+pub const SWORD_BLADE_ATTACK_ADD: f32 = 3.0;
+
+/// The dagger blade's own `attack_damage` ADD (jar
+/// `silentgear_parts/dagger_blade.json`).
+pub const DAGGER_BLADE_ATTACK_ADD: f32 = 2.0;
+
+/// The dagger blade's own `attack_damage` MULTIPLY_BASE (jar
+/// `silentgear_parts/dagger_blade.json`).
+pub const DAGGER_BLADE_ATTACK_MULTIPLY_BASE: f32 = -0.5;
+
+/// The sword blade's own `attack_speed` ADD (jar
+/// `silentgear_parts/sword_blade.json`).
+pub const SWORD_BLADE_SPEED_ADD: f32 = 1.6;
+
+/// The dagger blade's own `attack_speed` ADD (jar
+/// `silentgear_parts/dagger_blade.json`).
+pub const DAGGER_BLADE_SPEED_ADD: f32 = 2.8;
+
+/// The harvest tool heads' own attack modifiers (jar
+/// `silentgear_parts/<head>.json`), folded into the attack property pair after
+/// the materials' AVERAGE values exactly as the blades' above:
+/// `GearHelper.onAddAttackDamageModifier` / `onAddAttackSpeedModifier` run for
+/// every attacking item, and a harvest tool is one.
+const AXE_HEAD_ATTACK_ADD: f32 = 5.0;
+const AXE_HEAD_SPEED_ADD: f32 = 1.0;
+const PICKAXE_HEAD_ATTACK_ADD: f32 = 1.0;
+const PICKAXE_HEAD_SPEED_ADD: f32 = 1.2;
+const SHOVEL_HEAD_ATTACK_ADD: f32 = 1.5;
+const SHOVEL_HEAD_SPEED_ADD: f32 = 1.0;
+const HOE_HEAD_ATTACK_MULTIPLY_BASE: f32 = -1.0;
+const HOE_HEAD_SPEED_ADD: f32 = 3.0;
+const HAMMER_HEAD_ATTACK_ADD: f32 = 4.0;
+const HAMMER_HEAD_SPEED_ADD: f32 = 0.8;
+const EXCAVATOR_HEAD_ATTACK_ADD: f32 = 2.0;
+const EXCAVATOR_HEAD_SPEED_ADD: f32 = 1.0;
+const SICKLE_BLADE_ATTACK_ADD: f32 = 1.0;
+const SICKLE_BLADE_SPEED_ADD: f32 = 2.2;
+
+/// Folds a gear's attack property pair into `stats`: the main and rod
+/// materials' values plus the head part's own attack modifiers, in
+/// `NumberProperty.compute` order (AVERAGE, MULTIPLY_BASE, ADD). Upstream
+/// `GearHelper.onAddAttackDamageModifier` and `onAddAttackSpeedModifier` run
+/// for every attacking item (a melee weapon or a harvest tool).
+fn fold_attack(
+    stats: &mut GearStats,
+    parts: &[(PartType, Material)],
+    head_damage: &[Modifier],
+    head_speed: &[Modifier],
+) {
+    let main = parts
+        .iter()
+        .find(|(kind, _)| *kind == PartType::Main)
+        .map(|(_, material)| material.main)
+        .expect("the caller checked the main part");
+    let rod = parts
+        .iter()
+        .find(|(kind, _)| *kind == PartType::Rod)
+        .map(|(_, material)| material.rod)
+        .expect("the caller checked the rod part");
+    let mut attack = main.modifiers(Property::AttackDamage);
+    attack.extend(rod.modifiers(Property::AttackDamage));
+    attack.extend_from_slice(head_damage);
+    stats.attack_damage = round_stat(fold(0.0, &attack));
+    let mut speed = main.modifiers(Property::AttackSpeed);
+    speed.extend(rod.modifiers(Property::AttackSpeed));
+    speed.extend_from_slice(head_speed);
+    stats.attack_speed = round_stat(fold(0.0, &speed));
+}
+
+/// Assembles a melee weapon's stat block: the shared material fold
+/// ([`assemble`]) plus the blade part's own attack modifiers, folded in the
+/// jar's `NumberProperty.compute` order (AVERAGE, MULTIPLY_BASE, ADD). The
+/// speed fold is the same shape on `GearProperties.ATTACK_SPEED` (the jar's
+/// blades carry an ADD there; materials average their own value).
+fn assemble_melee(
+    parts: &[(PartType, Material)],
+    blade_damage: &[Modifier],
+    blade_speed: &[Modifier],
+) -> Result<GearStats, AssembleError> {
+    let mut stats = assemble(parts)?;
+    fold_attack(&mut stats, parts, blade_damage, blade_speed);
+    Ok(stats)
+}
+
+/// Assembles the sword's stat block: the material fold plus the sword
+/// blade's own attack ADD 3.0 (iron blade 5.0, diamond 6.0) and speed ADD
+/// 1.6 (the template's attack speed exactly).
+pub fn assemble_sword(parts: &[(PartType, Material)]) -> Result<GearStats, AssembleError> {
+    assemble_melee(
+        parts,
+        &[Modifier::new(SWORD_BLADE_ATTACK_ADD, Operation::Add)],
+        &[Modifier::new(SWORD_BLADE_SPEED_ADD, Operation::Add)],
+    )
+}
+
+/// Assembles the dagger's stat block: the material fold plus the dagger
+/// blade's own attack ADD 2.0 and MULTIPLY_BASE -0.5. The multiply applies
+/// to the material average before the add (iron blade 3.0, diamond 3.5),
+/// `NumberProperty.compute`'s operation order. Its speed ADD is 2.8.
+pub fn assemble_dagger(parts: &[(PartType, Material)]) -> Result<GearStats, AssembleError> {
+    assemble_melee(
+        parts,
+        &[
+            Modifier::new(DAGGER_BLADE_ATTACK_ADD, Operation::Add),
+            Modifier::new(DAGGER_BLADE_ATTACK_MULTIPLY_BASE, Operation::MultiplyBase),
+        ],
+        &[Modifier::new(DAGGER_BLADE_SPEED_ADD, Operation::Add)],
+    )
+}
+
+/// Assembles a harvest tool's stat block (pickaxe, axe, shovel, hoe): the
+/// shared material fold ([`assemble`]) plus the head part's own attack
+/// modifiers, which differ per gear type (jar
+/// `silentgear_parts/<head>.json`).
+pub fn assemble_harvest_tool(
+    parts: &[(PartType, Material)],
+    gear_type: &str,
+) -> Result<GearStats, AssembleError> {
+    let mut stats = assemble(parts)?;
+    let (damage, speed): (Vec<Modifier>, Vec<Modifier>) = match gear_type {
+        AXE => (
+            vec![Modifier::new(AXE_HEAD_ATTACK_ADD, Operation::Add)],
+            vec![Modifier::new(AXE_HEAD_SPEED_ADD, Operation::Add)],
+        ),
+        PICKAXE => (
+            vec![Modifier::new(PICKAXE_HEAD_ATTACK_ADD, Operation::Add)],
+            vec![Modifier::new(PICKAXE_HEAD_SPEED_ADD, Operation::Add)],
+        ),
+        SHOVEL => (
+            vec![Modifier::new(SHOVEL_HEAD_ATTACK_ADD, Operation::Add)],
+            vec![Modifier::new(SHOVEL_HEAD_SPEED_ADD, Operation::Add)],
+        ),
+        HOE => (
+            vec![Modifier::new(
+                HOE_HEAD_ATTACK_MULTIPLY_BASE,
+                Operation::MultiplyBase,
+            )],
+            vec![Modifier::new(HOE_HEAD_SPEED_ADD, Operation::Add)],
+        ),
+        _ => (Vec::new(), Vec::new()),
+    };
+    fold_attack(&mut stats, parts, &damage, &speed);
+    Ok(stats)
 }
 
 /// The helmet's armour-durability multiplier (`GearTypes.HELMET`:
@@ -2369,6 +3212,7 @@ pub fn assemble_elytra(wings: &Material, binding: &Material) -> Result<GearStats
         draw_speed: 0.0,
         ranged_damage: 0.0,
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: 0.0,
         projectile_accuracy: 0.0,
     })
@@ -2418,6 +3262,7 @@ pub fn assemble_shield(plate: &Material, rod: &Material) -> Result<GearStats, As
         draw_speed: 0.0,
         ranged_damage: 0.0,
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: 0.0,
         projectile_accuracy: 0.0,
     })
@@ -2482,6 +3327,7 @@ pub fn assemble_fishing_rod(
         draw_speed: 0.0,
         ranged_damage: 0.0,
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: 0.0,
         projectile_accuracy: 0.0,
     })
@@ -2492,7 +3338,8 @@ pub fn assemble_fishing_rod(
 /// TridentItem`): the harvest fold is the plain one — the jar's
 /// `trident_prongs` part carries **no** durability / harvest-speed /
 /// enchantment modifiers of its own (attack/draw/ranged ADDs only, on
-/// the projectile set the throw drivers read — see `notes.md`), and
+/// the attack and projectile sets the melee row and the throw drivers
+/// read alike — see `notes.md`), and
 /// `GearTypes.TRIDENT` sets no durability stat or multiplier. Iron
 /// folds to 250/6/14/iron, diamond to 1561/8/10/diamond, verified from
 /// the jar for this slice (the sickle's shape, not inherited blindly).
@@ -2509,16 +3356,20 @@ pub fn assemble_trident(prongs: &Material, rod: &Material) -> Result<GearStats, 
     if durability <= 0.0 {
         return Err(AssembleError::NoDurability);
     }
-    // The prongs part's own throw-set modifiers (jar
+    // The prongs part's own modifiers (jar
     // `silentgear_parts/trident_prongs.json`): draw ADD 1.0, ranged
-    // ADD 1.0, attack ADD 4.0. No projectile-speed modifier, and none
-    // on the harvest set above.
+    // ADD 1.0, attack ADD 4.0 damage / 1.1 speed. One ATTACK_DAMAGE
+    // property feeds both the melee attribute row and
+    // `GearTridentItem.getProjectileAttackDamage`, so the attack ADDs are
+    // folded once, here, and shared. None on the harvest set above.
     let mut draw_modifiers = modifiers(Property::DrawSpeed);
     draw_modifiers.push(Modifier::new(TRIDENT_PRONGS_DRAW_ADD, Operation::Add));
     let mut ranged_modifiers = modifiers(Property::RangedDamage);
     ranged_modifiers.push(Modifier::new(TRIDENT_PRONGS_RANGED_ADD, Operation::Add));
     let mut attack_modifiers = modifiers(Property::AttackDamage);
     attack_modifiers.push(Modifier::new(TRIDENT_PRONGS_ATTACK_ADD, Operation::Add));
+    let mut speed_modifiers = modifiers(Property::AttackSpeed);
+    speed_modifiers.push(Modifier::new(TRIDENT_PRONGS_SPEED_ADD, Operation::Add));
     Ok(GearStats {
         durability: durability as u32,
         harvest_speed: round_stat(fold(0.0, &modifiers(Property::HarvestSpeed))),
@@ -2530,6 +3381,7 @@ pub fn assemble_trident(prongs: &Material, rod: &Material) -> Result<GearStats, 
         draw_speed: round_stat(fold(0.0, &draw_modifiers)),
         ranged_damage: round_stat(fold(0.0, &ranged_modifiers)),
         attack_damage: round_stat(fold(0.0, &attack_modifiers)),
+        attack_speed: round_stat(fold(0.0, &speed_modifiers)),
         projectile_speed: round_stat(fold(0.0, &modifiers(Property::ProjectileSpeed))),
         projectile_accuracy: 0.0,
     })
@@ -2541,6 +3393,8 @@ const TRIDENT_PRONGS_DRAW_ADD: f32 = 1.0;
 const TRIDENT_PRONGS_RANGED_ADD: f32 = 1.0;
 /// The prongs part's own `attack_damage` modifier (ADD 4.0).
 const TRIDENT_PRONGS_ATTACK_ADD: f32 = 4.0;
+/// The prongs part's own `attack_speed` modifier (ADD 1.1).
+const TRIDENT_PRONGS_SPEED_ADD: f32 = 1.1;
 
 /// The trident's throw time in ticks for a folded draw speed:
 /// `floor(10 / draw_speed)`, a non-positive or non-finite speed
@@ -2641,6 +3495,7 @@ pub fn assemble_arrow(
         draw_speed: 0.0,
         ranged_damage: round_stat(fold(0.0, &modifiers(Property::RangedDamage))),
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: round_stat(fold(0.0, &modifiers(Property::ProjectileSpeed))),
         projectile_accuracy: round_stat(fold(0.0, &modifiers(Property::ProjectileAccuracy))),
     })
@@ -2697,15 +3552,23 @@ const EXCAVATOR_HEAD_ENCHANTMENT_MULTIPLY_BASE: f32 = -0.5;
 /// digger head's attack-only set: durability MULTIPLY_BASE 1.0,
 /// harvest_speed and enchantment_value MULTIPLY_BASE -0.5. Iron folds to
 /// 500/3/7/iron and diamond to 3122/4/5/diamond, not the pickaxe's
-/// 250/6/14 and 1561/8/10.
+/// 250/6/14 and 1561/8/10. Its attack pair is the head's own too
+/// (ADD 4.0 damage / ADD 0.8 speed, [`fold_attack`]).
 pub fn assemble_hammer(head: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
-    assemble_area_digger(
+    let mut stats = assemble_area_digger(
         head,
         rod,
         HAMMER_HEAD_DURABILITY_MULTIPLY_BASE,
         HAMMER_HEAD_HARVEST_MULTIPLY_BASE,
         HAMMER_HEAD_ENCHANTMENT_MULTIPLY_BASE,
-    )
+    )?;
+    fold_attack(
+        &mut stats,
+        &[(PartType::Main, *head), (PartType::Rod, *rod)],
+        &[Modifier::new(HAMMER_HEAD_ATTACK_ADD, Operation::Add)],
+        &[Modifier::new(HAMMER_HEAD_SPEED_ADD, Operation::Add)],
+    );
+    Ok(stats)
 }
 
 /// Assembles the excavator's stat block from its head (`main`) and rod
@@ -2715,18 +3578,25 @@ pub fn assemble_hammer(head: &Material, rod: &Material) -> Result<GearStats, Ass
 /// properties join the fold, and for the three folded stats they are
 /// identical in value and operation to the hammer head's: durability
 /// MULTIPLY_BASE 1.0, harvest_speed and enchantment_value
-/// MULTIPLY_BASE -0.5 (jar `silentgear_parts/excavator_head.json`; the
-/// head's attack ADDs differ from the hammer's and are not driven, as
-/// for every gear). Iron folds to 500/3/7/iron and diamond to
-/// 3122/4/5/diamond, not the shovel's 250/6/14 and 1561/8/10.
+/// MULTIPLY_BASE -0.5 (jar `silentgear_parts/excavator_head.json`; its
+/// attack pair is ADD 2.0 damage / ADD 1.0 speed, [`fold_attack`]). Iron
+/// folds to 500/3/7/iron and diamond to 3122/4/5/diamond, not the
+/// shovel's 250/6/14 and 1561/8/10.
 pub fn assemble_excavator(head: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
-    assemble_area_digger(
+    let mut stats = assemble_area_digger(
         head,
         rod,
         EXCAVATOR_HEAD_DURABILITY_MULTIPLY_BASE,
         EXCAVATOR_HEAD_HARVEST_MULTIPLY_BASE,
         EXCAVATOR_HEAD_ENCHANTMENT_MULTIPLY_BASE,
-    )
+    )?;
+    fold_attack(
+        &mut stats,
+        &[(PartType::Main, *head), (PartType::Rod, *rod)],
+        &[Modifier::new(EXCAVATOR_HEAD_ATTACK_ADD, Operation::Add)],
+        &[Modifier::new(EXCAVATOR_HEAD_SPEED_ADD, Operation::Add)],
+    );
+    Ok(stats)
 }
 
 /// Assembles the sickle's stat block from its blade (`main`) and rod
@@ -2734,11 +3604,20 @@ pub fn assemble_excavator(head: &Material, rod: &Material) -> Result<GearStats, 
 /// GearDiggerItem`, a `GearDiggerTool`) folding on the harvest property
 /// set like the pickaxe — and, unlike the hammer and excavator heads,
 /// the jar's `sickle_blade` part carries **no** durability /
-/// harvest-speed / enchantment modifiers of its own (attack ADDs only,
-/// not driven), so the fold is the plain one: iron 250/6/14/iron,
-/// diamond 1561/8/10/diamond (verified from the jar for this slice).
+/// harvest-speed / enchantment modifiers of its own, so the harvest fold
+/// is the plain one: iron 250/6/14/iron, diamond 1561/8/10/diamond
+/// (verified from the jar for this slice). Its attack pair is the blade's
+/// own (ADD 1.0 damage / ADD 2.2 speed, [`fold_attack`]).
 pub fn assemble_sickle(head: &Material, rod: &Material) -> Result<GearStats, AssembleError> {
-    assemble(&[(PartType::Main, *head), (PartType::Rod, *rod)])
+    let parts = [(PartType::Main, *head), (PartType::Rod, *rod)];
+    let mut stats = assemble(&parts)?;
+    fold_attack(
+        &mut stats,
+        &parts,
+        &[Modifier::new(SICKLE_BLADE_ATTACK_ADD, Operation::Add)],
+        &[Modifier::new(SICKLE_BLADE_SPEED_ADD, Operation::Add)],
+    );
+    Ok(stats)
 }
 
 /// The shear blades part's own `durability` modifier
@@ -2785,6 +3664,7 @@ pub fn assemble_shears(head: &Material, rod: &Material) -> Result<GearStats, Ass
         draw_speed: 0.0,
         ranged_damage: 0.0,
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: 0.0,
         projectile_accuracy: 0.0,
     })
@@ -2883,6 +3763,7 @@ fn assemble_ranged_weapon(
         draw_speed: round_stat(fold(0.0, &draw_modifiers)),
         ranged_damage: round_stat(fold(0.0, &ranged_modifiers)),
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: 0.0,
         projectile_accuracy: 0.0,
     })
@@ -3033,6 +3914,7 @@ fn assemble_area_digger(
         draw_speed: 0.0,
         ranged_damage: 0.0,
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: 0.0,
         projectile_accuracy: 0.0,
     })
@@ -3071,6 +3953,7 @@ fn assemble_armour(
         draw_speed: 0.0,
         ranged_damage: 0.0,
         attack_damage: 0.0,
+        attack_speed: 0.0,
         projectile_speed: 0.0,
         projectile_accuracy: 0.0,
     })
@@ -3208,6 +4091,10 @@ impl GearRecord {
                 Value::Double(f64::from(self.stats.attack_damage)),
             ),
             (
+                "attack_speed".to_owned(),
+                Value::Double(f64::from(self.stats.attack_speed)),
+            ),
+            (
                 "projectile_speed".to_owned(),
                 Value::Double(f64::from(self.stats.projectile_speed)),
             ),
@@ -3298,6 +4185,11 @@ impl GearRecord {
         let attack_damage = field("attack_damage")
             .and_then(Value::as_double)
             .unwrap_or(0.0) as f32;
+        // Attack speed is absent from records written before the speed
+        // fold; it reads as 0 there.
+        let attack_speed = field("attack_speed")
+            .and_then(Value::as_double)
+            .unwrap_or(0.0) as f32;
         let projectile_speed = field("projectile_speed")
             .and_then(Value::as_double)
             .unwrap_or(0.0) as f32;
@@ -3319,6 +4211,7 @@ impl GearRecord {
                 draw_speed,
                 ranged_damage,
                 attack_damage,
+                attack_speed,
                 projectile_speed,
                 projectile_accuracy,
             },
@@ -3564,6 +4457,22 @@ pub fn supported(record: &GearRecord) -> Result<(), AssembleError> {
     )]))
 }
 
+/// Whether `gear_type` is an attacking item, so assembly writes its folded
+/// attack rows: upstream `GearHelper.isAttackingItem` matches a melee weapon
+/// or a harvest tool. The trident is included although upstream's check misses
+/// it: `GearTypes.TRIDENT` is a HYBRID_WEAPON (a sibling of MELEE_WEAPON, not a
+/// child), yet it is a weapon in the ATTACK property group, so the folded
+/// attack pair is what its rows mean. Fixing that is the campaign's
+/// upstream-defect rule, not a deviation (see the attackfold-trident
+/// derivation). Its throw stays `blocked(...)` at this pin; the melee rows do
+/// not depend on the throw.
+pub fn is_attacking_gear(gear_type: &str) -> bool {
+    matches!(
+        gear_type,
+        AXE | PICKAXE | SHOVEL | HOE | HAMMER | EXCAVATOR | SICKLE | SWORD | DAGGER | TRIDENT
+    )
+}
+
 /// How far the gear's folded harvest speed stands from the item's fixed speed
 /// (`ITEM_STATS`, the iron template's 6.0): the `player_break_speed` hook
 /// multiplies the engine's destroy speed by this factor, which is exact when
@@ -3770,6 +4679,9 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
         HarvestTier::Wood => Some("#minecraft:incorrect_for_wooden_tool"),
         HarvestTier::Stone => Some("#minecraft:incorrect_for_stone_tool"),
         HarvestTier::Iron => Some("#minecraft:incorrect_for_iron_tool"),
+        // The jar's `incorrect_for_blaze_gold_tools.json` holds exactly
+        // `#minecraft:incorrect_for_iron_tool`, so blaze gold ranks with iron.
+        HarvestTier::BlazeGold => Some("#minecraft:incorrect_for_iron_tool"),
         HarvestTier::Diamond => Some("#minecraft:incorrect_for_diamond_tool"),
         HarvestTier::Gold => Some("#minecraft:incorrect_for_gold_tool"),
         HarvestTier::Netherite => Some("#minecraft:incorrect_for_netherite_tool"),
@@ -3839,7 +4751,98 @@ pub fn incorrect_tag(tier: HarvestTier) -> Option<&'static str> {
 /// `GearTridentItem extends TridentItem` (the jar) is no digger either —
 /// its only per-stack stat at this pin is the folded durability (its
 /// throw drivers are `blocked(...)` at this pin; see `notes.md`).
+/// The `minecraft:attribute_modifiers` rows a melee weapon's stack carries:
+/// the template's rows with the `minecraft:attack_damage` row's amount
+/// replaced by the gear's folded attack damage and the `minecraft:attack_speed`
+/// row's amount by the folded attack speed minus the player's base 4.0, or
+/// each row appended when the template has none. Upstream writes the folded
+/// attack as `Item.BASE_ATTACK_DAMAGE_ID`
+/// (`GearHelper.onAddAttackDamageModifier`) and the speed as
+/// `Item.BASE_ATTACK_SPEED_ID` (`GearHelper.onAddAttackSpeedModifier`), the
+/// ids the vanilla sword template already carries.
+pub fn attack_attribute_rows(
+    template: &[Value],
+    attack_damage: f32,
+    attack_speed: f32,
+) -> Vec<Value> {
+    let speed_amount = f64::from(attack_speed) - f64::from(BASE_ATTACK_SPEED);
+    let writes = [
+        (
+            "minecraft:attack_damage",
+            "minecraft:base_attack_damage",
+            f64::from(attack_damage),
+        ),
+        (
+            "minecraft:attack_speed",
+            "minecraft:base_attack_speed",
+            speed_amount,
+        ),
+    ];
+    let mut rows = template.to_vec();
+    for (kind, id, amount) in writes {
+        match rows.iter().position(|row| is_attribute_row(row, kind, id)) {
+            Some(index) => {
+                let Value::Compound(fields) = &mut rows[index] else {
+                    continue;
+                };
+                match fields.iter_mut().find(|(key, _)| key.as_str() == "amount") {
+                    Some((_, value)) => *value = Value::Double(amount),
+                    None => fields.push(("amount".to_owned(), Value::Double(amount))),
+                }
+            }
+            None => rows.push(Value::Compound(vec![
+                ("type".to_owned(), Value::Str(kind.to_owned())),
+                ("id".to_owned(), Value::Str(id.to_owned())),
+                ("amount".to_owned(), Value::Double(amount)),
+                ("operation".to_owned(), Value::Str("add_value".to_owned())),
+                ("slot".to_owned(), Value::Str("mainhand".to_owned())),
+            ])),
+        }
+    }
+    rows
+}
+
+/// The player's base attack speed (`Attributes.ATTACK_SPEED` base value).
+pub const BASE_ATTACK_SPEED: f32 = 4.0;
+
+/// Whether `row` is the attribute-modifier compound for `kind`/`id`.
+fn is_attribute_row(row: &Value, kind: &str, id: &str) -> bool {
+    let Value::Compound(fields) = row else {
+        return false;
+    };
+    fields
+        .iter()
+        .any(|(key, value)| match (key.as_str(), value) {
+            ("type", Value::Str(type_)) => type_.as_str() == kind,
+            ("id", Value::Str(id_)) => id_.as_str() == id,
+            _ => false,
+        })
+}
+
+/// The vanilla component patch assembly writes on the stack: the folded
+/// durability as `minecraft:max_damage`, the folded enchantment value as
+/// `minecraft:enchantable`, and the per-family entries below.
 pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
+    let mut patch = vanilla_tool_patch(record);
+    // Upstream `GearItem.construct` writes every folded property's vanilla
+    // component (`setGearDataComponentsFromProperties`), and
+    // `GearProperties.ENCHANTMENT_VALUE.addDataComponents` sets
+    // `DataComponents.ENCHANTABLE`. At this pin `Enchantments::enchantable_of`
+    // reads a stack's `minecraft:enchantable` patch before the item default and
+    // the enchanting menu's costs and selection go through it, so the assembled
+    // value is the stack's. The arrow keeps its empty patch (0.2.22: no
+    // damageable stack; its template carries no enchantable either).
+    if record.gear_type != ARROW {
+        let value = Value::Int(i64::from(record.stats.enchantment_value));
+        patch.push((
+            "minecraft:enchantable".to_owned(),
+            Value::Compound(vec![("value".to_owned(), value)]),
+        ));
+    }
+    patch
+}
+
+fn vanilla_tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
     if record.gear_type == ELYTRA {
         // Upstream `GearElytraItem.buildAttributes` is not the armour
         // branch: it reads the folded generic `armor` property and, when it
@@ -4024,6 +5027,881 @@ pub fn tool_patch(record: &GearRecord) -> Vec<(String, Value)> {
     ]
 }
 
+// ---------------------------------------------------------------------------
+// The crafting-station recipe types (gap 4): `silentgear:gear_crafting` and
+// `silentgear:compound_part`.
+//
+// The jar has no station block of its own: both are *crafting* recipe types
+// used at a vanilla crafting table (`data/silentgear/recipe/gear/*.json`,
+// `"type": "silentgear:gear_crafting"` / `"silentgear:compound_part"`). The
+// pin's `CraftingRecipeKind` lets a mod register its own crafting serializer,
+// so this model is the pure half: decode the jar's JSON, match the grid, fold
+// the compound part and assemble the gear. The glue in `lib.rs` owns the item
+// keys and the components.
+// ---------------------------------------------------------------------------
+
+/// A minimal JSON value: enough for the jar's recipe files (objects, arrays,
+/// strings, numbers, booleans, null). The runtime has no JSON dependency, and
+/// the crafting serializer receives the recipe file as text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Json {
+    /// The `null` literal.
+    Null,
+    /// The `true` literal.
+    True,
+    /// The `false` literal.
+    False,
+    /// A number (the recipe files use integers only).
+    Number(f64),
+    /// A string.
+    Str(String),
+    /// An array.
+    Array(Vec<Json>),
+    /// An object, keys in file order.
+    Object(Vec<(String, Json)>),
+}
+
+impl Json {
+    /// The value of an object key.
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Object(pairs) => pairs
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value),
+            _ => None,
+        }
+    }
+
+    /// The value as a string.
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Json::Str(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The value as an array.
+    pub fn as_array(&self) -> Option<&[Json]> {
+        match self {
+            Json::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    /// The value as a non-negative whole number.
+    pub fn as_u32(&self) -> Option<u32> {
+        match self {
+            Json::Number(number)
+                if *number >= 0.0 && number.fract() == 0.0 && *number <= f64::from(u32::MAX) =>
+            {
+                Some(*number as u32)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Parses one JSON document; `None` on any syntax error or trailing text.
+pub fn parse_json(text: &str) -> Option<Json> {
+    let mut parser = JsonParser {
+        bytes: text.as_bytes(),
+        at: 0,
+    };
+    let value = parser.value()?;
+    parser.whitespace();
+    (parser.at == parser.bytes.len()).then_some(value)
+}
+
+/// The byte cursor behind [`parse_json`].
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl JsonParser<'_> {
+    fn whitespace(&mut self) {
+        while matches!(
+            self.bytes.get(self.at).copied(),
+            Some(b' ' | b'\t' | b'\n' | b'\r')
+        ) {
+            self.at += 1;
+        }
+    }
+
+    fn eat(&mut self, byte: u8) -> bool {
+        self.whitespace();
+        if self.bytes.get(self.at).copied() == Some(byte) {
+            self.at += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn value(&mut self) -> Option<Json> {
+        self.whitespace();
+        match self.bytes.get(self.at).copied()? {
+            b'{' => self.object(),
+            b'[' => self.array(),
+            b'"' => self.string().map(Json::Str),
+            b't' => self.literal("true", Json::True),
+            b'f' => self.literal("false", Json::False),
+            b'n' => self.literal("null", Json::Null),
+            b'-' | b'0'..=b'9' => self.number(),
+            _ => None,
+        }
+    }
+
+    fn literal(&mut self, word: &str, value: Json) -> Option<Json> {
+        if self.bytes[self.at..].starts_with(word.as_bytes()) {
+            self.at += word.len();
+            Some(value)
+        } else {
+            None
+        }
+    }
+
+    fn number(&mut self) -> Option<Json> {
+        let start = self.at;
+        while matches!(
+            self.bytes.get(self.at).copied(),
+            Some(b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
+        ) {
+            self.at += 1;
+        }
+        std::str::from_utf8(&self.bytes[start..self.at])
+            .ok()?
+            .parse()
+            .ok()
+            .map(Json::Number)
+    }
+
+    fn string(&mut self) -> Option<String> {
+        if !self.eat(b'"') {
+            return None;
+        }
+        let mut out = String::new();
+        loop {
+            match self.bytes.get(self.at).copied()? {
+                b'"' => {
+                    self.at += 1;
+                    return Some(out);
+                }
+                b'\\' => {
+                    self.at += 1;
+                    match self.bytes.get(self.at).copied()? {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'n' => out.push('\n'),
+                        b't' => out.push('\t'),
+                        b'r' => out.push('\r'),
+                        b'b' => out.push('\u{8}'),
+                        b'f' => out.push('\u{c}'),
+                        b'u' => {
+                            let hex =
+                                std::str::from_utf8(self.bytes.get(self.at + 1..self.at + 5)?)
+                                    .ok()?;
+                            out.push(char::from_u32(u32::from_str_radix(hex, 16).ok()?)?);
+                            self.at += 4;
+                        }
+                        _ => return None,
+                    }
+                    self.at += 1;
+                }
+                byte if byte < 0x80 => {
+                    out.push(byte as char);
+                    self.at += 1;
+                }
+                byte => {
+                    let len = if byte & 0xE0 == 0xC0 {
+                        2
+                    } else if byte & 0xF0 == 0xE0 {
+                        3
+                    } else {
+                        4
+                    };
+                    out.push_str(
+                        std::str::from_utf8(self.bytes.get(self.at..self.at + len)?).ok()?,
+                    );
+                    self.at += len;
+                }
+            }
+        }
+    }
+
+    fn array(&mut self) -> Option<Json> {
+        if !self.eat(b'[') {
+            return None;
+        }
+        let mut items = Vec::new();
+        if self.eat(b']') {
+            return Some(Json::Array(items));
+        }
+        loop {
+            items.push(self.value()?);
+            if self.eat(b']') {
+                return Some(Json::Array(items));
+            }
+            if !self.eat(b',') {
+                return None;
+            }
+        }
+    }
+
+    fn object(&mut self) -> Option<Json> {
+        if !self.eat(b'{') {
+            return None;
+        }
+        let mut pairs = Vec::new();
+        if self.eat(b'}') {
+            return Some(Json::Object(pairs));
+        }
+        loop {
+            self.whitespace();
+            let key = self.string()?;
+            if !self.eat(b':') {
+                return None;
+            }
+            pairs.push((key, self.value()?));
+            if self.eat(b'}') {
+                return Some(Json::Object(pairs));
+            }
+            if !self.eat(b',') {
+                return None;
+            }
+        }
+    }
+}
+
+/// The two jar crafting recipe kinds this slice reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StationKind {
+    /// `silentgear:gear_crafting`: parts in, one gear out.
+    GearCrafting,
+    /// `silentgear:compound_part`: blueprint + materials in, one part out.
+    CompoundPart,
+}
+
+impl StationKind {
+    /// The kind a recipe file's `type` names, if it is one of these.
+    pub fn from_type(id: &str) -> Option<StationKind> {
+        match id {
+            "silentgear:gear_crafting" => Some(StationKind::GearCrafting),
+            "silentgear:compound_part" => Some(StationKind::CompoundPart),
+            _ => None,
+        }
+    }
+}
+
+/// One ingredient of a station recipe, as the jar writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StationIngredient {
+    /// `{"item": "<id>"}`: one exact item.
+    Item(String),
+    /// `{"type": "silentgear:part_type", "part_type": "<id>"}`: any part of that type.
+    PartType(String),
+    /// `{"type": "silentgear:blueprint", "gear_type": …, "part_type": …}`: a blueprint.
+    Blueprint {
+        /// The gear the blueprint makes (`silentgear:pickaxe`).
+        gear_type: String,
+        /// The part type the blueprint is for (`silentgear:main`).
+        part_type: String,
+    },
+    /// `{"type": "silentgear:material", …}`: a material item.
+    Material {
+        /// The gear the material is for.
+        gear_type: String,
+        /// The part type the material is for.
+        part_type: String,
+    },
+}
+
+/// A decoded `gear_crafting` / `compound_part` recipe.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StationRecipe {
+    /// Which jar recipe type this file is.
+    pub kind: StationKind,
+    /// The ingredients, in file order.
+    pub ingredients: Vec<StationIngredient>,
+    /// The result item id.
+    pub result: String,
+    /// The result count.
+    pub count: u32,
+}
+
+fn string_field(value: &Json, key: &str) -> Result<String, String> {
+    value
+        .get(key)
+        .and_then(Json::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("a station ingredient has no {key}"))
+}
+
+fn decode_ingredient(value: &Json) -> Result<StationIngredient, String> {
+    if let Some(item) = value.get("item").and_then(Json::as_str) {
+        return Ok(StationIngredient::Item(item.to_owned()));
+    }
+    let kind = value
+        .get("type")
+        .and_then(Json::as_str)
+        .ok_or_else(|| "a station ingredient names neither an item nor a type".to_owned())?;
+    match kind {
+        "silentgear:part_type" => Ok(StationIngredient::PartType(string_field(
+            value,
+            "part_type",
+        )?)),
+        "silentgear:blueprint" => Ok(StationIngredient::Blueprint {
+            gear_type: string_field(value, "gear_type")?,
+            part_type: string_field(value, "part_type")?,
+        }),
+        "silentgear:material" => Ok(StationIngredient::Material {
+            gear_type: string_field(value, "gear_type")?,
+            part_type: string_field(value, "part_type")?,
+        }),
+        other => Err(format!("unsupported station ingredient type {other}")),
+    }
+}
+
+/// Decodes one `gear_crafting` / `compound_part` recipe file (its `type`
+/// field already consumed by the caller or still present: it is ignored).
+pub fn decode_station_recipe(kind: StationKind, json: &str) -> Result<StationRecipe, String> {
+    let value = parse_json(json).ok_or_else(|| "the station recipe is not JSON".to_owned())?;
+    let ingredients = value
+        .get("ingredients")
+        .and_then(Json::as_array)
+        .ok_or_else(|| "the station recipe has no ingredients list".to_owned())?
+        .iter()
+        .map(decode_ingredient)
+        .collect::<Result<Vec<_>, _>>()?;
+    if ingredients.is_empty() {
+        return Err("the station recipe has an empty ingredients list".to_owned());
+    }
+    let result = value
+        .get("result")
+        .ok_or_else(|| "the station recipe has no result".to_owned())?;
+    let id = result
+        .get("id")
+        .and_then(Json::as_str)
+        .ok_or_else(|| "the station recipe's result has no id".to_owned())?
+        .to_owned();
+    let count = match result.get("count") {
+        Some(count) => count
+            .as_u32()
+            .ok_or_else(|| "the station recipe's result count is not a whole number".to_owned())?,
+        None => 1,
+    };
+    if !(1..=99).contains(&count) {
+        return Err("the station recipe's result count is outside 1..=99".to_owned());
+    }
+    Ok(StationRecipe {
+        kind,
+        ingredients,
+        result: id,
+        count,
+    })
+}
+
+/// What a crafted part carries in its `silentgear:part` component: the part
+/// type, the materials it folded and the folded numbers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartData {
+    /// The part type (`silentgear:main`).
+    pub part_type: String,
+    /// The material ids folded into it (`silentgear:iron`), in grid order.
+    pub materials: Vec<String>,
+    /// The folded durability.
+    pub durability: u32,
+    /// The folded harvest speed.
+    pub harvest_speed: f32,
+    /// The folded enchantment value.
+    pub enchantment_value: u32,
+    /// The highest folded harvest tier.
+    pub harvest_tier: HarvestTier,
+}
+
+impl PartData {
+    /// The part data's flat component pairs.
+    pub fn encode(&self) -> Vec<(String, Value)> {
+        vec![
+            ("part_type".to_owned(), Value::Str(self.part_type.clone())),
+            (
+                "materials".to_owned(),
+                Value::List(self.materials.iter().cloned().map(Value::Str).collect()),
+            ),
+            (
+                "durability".to_owned(),
+                Value::Int(i64::from(self.durability)),
+            ),
+            (
+                "harvest_speed".to_owned(),
+                Value::Double(f64::from(self.harvest_speed)),
+            ),
+            (
+                "enchantment_value".to_owned(),
+                Value::Int(i64::from(self.enchantment_value)),
+            ),
+            (
+                "harvest_tier".to_owned(),
+                Value::Str(self.harvest_tier.name().to_owned()),
+            ),
+        ]
+    }
+
+    /// Reads part data back from its flat component pairs.
+    pub fn decode(fields: &[(String, Value)]) -> Result<PartData, DecodeError> {
+        let field = |key: &str| {
+            fields
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value)
+        };
+        let part_type = field("part_type")
+            .ok_or(DecodeError::Missing("part_type"))?
+            .as_str()
+            .ok_or(DecodeError::WrongKind("part_type"))?
+            .to_owned();
+        let Value::List(entries) = field("materials").ok_or(DecodeError::Missing("materials"))?
+        else {
+            return Err(DecodeError::WrongKind("materials"));
+        };
+        let materials = entries
+            .iter()
+            .map(|entry| {
+                entry
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or(DecodeError::WrongKind("materials"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if materials.is_empty() {
+            return Err(DecodeError::Missing("materials"));
+        }
+        let durability = field("durability")
+            .ok_or(DecodeError::Missing("durability"))?
+            .as_int()
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or(DecodeError::WrongKind("durability"))?;
+        let harvest_speed = field("harvest_speed")
+            .ok_or(DecodeError::Missing("harvest_speed"))?
+            .as_double()
+            .ok_or(DecodeError::WrongKind("harvest_speed"))? as f32;
+        let enchantment_value = field("enchantment_value")
+            .ok_or(DecodeError::Missing("enchantment_value"))?
+            .as_int()
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or(DecodeError::WrongKind("enchantment_value"))?;
+        let harvest_tier = field("harvest_tier")
+            .ok_or(DecodeError::Missing("harvest_tier"))?
+            .as_str()
+            .and_then(HarvestTier::from_name)
+            .ok_or(DecodeError::WrongKind("harvest_tier"))?;
+        Ok(PartData {
+            part_type,
+            materials,
+            durability,
+            harvest_speed,
+            enchantment_value,
+            harvest_tier,
+        })
+    }
+}
+
+/// One grid cell as a station recipe sees it: the item id and the part data
+/// that item carries, if any.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GridItem {
+    /// The item id (`silentgear:pickaxe_head`).
+    pub item: String,
+    /// The `silentgear:part` component's data.
+    pub part: Option<PartData>,
+}
+
+impl GridItem {
+    /// A cell with an item id and optional part data.
+    pub fn new(item: &str, part: Option<PartData>) -> GridItem {
+        GridItem {
+            item: item.to_owned(),
+            part,
+        }
+    }
+
+    /// The part type the cell is, from its component or its item id.
+    pub fn part_type(&self) -> Option<String> {
+        self.part
+            .as_ref()
+            .map(|part| part.part_type.clone())
+            .or_else(|| item_part_type(&self.item).map(str::to_owned))
+    }
+
+    /// The materials the cell carries.
+    pub fn materials(&self) -> Vec<String> {
+        self.part
+            .as_ref()
+            .map(|part| part.materials.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// The part type a carried part item is, by its id, when no
+/// `silentgear:part` component says otherwise. Only the ids this port carries
+/// are named; a component is authoritative.
+pub fn item_part_type(item: &str) -> Option<&'static str> {
+    match item {
+        "silentgear:rod" => Some("silentgear:rod"),
+        "silentgear:cord" => Some("silentgear:cord"),
+        "silentgear:fletching" => Some("silentgear:fletching"),
+        "silentgear:lining" => Some("silentgear:lining"),
+        "silentgear:binding" => Some("silentgear:binding"),
+        _ if item.starts_with("silentgear:")
+            && (item.ends_with("_head")
+                || item.ends_with("_blade")
+                || item.ends_with("_plates")
+                || item.ends_with("_prongs")
+                || item.ends_with("_limbs")
+                || item.ends_with("_wings")
+                || item.ends_with("_reel_and_hook")
+                || item.ends_with("_plate")) =>
+        {
+            Some("silentgear:main")
+        }
+        _ => None,
+    }
+}
+
+/// The gear a blueprint item makes, from its id: `silentgear:pickaxe_blueprint`
+/// -> `silentgear:pickaxe` (the jar registers one blueprint item per gear).
+pub fn blueprint_gear_type(item: &str) -> Option<String> {
+    let path = item
+        .strip_prefix("silentgear:")?
+        .strip_suffix("_blueprint")?;
+    (!path.is_empty()).then(|| format!("silentgear:{path}"))
+}
+
+/// The material a vanilla item stands for: the jar's `crafting.ingredient`
+/// per material, mapped to the items those tags hold. 26.3 carries no `c:`
+/// tags, so tag membership is spelled here: `c:ingots/iron` -> iron ingot,
+/// `c:ingots/gold` -> gold ingot, `c:gems/diamond` -> diamond,
+/// `c:cobblestones` -> cobblestone, `minecraft:planks` -> any planks,
+/// `minecraft:flint` -> flint.
+pub fn material_source(item: &str) -> Option<&'static str> {
+    match item {
+        "minecraft:iron_ingot" => Some("iron"),
+        "minecraft:gold_ingot" => Some("gold"),
+        "minecraft:diamond" => Some("diamond"),
+        "minecraft:flint" => Some("flint"),
+        "minecraft:cobblestone" => Some("stone"),
+        _ if item.ends_with("_planks") => Some("wood"),
+        _ => None,
+    }
+}
+
+/// Whether one ingredient accepts one grid cell.
+pub fn ingredient_matches(ingredient: &StationIngredient, item: &GridItem) -> bool {
+    match ingredient {
+        StationIngredient::Item(id) => &item.item == id,
+        StationIngredient::PartType(part) => item.part_type().as_deref() == Some(part.as_str()),
+        StationIngredient::Blueprint { gear_type, .. } => {
+            blueprint_gear_type(&item.item).as_deref() == Some(gear_type.as_str())
+        }
+        StationIngredient::Material { .. } => material_source(&item.item).is_some(),
+    }
+}
+
+/// Assigns every non-empty grid cell to exactly one ingredient. Returns the
+/// cell index of each ingredient (in file order), or None when the grid is not
+/// exactly the recipe's multiset.
+pub fn match_recipe(recipe: &StationRecipe, grid: &[Option<GridItem>]) -> Option<Vec<usize>> {
+    let filled: Vec<usize> = grid
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| cell.is_some())
+        .map(|(index, _)| index)
+        .collect();
+    if filled.len() != recipe.ingredients.len() {
+        return None;
+    }
+    let mut used = vec![false; recipe.ingredients.len()];
+    let mut assignment = vec![usize::MAX; recipe.ingredients.len()];
+    fn walk(
+        ingredients: &[StationIngredient],
+        grid: &[Option<GridItem>],
+        filled: &[usize],
+        at: usize,
+        used: &mut [bool],
+        assignment: &mut [usize],
+    ) -> bool {
+        if at == filled.len() {
+            return true;
+        }
+        let cell = filled[at];
+        let Some(item) = grid[cell].as_ref() else {
+            return false;
+        };
+        for (index, ingredient) in ingredients.iter().enumerate() {
+            if used[index] || !ingredient_matches(ingredient, item) {
+                continue;
+            }
+            used[index] = true;
+            assignment[index] = cell;
+            if walk(ingredients, grid, filled, at + 1, used, assignment) {
+                return true;
+            }
+            used[index] = false;
+        }
+        false
+    }
+    walk(
+        &recipe.ingredients,
+        grid,
+        &filled,
+        0,
+        &mut used,
+        &mut assignment,
+    )
+    .then_some(assignment)
+}
+
+fn part_stats_of(material: &Material, part: PartType) -> PartStats {
+    match part {
+        PartType::Main => material.main,
+        PartType::Rod => material.rod,
+        PartType::Lining => material.lining,
+        PartType::Binding => material.binding,
+        PartType::Cord => material.cord,
+        PartType::Fletching => material.fletching,
+    }
+}
+
+fn trim_stat(value: f32) -> f32 {
+    (value * 10_000.0).round() / 10_000.0
+}
+
+/// Folds the materials of a compound part into the part's data, exactly as
+/// `NumberProperty.compute` folds a gear's properties: every material's
+/// modifiers for the part type enter one fold per property.
+pub fn fold_part(materials: &[String], part_type: &str) -> Option<PartData> {
+    let part = PartType::from_id(part_type)?;
+    let table: Vec<Material> = materials
+        .iter()
+        .map(|id| {
+            let short = id.strip_prefix("silentgear:").unwrap_or(id.as_str());
+            material(short).ok_or_else(|| format!("unknown material {id}"))
+        })
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let modifiers = |property: Property| {
+        table
+            .iter()
+            .flat_map(|material| part_stats_of(material, part).modifiers(property))
+            .collect::<Vec<_>>()
+    };
+    let durability = trim_stat(fold(0.0, &modifiers(Property::Durability)));
+    let harvest_speed = trim_stat(fold(0.0, &modifiers(Property::HarvestSpeed)));
+    let enchantment_value = trim_stat(fold(0.0, &modifiers(Property::EnchantmentValue)));
+    let harvest_tier = table
+        .iter()
+        .filter_map(|material| part_stats_of(material, part).harvest_tier)
+        .max()
+        .unwrap_or(HarvestTier::Zero);
+    Some(PartData {
+        part_type: part_type.to_owned(),
+        materials: materials.to_vec(),
+        durability: durability.round() as u32,
+        harvest_speed,
+        enchantment_value: enchantment_value.round() as u32,
+        harvest_tier,
+    })
+}
+
+/// Crafts a compound part from a matched grid: the blueprint fixes the part
+/// type and every material cell folds into the result.
+pub fn compound_part(recipe: &StationRecipe, grid: &[Option<GridItem>]) -> Option<PartData> {
+    if recipe.kind != StationKind::CompoundPart {
+        return None;
+    }
+    let assignment = match_recipe(recipe, grid)?;
+    let mut materials: Vec<String> = Vec::new();
+    let mut part_type: Option<String> = None;
+    for (ingredient, &cell) in recipe.ingredients.iter().zip(&assignment) {
+        let item = grid.get(cell)?.as_ref()?;
+        match ingredient {
+            StationIngredient::Blueprint {
+                part_type: blueprint_part,
+                ..
+            } => part_type = Some(blueprint_part.clone()),
+            StationIngredient::Material { .. } => {
+                let carried = item.materials();
+                if carried.is_empty() {
+                    let source = material_source(&item.item)?;
+                    materials.push(format!("silentgear:{source}"));
+                } else {
+                    materials.extend(carried);
+                }
+            }
+            _ => {}
+        }
+    }
+    let part_type = part_type?;
+    fold_part(&materials, &part_type)
+}
+
+/// The PartStats a crafted part stands for when it is folded into a gear. A
+/// folded zero contributes nothing (the jar writes no property key rather than
+/// a zero average for it), so only non-zero values become modifiers.
+fn part_stats(part: &PartData) -> PartStats {
+    let average = |value: f32| (value != 0.0).then(|| Modifier::average(value));
+    PartStats {
+        durability: average(part.durability as f32),
+        harvest_speed: average(part.harvest_speed),
+        enchantment_value: average(part.enchantment_value as f32),
+        harvest_tier: Some(part.harvest_tier),
+        ..PartStats::DEFAULT
+    }
+}
+
+/// The Material a crafted part contributes to the gear fold. A part made of
+/// one material (every proven station leg is uniform) stands for that
+/// material's own section, so its operations survive the round trip - the
+/// string cord's draw MULTIPLY_BASE included, which a folded average would
+/// lose. A part with no material list, or a genuinely mixed one, keeps the
+/// folded readback as one average (the existing approximation; no mixed leg
+/// is proven).
+fn part_material(part: &PartData) -> Material {
+    let mut synthetic = Material {
+        id: "compound",
+        main: PartStats::DEFAULT,
+        rod: PartStats::DEFAULT,
+        lining: PartStats::DEFAULT,
+        binding: PartStats::DEFAULT,
+        cord: PartStats::DEFAULT,
+        fletching: PartStats::DEFAULT,
+    };
+    let Some(kind) = PartType::from_id(&part.part_type) else {
+        return synthetic;
+    };
+    let uniform = part
+        .materials
+        .first()
+        .filter(|first| part.materials.iter().all(|other| other == *first));
+    let stats = uniform
+        .and_then(|id| material(id.strip_prefix("silentgear:").unwrap_or(id)))
+        .map(|source| match kind {
+            PartType::Main => source.main,
+            PartType::Rod => source.rod,
+            PartType::Lining => source.lining,
+            PartType::Binding => source.binding,
+            PartType::Cord => source.cord,
+            PartType::Fletching => source.fletching,
+        })
+        .unwrap_or_else(|| part_stats(part));
+    // The part type decides which slot the stats stand for, exactly as a real
+    // material file has a section per part type.
+    match kind {
+        PartType::Main => synthetic.main = stats,
+        PartType::Rod => synthetic.rod = stats,
+        PartType::Lining => synthetic.lining = stats,
+        PartType::Binding => synthetic.binding = stats,
+        PartType::Cord => synthetic.cord = stats,
+        PartType::Fletching => synthetic.fletching = stats,
+    }
+    synthetic
+}
+
+/// A bare part item's data when the stack carries no `silentgear:part`
+/// component: the rod item is the jar's wood rod, the cord item the jar's
+/// string cord and the lining item the jar's leather lining (the only
+/// materials this port carries for those part types); any other bare part
+/// contributes no material (its part type alone).
+fn bare_part(kind: PartType) -> PartData {
+    PartData {
+        part_type: kind.id().to_owned(),
+        materials: match kind {
+            PartType::Rod => vec!["silentgear:wood".to_owned()],
+            PartType::Cord => vec!["silentgear:string".to_owned()],
+            PartType::Lining => vec!["silentgear:leather".to_owned()],
+            _ => Vec::new(),
+        },
+        durability: 0,
+        harvest_speed: 0.0,
+        enchantment_value: 0,
+        harvest_tier: HarvestTier::Zero,
+    }
+}
+
+/// The gear a set of parts builds, through the same fold the
+/// `/silentgear assemble` command uses: every gear type this port supports
+/// reads its own assembly (a sword its blade fold, a helmet its armour fold,
+/// a bow its ranged fold), so a station recipe and the command build the same
+/// record. `parts` carries one material per part type in the grid (main, rod,
+/// lining, binding, cord, fletching); a part a fold needs but the grid lacks
+/// is [`AssembleError::MissingPart`].
+pub fn assemble_for_gear(
+    gear_type: &str,
+    parts: &[(PartType, Material)],
+) -> Result<GearStats, AssembleError> {
+    let part = |kind: PartType| {
+        parts
+            .iter()
+            .find(|(other, _)| *other == kind)
+            .map(|(_, material)| *material)
+            .ok_or(AssembleError::MissingPart(kind))
+    };
+    let main = part(PartType::Main)?;
+    match gear_type {
+        HELMET => assemble_helmet(&main, &part(PartType::Lining)?),
+        CHESTPLATE => assemble_chestplate(&main, &part(PartType::Lining)?),
+        LEGGINGS => assemble_leggings(&main, &part(PartType::Lining)?),
+        BOOTS => assemble_boots(&main, &part(PartType::Lining)?),
+        ELYTRA => assemble_elytra(&main, &part(PartType::Binding)?),
+        HAMMER => assemble_hammer(&main, &part(PartType::Rod)?),
+        EXCAVATOR => assemble_excavator(&main, &part(PartType::Rod)?),
+        SICKLE => assemble_sickle(&main, &part(PartType::Rod)?),
+        SHEARS => assemble_shears(&main, &part(PartType::Rod)?),
+        BOW => assemble_bow(&main, &part(PartType::Rod)?, &part(PartType::Cord)?),
+        CROSSBOW => assemble_crossbow(&main, &part(PartType::Rod)?, &part(PartType::Cord)?),
+        SHIELD => assemble_shield(&main, &part(PartType::Rod)?),
+        FISHING_ROD => assemble_fishing_rod(&main, &part(PartType::Rod)?, &part(PartType::Cord)?),
+        TRIDENT => assemble_trident(&main, &part(PartType::Rod)?),
+        ARROW => assemble_arrow(&main, &part(PartType::Rod)?, &part(PartType::Fletching)?),
+        SWORD => assemble_sword(parts),
+        DAGGER => assemble_dagger(parts),
+        _ => assemble_harvest_tool(parts, gear_type),
+    }
+}
+
+/// Assembles a gear from a matched `gear_crafting` grid through
+/// [`assemble_for_gear`]: the grid's main part (a crafted head, blade, plates
+/// or limbs carrying its folded `silentgear:part`) and its second/third parts
+/// (rod, lining, binding, cord, fletching) build the same record the command
+/// does, for every gear type this port supports.
+pub fn station_gear(recipe: &StationRecipe, grid: &[Option<GridItem>]) -> Option<GearRecord> {
+    if recipe.kind != StationKind::GearCrafting {
+        return None;
+    }
+    let assignment = match_recipe(recipe, grid)?;
+    let mut fold_parts: Vec<(PartType, Material)> = Vec::new();
+    let mut record_parts: Vec<(PartType, String)> = Vec::new();
+    for &cell in &assignment {
+        let item = grid.get(cell)?.as_ref()?;
+        let Some(kind) = item.part_type().as_deref().and_then(PartType::from_id) else {
+            continue;
+        };
+        let data = item.part.clone().unwrap_or_else(|| bare_part(kind));
+        record_parts.push((kind, data.materials.first().cloned().unwrap_or_default()));
+        fold_parts.push((kind, part_material(&data)));
+    }
+    let stats = assemble_for_gear(&recipe.result, &fold_parts).ok()?;
+    let record = GearRecord {
+        gear_type: recipe.result.clone(),
+        parts: record_parts,
+        stats,
+    };
+    supported(&record).ok()?;
+    Some(record)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4152,6 +6030,55 @@ mod tests {
             ],
             stats: assemble(&parts(head, rod)).expect("assembles"),
         }
+    }
+
+    /// The `value` of a `minecraft:enchantable` patch entry, if present.
+    fn patch_enchantable(patch: &[(String, Value)]) -> Option<i64> {
+        let value = patch
+            .iter()
+            .find(|(name, _)| name == "minecraft:enchantable")
+            .map(|(_, value)| value)?;
+        let Value::Compound(fields) = value else {
+            return None;
+        };
+        fields
+            .iter()
+            .find_map(|(key, value)| match (key.as_str(), value) {
+                ("value", Value::Int(n)) => Some(*n),
+                _ => None,
+            })
+    }
+
+    #[test]
+    fn the_enchantable_patch_is_the_folded_value() {
+        // Upstream `setGearDataComponentsFromProperties` writes
+        // `DataComponents.ENCHANTABLE` from the folded `enchantment_value`
+        // (FINDINGS.md); the pin reads a stack's component before the item
+        // default (`Enchantments::enchantable_of`), so the assembled value is
+        // what the table must see. Iron 14, diamond 10: the differential is 4.
+        assert_eq!(
+            patch_enchantable(&tool_patch(&record("iron", "wood"))),
+            Some(14)
+        );
+        assert_eq!(
+            patch_enchantable(&tool_patch(&record("diamond", "wood"))),
+            Some(10)
+        );
+    }
+
+    #[test]
+    fn every_gear_patch_carries_its_enchantable() {
+        // Armour (template 9) and the trident (template 1) take the same
+        // folded value: the patch, not the declared template, is the
+        // stack's answer.
+        assert_eq!(
+            patch_enchantable(&tool_patch(&helmet_record("diamond", "leather"))),
+            Some(10)
+        );
+        assert_eq!(
+            patch_enchantable(&tool_patch(&trident_record("diamond", "wood"))),
+            Some(10)
+        );
     }
 
     #[test]
@@ -4345,13 +6272,14 @@ mod tests {
         let patch = tool_patch(&diamond_sword);
         assert_eq!(
             patch.len(),
-            1,
-            "the sword patch is max_damage only: {patch:?}"
+            2,
+            "the sword patch is max_damage + enchantable: {patch:?}"
         );
         assert_eq!(
             patch[0],
             ("minecraft:max_damage".to_owned(), Value::Int(1561))
         );
+        assert_eq!(patch_enchantable(&patch), Some(10));
     }
 
     #[test]
@@ -4396,13 +6324,14 @@ mod tests {
         let patch = tool_patch(&diamond_dagger);
         assert_eq!(
             patch.len(),
-            1,
-            "the dagger patch is max_damage only: {patch:?}"
+            2,
+            "the dagger patch is max_damage + enchantable: {patch:?}"
         );
         assert_eq!(
             patch[0],
             ("minecraft:max_damage".to_owned(), Value::Int(1561))
         );
+        assert_eq!(patch_enchantable(&patch), Some(10));
     }
 
     #[test]
@@ -4415,6 +6344,387 @@ mod tests {
         assert!((speed_factor(&diamond_dagger) - 1.0).abs() < 1e-6);
         assert!((rescaled_speed(&diamond_dagger, 15.0) - 15.0).abs() < 1e-4);
         assert!((rescaled_speed(&diamond_dagger, 1.5) - 1.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_sword_and_dagger_fold_their_blades_attack() {
+        // The jar's blade properties on top of the material's AVERAGE attack:
+        // sword_blade ADD 3.0; dagger_blade ADD 2.0 and MULTIPLY_BASE -0.5.
+        // `NumberProperty.compute`'s order makes the dagger
+        // 2.0 -> 2.0 + 2.0 * -0.5 = 1.0 -> + 2.0 = 3.0, not the naive
+        // (2.0 + 2.0) * 0.5 = 2.0.
+        let iron_sword = assemble_sword(&parts("iron", "wood")).expect("the iron sword assembles");
+        assert!(
+            (iron_sword.attack_damage - 5.0).abs() < 1e-4,
+            "iron sword attack {}",
+            iron_sword.attack_damage
+        );
+        assert_eq!(iron_sword.durability, 250);
+        let diamond_sword =
+            assemble_sword(&parts("diamond", "wood")).expect("the diamond sword assembles");
+        assert!(
+            (diamond_sword.attack_damage - 6.0).abs() < 1e-4,
+            "diamond sword attack {}",
+            diamond_sword.attack_damage
+        );
+        let iron_dagger =
+            assemble_dagger(&parts("iron", "wood")).expect("the iron dagger assembles");
+        assert!(
+            (iron_dagger.attack_damage - 3.0).abs() < 1e-4,
+            "iron dagger attack {}",
+            iron_dagger.attack_damage
+        );
+        let diamond_dagger =
+            assemble_dagger(&parts("diamond", "wood")).expect("the diamond dagger assembles");
+        assert!(
+            (diamond_dagger.attack_damage - 3.5).abs() < 1e-4,
+            "diamond dagger attack {}",
+            diamond_dagger.attack_damage
+        );
+    }
+
+    #[test]
+    fn a_sword_and_dagger_fold_their_blades_attack_speed() {
+        // The jar's blade speed properties on top of the material's AVERAGE
+        // speed: sword_blade ADD 1.6, dagger_blade ADD 2.8
+        // (`NumberProperty.compute` order: AVERAGE then ADD). Iron and
+        // diamond main carry attack_speed 0.0; lumium main 0.2, so it is the
+        // material term's witness (sword 1.8, dagger 3.0).
+        let iron_sword = assemble_sword(&parts("iron", "wood")).expect("the iron sword assembles");
+        assert!(
+            (iron_sword.attack_speed - 1.6).abs() < 1e-4,
+            "iron sword attack speed {}",
+            iron_sword.attack_speed
+        );
+        let diamond_sword =
+            assemble_sword(&parts("diamond", "wood")).expect("the diamond sword assembles");
+        assert!(
+            (diamond_sword.attack_speed - 1.6).abs() < 1e-4,
+            "diamond sword attack speed {}",
+            diamond_sword.attack_speed
+        );
+        let iron_dagger =
+            assemble_dagger(&parts("iron", "wood")).expect("the iron dagger assembles");
+        assert!(
+            (iron_dagger.attack_speed - 2.8).abs() < 1e-4,
+            "iron dagger attack speed {}",
+            iron_dagger.attack_speed
+        );
+        let diamond_dagger =
+            assemble_dagger(&parts("diamond", "wood")).expect("the diamond dagger assembles");
+        assert!(
+            (diamond_dagger.attack_speed - 2.8).abs() < 1e-4,
+            "diamond dagger attack speed {}",
+            diamond_dagger.attack_speed
+        );
+        let lumium_sword =
+            assemble_sword(&parts("lumium", "wood")).expect("the lumium sword assembles");
+        assert!(
+            (lumium_sword.attack_speed - 1.8).abs() < 1e-4,
+            "lumium sword attack speed {} (the material's 0.2 AVERAGE)",
+            lumium_sword.attack_speed
+        );
+        let lumium_dagger =
+            assemble_dagger(&parts("lumium", "wood")).expect("the lumium dagger assembles");
+        assert!(
+            (lumium_dagger.attack_speed - 3.0).abs() < 1e-4,
+            "lumium dagger attack speed {}",
+            lumium_dagger.attack_speed
+        );
+    }
+
+    /// A harvest tool assembled from `head` + wood, whichever assembler its
+    /// gear type uses (the plain diggers, hammer, excavator, sickle).
+    fn attacking_tool(gear: &str, head: &str) -> GearStats {
+        let head = material(head).expect("head material");
+        let rod = material("wood").expect("rod material");
+        let stats = match gear {
+            HAMMER => assemble_hammer(&head, &rod),
+            EXCAVATOR => assemble_excavator(&head, &rod),
+            SICKLE => assemble_sickle(&head, &rod),
+            _ => assemble_harvest_tool(&[(PartType::Main, head), (PartType::Rod, rod)], gear),
+        };
+        stats.expect("the harvest tool assembles")
+    }
+
+    #[test]
+    fn a_harvest_tool_folds_its_heads_attack() {
+        // Every harvest tool is an attacking item upstream
+        // (`GearHelper.isAttackingItem` matches HARVEST_TOOL), so the head
+        // part's own `attack_damage` property joins the material AVERAGE
+        // fold: axe_head ADD 5.0, pickaxe_head ADD 1.0, shovel_head ADD 1.5,
+        // hoe_head MULTIPLY_BASE -1.0, hammer_head ADD 4.0,
+        // excavator_head ADD 2.0, sickle_blade ADD 1.0 (jar
+        // silentgear_parts/*.json). Iron main averages 2.0, diamond 3.0.
+        for (gear, iron, diamond) in [
+            (AXE, 7.0, 8.0),
+            (PICKAXE, 3.0, 4.0),
+            (SHOVEL, 3.5, 4.5),
+            (HOE, 0.0, 0.0),
+            (HAMMER, 6.0, 7.0),
+            (EXCAVATOR, 4.0, 5.0),
+            (SICKLE, 3.0, 4.0),
+        ] {
+            let got_iron = attacking_tool(gear, "iron");
+            assert!(
+                (got_iron.attack_damage - iron).abs() < 1e-4,
+                "{gear} iron attack {} != {iron}",
+                got_iron.attack_damage
+            );
+            let got_diamond = attacking_tool(gear, "diamond");
+            assert!(
+                (got_diamond.attack_damage - diamond).abs() < 1e-4,
+                "{gear} diamond attack {} != {diamond}",
+                got_diamond.attack_damage
+            );
+        }
+        // The hoe's MULTIPLY_BASE -1.0 zeroes either material's damage; the
+        // lumium axe keeps the material term visible above the axe head alone.
+        let lumium_axe = attacking_tool(AXE, "lumium");
+        assert!(
+            (lumium_axe.attack_damage - 9.0).abs() < 1e-4,
+            "lumium axe attack {}",
+            lumium_axe.attack_damage
+        );
+    }
+
+    #[test]
+    fn a_harvest_tool_folds_its_heads_attack_speed() {
+        // The same head properties on `GearProperties.ATTACK_SPEED`:
+        // axe_head ADD 1.0, pickaxe_head ADD 1.2, shovel_head ADD 1.0,
+        // hoe_head ADD 3.0, hammer_head ADD 0.8, excavator_head ADD 1.0,
+        // sickle_blade ADD 2.2.
+        for (gear, speed) in [
+            (AXE, 1.0),
+            (PICKAXE, 1.2),
+            (SHOVEL, 1.0),
+            (HOE, 3.0),
+            (HAMMER, 0.8),
+            (EXCAVATOR, 1.0),
+            (SICKLE, 2.2),
+        ] {
+            let got = attacking_tool(gear, "iron");
+            assert!(
+                (got.attack_speed - speed).abs() < 1e-4,
+                "{gear} attack speed {} != {speed}",
+                got.attack_speed
+            );
+        }
+        // lumium main carries attack_speed 0.2 AVERAGE after the axe's 1.0.
+        let lumium_axe = attacking_tool(AXE, "lumium");
+        assert!(
+            (lumium_axe.attack_speed - 1.2).abs() < 1e-4,
+            "lumium axe attack speed {}",
+            lumium_axe.attack_speed
+        );
+    }
+
+    #[test]
+    fn the_attack_speed_row_is_written_at_the_folded_value_minus_four() {
+        // `GearHelper.onAddAttackSpeedModifier` writes `value - 4.0` at
+        // `minecraft:base_attack_speed` (the player's base attack speed is
+        // 4.0), so the sword's folded 1.6 is the template's -2.4 and the
+        // dagger's 2.8 is -1.2.
+        let row = |kind: &str, id: &str, amount: f64| {
+            Value::Compound(vec![
+                ("type".to_owned(), Value::Str(kind.to_owned())),
+                ("id".to_owned(), Value::Str(id.to_owned())),
+                ("amount".to_owned(), Value::Double(amount)),
+                ("operation".to_owned(), Value::Str("add_value".to_owned())),
+                ("slot".to_owned(), Value::Str("mainhand".to_owned())),
+            ])
+        };
+        let template = vec![
+            row(
+                "minecraft:attack_damage",
+                "minecraft:base_attack_damage",
+                5.0,
+            ),
+            row(
+                "minecraft:attack_speed",
+                "minecraft:base_attack_speed",
+                -2.4,
+            ),
+        ];
+        let amount = |rows: &[Value], id: &str| {
+            rows.iter()
+                .find_map(|row| match row {
+                    Value::Compound(fields)
+                        if fields.iter().any(|(key, value)| {
+                            key == "id" && *value == Value::Str(id.to_owned())
+                        }) =>
+                    {
+                        fields
+                            .iter()
+                            .find_map(|(key, value)| match (key.as_str(), value) {
+                                ("amount", Value::Double(amount)) => Some(*amount),
+                                _ => None,
+                            })
+                    }
+                    _ => None,
+                })
+                .expect("the row is present")
+        };
+        // The amounts carry the f32 fold's f64 expansion
+        // (-2.399999976158142, not -2.4), so they compare with a tolerance.
+        let close = |rows: &[Value], id: &str, expected: f64| {
+            let got = amount(rows, id);
+            assert!((got - expected).abs() < 1e-4, "{id}: {got} != {expected}");
+        };
+        let sword = attack_attribute_rows(&template, 5.0, 1.6);
+        assert_eq!(sword.len(), 2, "one row per template row: {sword:?}");
+        close(&sword, "minecraft:base_attack_damage", 5.0);
+        close(&sword, "minecraft:base_attack_speed", -2.4);
+        let dagger = attack_attribute_rows(&template, 3.0, 2.8);
+        close(&dagger, "minecraft:base_attack_damage", 3.0);
+        close(&dagger, "minecraft:base_attack_speed", -1.2);
+        // The speed row is created when the template has none.
+        let rows = attack_attribute_rows(&[], 5.0, 2.8);
+        assert_eq!(rows.len(), 2, "damage and speed rows: {rows:?}");
+        close(&rows, "minecraft:base_attack_speed", -1.2);
+    }
+
+    #[test]
+    fn the_attack_rows_replace_the_templates_damage_and_speed() {
+        // The iron sword template's two rows, in its order (prepared 26.3
+        // items.json).
+        let row = |kind: &str, id: &str, amount: f64| {
+            Value::Compound(vec![
+                ("type".to_owned(), Value::Str(kind.to_owned())),
+                ("id".to_owned(), Value::Str(id.to_owned())),
+                ("amount".to_owned(), Value::Double(amount)),
+                ("operation".to_owned(), Value::Str("add_value".to_owned())),
+                ("slot".to_owned(), Value::Str("mainhand".to_owned())),
+            ])
+        };
+        let template = vec![
+            row(
+                "minecraft:attack_damage",
+                "minecraft:base_attack_damage",
+                5.0,
+            ),
+            row(
+                "minecraft:attack_speed",
+                "minecraft:base_attack_speed",
+                -2.4,
+            ),
+        ];
+        let rows = attack_attribute_rows(&template, 6.0, 2.8);
+        assert_eq!(rows.len(), 2, "one row per template row: {rows:?}");
+        let check = |index: usize, kind: &str, id: &str, amount: f64| {
+            let Value::Compound(fields) = &rows[index] else {
+                panic!("row {index} is a compound: {:?}", rows[index]);
+            };
+            let field = |key: &str| {
+                fields
+                    .iter()
+                    .find(|(name, _)| name.as_str() == key)
+                    .map(|(_, value)| value)
+            };
+            assert_eq!(field("type"), Some(&Value::Str(kind.to_owned())));
+            assert_eq!(field("id"), Some(&Value::Str(id.to_owned())));
+            assert_eq!(
+                field("operation"),
+                Some(&Value::Str("add_value".to_owned()))
+            );
+            assert_eq!(field("slot"), Some(&Value::Str("mainhand".to_owned())));
+            let Some(Value::Double(got)) = field("amount") else {
+                panic!("row {index} has no double amount: {:?}", rows[index]);
+            };
+            // The f32 fold's f64 expansion, so the amounts compare loosely.
+            assert!((got - amount).abs() < 1e-4, "row {index} amount {got}");
+        };
+        check(
+            0,
+            "minecraft:attack_damage",
+            "minecraft:base_attack_damage",
+            6.0,
+        );
+        // GearHelper.onAddAttackSpeedModifier writes the folded speed - 4.0.
+        check(
+            1,
+            "minecraft:attack_speed",
+            "minecraft:base_attack_speed",
+            -1.2,
+        );
+        // A digger's rows are replaced the same way: the iron axe template is
+        // 8.0/-3.1 and the folded iron axe (axe head ADD 5.0 + iron 2.0) is
+        // 7.0/1.0, so both amounts move.
+        let axe_template = vec![
+            row(
+                "minecraft:attack_damage",
+                "minecraft:base_attack_damage",
+                8.0,
+            ),
+            row(
+                "minecraft:attack_speed",
+                "minecraft:base_attack_speed",
+                -3.1,
+            ),
+        ];
+        let axe = attack_attribute_rows(&axe_template, 7.0, 1.0);
+        assert_eq!(axe.len(), 2, "one row per template row: {axe:?}");
+        let amount = |id: &str| {
+            axe.iter()
+                .find_map(|row| match row {
+                    Value::Compound(fields)
+                        if fields.iter().any(|(key, value)| {
+                            key == "id" && *value == Value::Str(id.to_owned())
+                        }) =>
+                    {
+                        fields
+                            .iter()
+                            .find_map(|(key, value)| match (key.as_str(), value) {
+                                ("amount", Value::Double(amount)) => Some(*amount),
+                                _ => None,
+                            })
+                    }
+                    _ => None,
+                })
+                .expect("the row is present")
+        };
+        assert!((amount("minecraft:base_attack_damage") - 7.0).abs() < 1e-4);
+        assert!((amount("minecraft:base_attack_speed") - -3.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_template_without_attack_rows_gains_them() {
+        let rows = attack_attribute_rows(&[], 5.0, 2.8);
+        assert_eq!(rows.len(), 2, "damage and speed rows: {rows:?}");
+        let Value::Compound(damage) = &rows[0] else {
+            panic!("the added damage row is a compound: {:?}", rows[0]);
+        };
+        let Value::Compound(speed) = &rows[1] else {
+            panic!("the added speed row is a compound: {:?}", rows[1]);
+        };
+        let field = |fields: &[(String, Value)], key: &str| {
+            fields
+                .iter()
+                .find(|(name, _)| name.as_str() == key)
+                .map(|(_, value)| value.clone())
+        };
+        assert_eq!(
+            field(damage, "type"),
+            Some(Value::Str("minecraft:attack_damage".to_owned()))
+        );
+        assert_eq!(field(damage, "amount"), Some(Value::Double(5.0)));
+        assert_eq!(
+            field(damage, "operation"),
+            Some(Value::Str("add_value".to_owned()))
+        );
+        let speed_type = field(speed, "type");
+        assert_eq!(
+            speed_type,
+            Some(Value::Str("minecraft:attack_speed".to_owned()))
+        );
+        assert_eq!(
+            field(speed, "id"),
+            Some(Value::Str("minecraft:base_attack_speed".to_owned()))
+        );
+        let Some(Value::Double(amount)) = field(speed, "amount") else {
+            panic!("the speed row has no double amount: {:?}", rows[1]);
+        };
+        assert!((amount + 1.2).abs() < 1e-4, "speed amount {amount}");
     }
 
     #[test]
@@ -5378,12 +7688,18 @@ mod tests {
     #[test]
     fn a_sickle_folds_without_blade_modifiers() {
         // Jar `silentgear_parts/sickle_blade.json` carries no durability /
-        // harvest_speed / enchantment_value modifiers (attack ADDs only,
-        // not driven), so the sickle folds like the pickaxe — NOT the
-        // hammer/excavator 500/3/7: iron 250/6/14, diamond 1561/8/10.
+        // harvest_speed / enchantment_value modifiers, so the sickle's
+        // harvest fold is like the pickaxe's — NOT the hammer/excavator
+        // 500/3/7: iron 250/6/14, diamond 1561/8/10. Its attack pair is the
+        // blade's own (ADD 1.0 damage / ADD 2.2 speed).
         let iron = sickle_record("iron", "wood");
         assert_eq!(supported(&iron), Ok(()));
-        assert_eq!(iron.stats, ITEM_STATS);
+        assert_eq!(iron.stats.durability, ITEM_STATS.durability);
+        assert!((iron.stats.harvest_speed - ITEM_STATS.harvest_speed).abs() < 1e-4);
+        assert_eq!(iron.stats.enchantment_value, ITEM_STATS.enchantment_value);
+        assert_eq!(iron.stats.harvest_tier, ITEM_STATS.harvest_tier);
+        assert!((iron.stats.attack_damage - 3.0).abs() < 1e-4);
+        assert!((iron.stats.attack_speed - 2.2).abs() < 1e-4);
         assert_eq!(iron.gear_type, SICKLE);
 
         let diamond = sickle_record("diamond", "wood");
@@ -5392,6 +7708,8 @@ mod tests {
         assert!((diamond.stats.harvest_speed - 8.0).abs() < 1e-4);
         assert_eq!(diamond.stats.enchantment_value, 10);
         assert_eq!(diamond.stats.harvest_tier, HarvestTier::Diamond);
+        assert!((diamond.stats.attack_damage - 4.0).abs() < 1e-4);
+        assert!((diamond.stats.attack_speed - 2.2).abs() < 1e-4);
     }
 
     #[test]
@@ -5662,11 +7980,12 @@ mod tests {
         // branch): no tool rules at all, so the patch is the folded
         // durability as max_damage only, like the sword branch.
         let patch = tool_patch(&bow_record("diamond", "wood", "string"));
-        assert_eq!(patch.len(), 1);
+        assert_eq!(patch.len(), 2);
         assert_eq!(
             patch[0],
             ("minecraft:max_damage".to_owned(), Value::Int(1561))
         );
+        assert_eq!(patch_enchantable(&patch), Some(6));
     }
 
     #[test]
@@ -5774,11 +8093,12 @@ mod tests {
         // `GearCrossbowItem extends CrossbowItem` (not a digger): no
         // tool rules, so the patch is max_damage only, like the bow.
         let patch = tool_patch(&crossbow_record("diamond", "wood", "string"));
-        assert_eq!(patch.len(), 1);
+        assert_eq!(patch.len(), 2);
         assert_eq!(
             patch[0],
             ("minecraft:max_damage".to_owned(), Value::Int(1561))
         );
+        assert_eq!(patch_enchantable(&patch), Some(6));
     }
 
     #[test]
@@ -5873,11 +8193,12 @@ mod tests {
         // max_damage only, like the sword/bow/crossbow; the template's
         // own blocks_attacks component carries the blocking.
         let patch = tool_patch(&shield_record("diamond", "wood"));
-        assert_eq!(patch.len(), 1);
+        assert_eq!(patch.len(), 2);
         assert_eq!(
             patch[0],
             ("minecraft:max_damage".to_owned(), Value::Int(741))
         );
+        assert_eq!(patch_enchantable(&patch), Some(10));
     }
 
     #[test]
@@ -5944,11 +8265,12 @@ mod tests {
         // only, like the sword/bow/crossbow/shield; the template's own
         // cast path carries the fishing.
         let patch = tool_patch(&fishing_rod_record("diamond", "wood", "string"));
-        assert_eq!(patch.len(), 1);
+        assert_eq!(patch.len(), 2);
         assert_eq!(
             patch[0],
             ("minecraft:max_damage".to_owned(), Value::Int(781))
         );
+        assert_eq!(patch_enchantable(&patch), Some(3));
     }
 
     #[test]
@@ -6047,11 +8369,12 @@ mod tests {
         // rules and no worn rows, so the patch is max_damage only, like
         // the sword/bow/crossbow/shield/fishing rod.
         let patch = tool_patch(&trident_record("diamond", "wood"));
-        assert_eq!(patch.len(), 1);
+        assert_eq!(patch.len(), 2);
         assert_eq!(
             patch[0],
             ("minecraft:max_damage".to_owned(), Value::Int(1561))
         );
+        assert_eq!(patch_enchantable(&patch), Some(10));
     }
 
     #[test]
@@ -6067,6 +8390,86 @@ mod tests {
         let record = trident_record("iron", "wood");
         let fields = record.encode();
         assert_eq!(GearRecord::decode(&fields), Ok(record));
+    }
+
+    #[test]
+    fn a_trident_is_an_attacking_gear() {
+        // `GearTypes.TRIDENT` is a HYBRID_WEAPON, a weapon in the ATTACK
+        // property group. Upstream `GearHelper.isAttackingItem` matches only
+        // MELEE_WEAPON or HARVEST_TOOL, so a trident's folded attack never
+        // reaches its attribute rows - an upstream defect this port fixes,
+        // see the attackfold-trident derivation.
+        assert!(
+            is_attacking_gear(TRIDENT),
+            "the trident is an attacking gear"
+        );
+        assert!(!is_attacking_gear(SHIELD), "the shield is not");
+        assert!(!is_attacking_gear(ARROW), "the arrow is not");
+    }
+
+    #[test]
+    fn the_tridents_attack_pair_folds_from_its_prongs() {
+        // The prongs' own ADDs (jar `trident_prongs.json`: attack_damage
+        // ADD 4.0, attack_speed ADD 1.1) join the material AVERAGE fold:
+        // damage iron 2.0+4.0 = 6.0 / diamond 3.0+4.0 = 7.0, speed
+        // 0.0+1.1 = 1.1. The damage values are the throw readout's too (one
+        // ATTACK_DAMAGE property upstream), so this fold cannot drop the 4.0.
+        let iron = trident_record("iron", "wood");
+        assert!((iron.stats.attack_damage - 6.0).abs() < 1e-4);
+        assert!((iron.stats.attack_speed - 1.1).abs() < 1e-4);
+        let diamond = trident_record("diamond", "wood");
+        assert!((diamond.stats.attack_damage - 7.0).abs() < 1e-4);
+        assert!((diamond.stats.attack_speed - 1.1).abs() < 1e-4);
+        // The 26.3 `minecraft:trident` template rows (8.0 / -2.9000000953674316,
+        // measured items.json) are replaced: the diamond trident reads
+        // 7.0 / -2.9.
+        let row = |kind: &str, id: &str, amount: f64| {
+            Value::Compound(vec![
+                ("type".to_owned(), Value::Str(kind.to_owned())),
+                ("id".to_owned(), Value::Str(id.to_owned())),
+                ("amount".to_owned(), Value::Double(amount)),
+                ("operation".to_owned(), Value::Str("add_value".to_owned())),
+                ("slot".to_owned(), Value::Str("mainhand".to_owned())),
+            ])
+        };
+        let template = vec![
+            row(
+                "minecraft:attack_damage",
+                "minecraft:base_attack_damage",
+                8.0,
+            ),
+            row(
+                "minecraft:attack_speed",
+                "minecraft:base_attack_speed",
+                -2.900_000_095_367_431_6,
+            ),
+        ];
+        let rows = attack_attribute_rows(
+            &template,
+            diamond.stats.attack_damage,
+            diamond.stats.attack_speed,
+        );
+        let amount = |id: &str| {
+            rows.iter()
+                .find_map(|row| match row {
+                    Value::Compound(fields)
+                        if fields.iter().any(|(key, value)| {
+                            key == "id" && *value == Value::Str(id.to_owned())
+                        }) =>
+                    {
+                        fields
+                            .iter()
+                            .find_map(|(key, value)| match (key.as_str(), value) {
+                                ("amount", Value::Double(amount)) => Some(*amount),
+                                _ => None,
+                            })
+                    }
+                    _ => None,
+                })
+                .expect("the row is present")
+        };
+        assert!((amount("minecraft:base_attack_damage") - 7.0).abs() < 1e-4);
+        assert!((amount("minecraft:base_attack_speed") + 2.9).abs() < 1e-4);
     }
 
     fn arrow_record(heads: &str, rod: &str, fletching: &str) -> GearRecord {
@@ -6697,6 +9100,26 @@ mod tests {
     }
 
     #[test]
+    fn wielder_refresh_tick_reads_the_level_clock() {
+        // The pin refuses `EntityRef::tick_count` for players (the
+        // self-repair finding), so the wielder part takes its cadence from
+        // the level's game time: the same once-per-second period as
+        // upstream's `player.tickCount % 10`, phase-shifted. Exact values
+        // over a decade and over a long-running world's clock.
+        assert_eq!(wielder_refresh_tick(0), 0);
+        assert_eq!(wielder_refresh_tick(9), 9);
+        assert_eq!(wielder_refresh_tick(10), 0);
+        assert_eq!(wielder_refresh_tick(19), 9);
+        assert_eq!(wielder_refresh_tick(20), 0);
+        assert_eq!(wielder_refresh_tick(1_234_570), 0);
+        assert_eq!(wielder_refresh_tick(1_234_569), 9);
+        let due: Vec<i64> = (1_234_567..1_234_587)
+            .filter(|t| wielder_refresh_due(wielder_refresh_tick(*t)))
+            .collect();
+        assert_eq!(due, vec![1_234_570, 1_234_580]);
+    }
+
+    #[test]
     fn wielder_piece_count_levels_match_the_jar_tables() {
         // Jar `silentgear_traits/adamant.json`: resistance,
         // piece_count, duration 38, levels [1,1,1,2] (amplifier =
@@ -6801,16 +9224,16 @@ mod tests {
         // 11/16/15/13 (GearTypes).
         let invar = material("invar").expect("invar material");
         let leather = material("leather").expect("leather material");
-        let helmet = assemble_helmet(invar, leather).expect("helmet");
-        assert_eq!((helmet.durability, helmet.armor), (220, 2));
+        let helmet = assemble_helmet(&invar, &leather).expect("helmet");
+        assert_eq!((helmet.durability, helmet.armor), (220, 2.0));
         assert_eq!(helmet.armor_toughness, 2.0);
         assert_eq!(helmet.enchantment_value, 13);
-        let chest = assemble_chestplate(invar, leather).expect("chestplate");
-        assert_eq!((chest.durability, chest.armor), (320, 8));
-        let legs = assemble_leggings(invar, leather).expect("leggings");
-        assert_eq!((legs.durability, legs.armor), (300, 6));
-        let boots = assemble_boots(invar, leather).expect("boots");
-        assert_eq!((boots.durability, boots.armor), (260, 2));
+        let chest = assemble_chestplate(&invar, &leather).expect("chestplate");
+        assert_eq!((chest.durability, chest.armor), (320, 8.0));
+        let legs = assemble_leggings(&invar, &leather).expect("leggings");
+        assert_eq!((legs.durability, legs.armor), (300, 6.0));
+        let boots = assemble_boots(&invar, &leather).expect("boots");
+        assert_eq!((boots.durability, boots.armor), (260, 2.0));
         // The adamant instance condition passes on invar+leather
         // armour (ratio 1/2 >= 0.35): level 2 aggregated.
         let record = GearRecord {
@@ -6836,5 +9259,1046 @@ mod tests {
         assert_eq!(durability_adjusted_wear(&iron, 1, &[]), 1);
         assert_eq!(durability_adjusted_wear(&iron, 1, &[0.99]), 1);
         assert_eq!(durability_adjusted_wear(&iron, 2, &[0.0]), 1);
+    }
+
+    #[test]
+    fn self_repair_mods_match_the_jar_trait_definitions() {
+        // Jar `silentgear_traits/renew.json` effect and the stellar
+        // trait's bundled effect (TraitsProvider): renew rolls
+        // 0.018/level to restore 1/level; stellar rolls 0.02/level to
+        // restore 1/level. No other carried trait self-repairs.
+        assert_eq!(self_repair_mods("silentgear:renew").len(), 1);
+        assert_eq!(
+            self_repair_mods("silentgear:renew")[0].chance_per_level,
+            0.018
+        );
+        assert_eq!(self_repair_mods("silentgear:renew")[0].repair_per_level, 1);
+        assert_eq!(self_repair_mods("silentgear:stellar").len(), 1);
+        assert_eq!(
+            self_repair_mods("silentgear:stellar")[0].chance_per_level,
+            0.02
+        );
+        assert_eq!(
+            self_repair_mods("silentgear:stellar")[0].repair_per_level,
+            1
+        );
+        assert!(self_repair_mods("silentgear:malleable").is_empty());
+        assert!(self_repair_mods("silentgear:flexible").is_empty());
+    }
+
+    #[test]
+    fn self_repair_drops_exactly_one_damage_per_activation_at_level_1() {
+        // Refined iron main carries stellar 1 (aggregated on a
+        // refined_iron + wood pickaxe); one due roll below 0.02
+        // restores exactly repair x level = 1 damage.
+        let gear = record("refined_iron", "wood");
+        assert_eq!(self_repair_roll_count(&gear), 1);
+        assert!(self_repair_due(0));
+        assert!(self_repair_due(20));
+        assert!(!self_repair_due(19));
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, false, &[0.019]), 9);
+        // Strict inequality at the threshold, as for durability rolls.
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, false, &[0.02]), 10);
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, false, &[0.99]), 10);
+        // A missing draw (no level stream provisioned) never fires.
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, false, &[]), 10);
+    }
+
+    #[test]
+    fn self_repair_never_fires_off_cadence_in_creative_or_at_zero_damage() {
+        let gear = record("refined_iron", "wood");
+        // Off cadence (tick % 20 != 0): no roll, damage exact.
+        assert_eq!(self_repair_damage_after(&gear, 10, 19, false, &[0.0]), 10);
+        assert_eq!(self_repair_damage_after(&gear, 10, 21, false, &[0.0]), 10);
+        // Creative (instabuild): upstream attemptDamage returns early.
+        assert_eq!(self_repair_damage_after(&gear, 10, 20, true, &[0.0]), 10);
+        // Repair clamps at zero damage (GearHelper max(0, damage + amount)).
+        assert_eq!(self_repair_damage_after(&gear, 0, 20, false, &[0.0]), 0);
+        assert_eq!(self_repair_damage_after(&gear, 1, 20, false, &[0.0]), 0);
+    }
+
+    #[test]
+    fn worn_gear_without_a_self_repair_trait_never_renews() {
+        // The no-renewal differential: an iron + wood pickaxe carries
+        // malleable/flexible only — no roll is provisioned and its
+        // worn damage is exact under every tick/draw combination.
+        let iron = record("iron", "wood");
+        assert_eq!(self_repair_roll_count(&iron), 0);
+        assert_eq!(self_repair_damage_after(&iron, 10, 20, false, &[0.0]), 10);
+        assert_eq!(self_repair_damage_after(&iron, 10, 0, false, &[0.0]), 10);
+        assert_eq!(self_repair_damage_after(&iron, 10, 20, false, &[]), 10);
+    }
+
+    #[test]
+    fn blaze_gold_folds_its_jar_main_and_rod_sections() {
+        // Jar `silentgear_materials/blaze_gold.json`: main 69/15/24 with its
+        // own tier variant; rod harvest speed MULTIPLY_TOTAL 0.1.
+        let blaze = material("blaze_gold").expect("blaze_gold is carried");
+        assert_eq!(blaze.main.durability, Some(Modifier::average(69.0)));
+        assert_eq!(blaze.main.harvest_speed, Some(Modifier::average(15.0)));
+        assert_eq!(blaze.main.enchantment_value, Some(Modifier::average(24.0)));
+        assert_eq!(blaze.main.harvest_tier, Some(HarvestTier::BlazeGold));
+        assert_eq!(
+            blaze.rod.harvest_speed,
+            Some(Modifier::new(0.1, Operation::MultiplyTotal))
+        );
+        // The jar's tier tag is exactly the iron one, and level_hint 2 too.
+        assert_eq!(
+            incorrect_tag(HarvestTier::BlazeGold),
+            Some("#minecraft:incorrect_for_iron_tool")
+        );
+        assert_eq!(
+            HarvestTier::from_name("blaze_gold"),
+            Some(HarvestTier::BlazeGold)
+        );
+        assert_eq!(HarvestTier::BlazeGold.name(), "blaze_gold");
+    }
+
+    #[test]
+    fn blaze_gold_carries_greedy_and_filters_brilliant_at_half_ratio() {
+        // Main: brilliant 1 (ratio 0.7 -> filtered at 1/2), greedy 3,
+        // malleable 3; wood rod adds flexible 2.
+        let gear = record("blaze_gold", "wood");
+        let traits: Vec<(&str, u32)> = record_traits(&gear)
+            .iter()
+            .map(|trait_| (trait_.id, trait_.level))
+            .collect();
+        assert_eq!(
+            traits,
+            vec![
+                ("silentgear:greedy", 3),
+                ("silentgear:malleable", 3),
+                ("silentgear:flexible", 2),
+            ]
+        );
+        assert_eq!(
+            traits_readout(&gear),
+            "traits: greedy=3, malleable=3, flexible=2"
+        );
+    }
+
+    #[test]
+    fn magnet_effects_scale_range_by_aggregated_level() {
+        // Greedy 3 on blaze_gold: range = 2.0 * 3 + 1 = 7, pull 0.06, the
+        // jar's attracted-item tag. Magnetic has a definition but no
+        // material instance in the jar.
+        let gear = record("blaze_gold", "wood");
+        let effects = magnet_effects(&gear);
+        assert_eq!(effects.len(), 1);
+        assert_eq!(effects[0].range, 7.0);
+        assert_eq!(effects[0].pull_strength, 0.06);
+        assert_eq!(
+            effects[0].affected_tag,
+            Some("silentgear:greedy_magnet_attracted")
+        );
+        assert!(magnet_mods("silentgear:magnetic").len() == 1);
+        assert!(magnet_mods("silentgear:magnetic")[0].affected_tag.is_none());
+        assert!(magnet_effects(&record("iron", "wood")).is_empty());
+    }
+
+    #[test]
+    fn magnet_range_boundary_is_strict() {
+        let player = [0.5, 101.0, 0.5];
+        // 6.5 blocks away: inside 7.
+        assert!(magnet_in_range([7.0, 101.5, 0.5], player, 7.0));
+        // Exactly 7.0 blocks (dx 7, dy 0): distance squared is exactly 49,
+        // and upstream's filter is `< range * range` -> excluded.
+        assert!(!magnet_in_range([7.5, 101.0, 0.5], player, 7.0));
+        // Just inside the boundary.
+        assert!(magnet_in_range([7.4, 101.0, 0.5], player, 7.0));
+    }
+
+    #[test]
+    fn magnet_pull_is_the_normalised_strength_with_the_below_boost() {
+        // Same height as the target (player y + 0.5): pure horizontal.
+        let pull = magnet_pull([3.5, 101.5, 0.5], [0.5, 101.0, 0.5], 0.06);
+        assert!((pull[0] + 0.06).abs() < 1e-12, "{pull:?}");
+        assert_eq!(pull[1], 0.0);
+        assert_eq!(pull[2], 0.0);
+        // Below the target: y gains 0.005 + xzDistanceSquared / 1000 on top
+        // of the normalised (now non-horizontal) vector.
+        let below = magnet_pull([3.5, 101.0, 0.5], [0.5, 101.0, 0.5], 0.06);
+        let length = (9.0f64 + 0.25).sqrt();
+        assert!(
+            (below[0] - (-3.0 / length * 0.06)).abs() < 1e-12,
+            "{below:?}"
+        );
+        assert!(
+            (below[1] - (0.5 / length * 0.06 + 0.005 + 9.0 / 1000.0)).abs() < 1e-12,
+            "{below:?}"
+        );
+        assert_eq!(below[2], 0.0);
+        // At the target itself the normalized vector is zero.
+        assert_eq!(
+            magnet_pull([0.5, 101.5, 0.5], [0.5, 101.0, 0.5], 0.06),
+            [0.0; 3]
+        );
+    }
+
+    #[test]
+    fn magnet_velocity_adds_and_eligibility_follows_the_jar() {
+        let after = magnet_velocity_after([0.1, 0.0, -0.2], [-0.06, 0.014, 0.0]);
+        assert!((after[0] - 0.04).abs() < 1e-12, "{after:?}");
+        assert_eq!(after[1], 0.014);
+        assert_eq!(after[2], -0.2);
+        // !hasPickUpDelay (delay <= 0) and the affected-item filter.
+        assert!(magnet_can_pull(0, true));
+        assert!(magnet_can_pull(-1, true));
+        assert!(!magnet_can_pull(1, true));
+        assert!(!magnet_can_pull(32767, true));
+        assert!(!magnet_can_pull(0, false));
+        // Config `magnetPullDisabledOnCrouch` default true.
+        assert!(magnet_pull_disabled(true));
+        assert!(!magnet_pull_disabled(false));
+    }
+
+    #[test]
+    fn greedy_block_mining_speed_is_level_times_point_two_on_ores_only() {
+        // Jar `silentgear_traits/greedy.json`: block_mining_speed over
+        // `c:ores` with speed_modifier 0.2; upstream
+        // `GearHelper.getTraitModifiedMiningSpeed` = speed * (1 + level*0.2).
+        let blaze = record("blaze_gold", "wood"); // greedy=3
+        let ore_mod = block_mining_speed_modifier(&blaze, true);
+        assert!((ore_mod - 0.6).abs() < 1e-6, "{ore_mod}");
+        assert_eq!(block_mining_speed_modifier(&blaze, false), 0.0);
+        // The folded 15 digs at 24 on an ore and stays 15 off the tag.
+        let ore_speed = speed_with_block_mining(15.0, ore_mod);
+        assert!((ore_speed - 24.0).abs() < 1e-4, "{ore_speed}");
+        assert_eq!(speed_with_block_mining(15.0, 0.0), 15.0);
+        // The no-trait iron control is unchanged either way.
+        let iron = record("iron", "wood");
+        assert_eq!(block_mining_speed_modifier(&iron, true), 0.0);
+        assert_eq!(speed_with_block_mining(6.0, 0.0), 6.0);
+        // A cancelled or unbreakable dig (non-positive speed) is untouched.
+        assert_eq!(speed_with_block_mining(0.0, 0.6), 0.0);
+    }
+
+    #[test]
+    fn refractive_carries_the_jar_block_placer_parameters() {
+        // Jar `silentgear_traits/refractive.json`: a block_placer of
+        // silentgear:phantom_light (waterlogged=false), damage_on_use 5,
+        // cooldown 0, amethyst step 0.75 at pitch 0.5.
+        let mods = block_placer_mods("silentgear:refractive");
+        assert_eq!(mods.len(), 1);
+        assert_eq!(mods[0].block, "silentgear:phantom_light");
+        assert_eq!(mods[0].damage_on_use, 5);
+        assert_eq!(mods[0].cooldown, 0);
+        assert_eq!(mods[0].sound, "minecraft:block.amethyst_block.step");
+        assert!((mods[0].volume - 0.75).abs() < 1e-6);
+        assert!((mods[0].pitch - 0.5).abs() < 1e-6);
+        // No other carried trait has a block_placer effect.
+        assert!(block_placer_mods("silentgear:malleable").is_empty());
+    }
+
+    #[test]
+    fn a_lumium_gear_finds_the_refractive_block_placer_and_iron_does_not() {
+        assert_eq!(block_placer_effects(&record("lumium", "wood")).len(), 1);
+        assert!(block_placer_effects(&record("iron", "wood")).is_empty());
+    }
+
+    #[test]
+    fn the_block_placer_targets_the_clicked_cell_when_it_is_replaceable() {
+        // `BlockItem.useOn`: a replaceable clicked block is replaced in
+        // place, otherwise the clicked face decides the neighbour.
+        assert_eq!(
+            block_placement_target([2, 100, 0], [0, 1, 0], true),
+            [2, 100, 0]
+        );
+        assert_eq!(
+            block_placement_target([2, 100, 0], [0, 1, 0], false),
+            [2, 101, 0]
+        );
+        assert_eq!(
+            block_placement_target([2, 100, 0], [0, -1, 0], false),
+            [2, 99, 0]
+        );
+        assert_eq!(
+            block_placement_target([2, 100, 0], [1, 0, 0], false),
+            [3, 100, 0]
+        );
+    }
+
+    #[test]
+    fn the_block_placer_needs_room_for_its_wear() {
+        // `BlockPlacerTraitEffect.onItemUse`: the use runs when
+        // damage_on_use < 1 or damage < max_damage - damage_on_use - 1.
+        assert!(block_placer_can_use(0, 920, 5));
+        assert!(block_placer_can_use(913, 920, 5));
+        assert!(!block_placer_can_use(914, 920, 5));
+        assert!(!block_placer_can_use(919, 920, 5));
+        // A free effect (damage_on_use 0) always runs.
+        assert!(block_placer_can_use(919, 920, 0));
+        // A gear thinner than the effect cannot take it at all.
+        assert!(!block_placer_can_use(0, 1, 5));
+    }
+
+    #[test]
+    fn lumium_folds_to_its_jar_numbers() {
+        // Jar `silentgear_materials/lumium.json` main section (wood rod adds
+        // no numeric modifiers): 920 / 15 / 14 / diamond.
+        let stats = assemble(&parts("lumium", "wood")).expect("assembles");
+        assert_eq!(stats.durability, 920);
+        assert!((stats.harvest_speed - 15.0).abs() < 1e-4, "{stats:?}");
+        assert_eq!(stats.enchantment_value, 14);
+        assert_eq!(stats.harvest_tier, HarvestTier::Diamond);
+    }
+
+    #[test]
+    fn a_lumium_pickaxe_carries_refractive() {
+        // Lumium main malleable 3 + refractive 1 (ratio 1/2 >= 0.5); wood rod
+        // flexible 2. Aggregation over three instances divides by
+        // min(3/2, 1) = 1 each; refractive's 2 clamps to its max_level 1.
+        assert_eq!(
+            traits_readout(&record("lumium", "wood")),
+            "traits: malleable=3, refractive=1, flexible=2"
+        );
+    }
+
+    #[test]
+    fn refractive_needs_a_material_ratio_of_half() {
+        // A three-part gear with lumium only in the main: one part of three
+        // carries it, 1/3 < the jar instance condition's 0.5, so it filters off.
+        let bow_parts = vec![
+            (PartType::Main, material("lumium").expect("lumium")),
+            (PartType::Rod, material("wood").expect("wood")),
+            (PartType::Cord, material("string").expect("string")),
+        ];
+        let traits = gear_traits(&bow_parts, BOW);
+        assert!(
+            traits
+                .iter()
+                .all(|trait_| trait_.id != "silentgear:refractive"),
+            "{traits:?}"
+        );
+    }
+
+    #[test]
+    fn end_rod_rod_folds_to_its_jar_numbers() {
+        // Jar `silentgear_materials/end_rod.json` rod section: the iron
+        // main's 250/6/14 with the rod's harvest speed MULTIPLY_TOTAL 0.2
+        // -> 7.2 (attack/ranged 0.1 are not pickaxe stats).
+        let stats = assemble(&parts("iron", "end_rod")).expect("assembles");
+        assert_eq!(stats.durability, 250);
+        assert!((stats.harvest_speed - 7.2).abs() < 1e-4, "{stats:?}");
+        assert_eq!(stats.enchantment_value, 14);
+        assert_eq!(stats.harvest_tier, HarvestTier::Iron);
+        // end_rod has no main section: it is a rod material only.
+        assert!(matches!(
+            assemble(&parts("end_rod", "wood")),
+            Err(AssembleError::NotGearMaterial(_))
+        ));
+    }
+
+    #[test]
+    fn an_end_rod_rod_carries_refractive_and_sturdy() {
+        // end_rod rod flexible 4, sturdy 2, refractive 1 (no instance
+        // conditions); iron main malleable 3. Four instances aggregate
+        // each at min(4/2, 1) = 1.
+        assert_eq!(
+            traits_readout(&record("iron", "end_rod")),
+            "traits: malleable=3, flexible=4, sturdy=2, refractive=1"
+        );
+        assert_eq!(block_placer_effects(&record("iron", "end_rod")).len(), 1);
+    }
+
+    #[test]
+    fn sturdy_negates_wear_at_its_jar_chance() {
+        // Jar `silentgear_traits/sturdy.json`: activation_chance 0.175,
+        // effect_scale -1. The end_rod rod carries sturdy 2 beside flexible 4,
+        // and the iron main malleable 3: three negating rolls in trait order.
+        let gear = record("iron", "end_rod");
+        assert_eq!(durability_roll_count(&gear), 3);
+        assert_eq!(durability_adjusted_wear(&gear, 5, &[0.0, 0.0, 0.0]), 2);
+        assert_eq!(durability_adjusted_wear(&gear, 5, &[1.0, 1.0, 1.0]), 5);
+        // sturdy 2 fires below 0.35: the boundary is exact.
+        assert_eq!(durability_adjusted_wear(&gear, 5, &[1.0, 1.0, 0.34]), 4);
+        assert_eq!(durability_adjusted_wear(&gear, 5, &[1.0, 1.0, 0.35]), 5);
+    }
+
+    #[test]
+    fn a_slime_lining_folds_toughness_and_bounce() {
+        // Jar `silentgear_materials/slime.json`: the only section is the
+        // lining, carrying armor_toughness ADD 0.5 and one `bounce` instance
+        // at level 1 with no instance conditions. The helmet's own armour
+        // rows come from the iron plates, so the toughness is the only
+        // numeric difference from a leather lining.
+        let helmet = helmet_record("iron", "slime");
+        assert_eq!(supported(&helmet), Ok(()));
+        assert_eq!(helmet.stats.durability, 165);
+        assert!((helmet.stats.armor - 2.0).abs() < 1e-4, "{helmet:?}");
+        assert!(
+            (helmet.stats.armor_toughness - 0.5).abs() < 1e-4,
+            "{helmet:?}"
+        );
+        assert_eq!(
+            traits_readout(&helmet),
+            "traits: malleable=3, bounce=1",
+            "the slime lining's bounce joins the iron main's malleable"
+        );
+    }
+
+    #[test]
+    fn slime_cannot_be_a_main_part() {
+        // The jar's slime material has no `main` section, so it gives a
+        // head nothing (the end_rod rule).
+        assert!(matches!(
+            assemble_helmet(
+                &material("slime").expect("slime material"),
+                &material("leather").expect("leather material")
+            ),
+            Err(AssembleError::NotGearMaterial(_))
+        ));
+    }
+
+    #[test]
+    fn bounce_negates_a_fifth_of_the_original_damage_per_piece() {
+        // Jar `bounce.json`: negated_damage_scale 0.2, applied once per
+        // armour piece as clamp(amount - original * 0.2 * level, 0, amount).
+        let one = [(0.2, 1)];
+        assert!((negate_damage_after(4.0, 4.0, &one) - 3.2).abs() < 1e-5);
+        let four = [(0.2, 1); 4];
+        assert!((negate_damage_after(4.0, 4.0, &four) - 0.8).abs() < 1e-5);
+        // The clamp floors at zero and never goes below it.
+        let ten = [(0.2, 1); 10];
+        assert_eq!(negate_damage_after(4.0, 4.0, &ten), 0.0);
+        // No piece leaves the amount untouched.
+        assert_eq!(negate_damage_after(4.0, 4.0, &[]), 4.0);
+        // The reduction is off the ORIGINAL, not off the running amount:
+        // a second piece still takes 0.8 from 3.2, not 0.64.
+        let two = [(0.2, 1); 2];
+        assert!((negate_damage_after(4.0, 4.0, &two) - 2.4).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_bounce_protects_tag_is_the_carried_member_list() {
+        // Carried `data/silentgear/tags/damage_type/bounce_protects.json`:
+        // values ["minecraft:fly_into_wall"]. The pin's Tags service reads
+        // item, block and fluid tags only, so the native side mirrors the
+        // carried list (recorded deviation).
+        assert!(damage_type_in_tag(
+            "silentgear:bounce_protects",
+            "minecraft:fly_into_wall"
+        ));
+        assert!(!damage_type_in_tag(
+            "silentgear:bounce_protects",
+            "minecraft:fall"
+        ));
+        assert!(!damage_type_in_tag(
+            "silentgear:another_tag",
+            "minecraft:fly_into_wall"
+        ));
+    }
+
+    #[test]
+    fn only_tagged_hits_collect_bounce_effects() {
+        let slime = helmet_record("iron", "slime");
+        // A hit the tag protects: one 0.2-scale application at bounce 1.
+        assert_eq!(
+            negate_damage_effects_for(&slime, "minecraft:fly_into_wall"),
+            vec![(0.2, 1)]
+        );
+        // A hit the tag does not protect: the bounce trait is inert.
+        assert!(negate_damage_effects_for(&slime, "minecraft:fall").is_empty());
+        // A lining without the trait: nothing to negate.
+        let leather = helmet_record("iron", "leather");
+        assert!(negate_damage_effects_for(&leather, "minecraft:fly_into_wall").is_empty());
+    }
+
+    #[test]
+    fn a_slime_lining_carries_bounce_level_one() {
+        // Upstream `TraitHelper.getHighestLevelArmorOrCurio(..., BOUNCE)`:
+        // the slime lining's instance is level 1; a leather lining carries
+        // none.
+        assert_eq!(worn_bounce_level(&helmet_record("iron", "slime")), 1);
+        assert_eq!(worn_bounce_level(&helmet_record("iron", "leather")), 0);
+    }
+
+    #[test]
+    fn bounce_cancels_a_fall_only_past_three_blocks() {
+        // Upstream `GearEvents.onLivingFall`: distance > 3, bounce worn,
+        // not suppressing bounce (sneaking), not elytra-flying.
+        assert!(fall_cancelled(1, 9.0, false, false));
+        assert!(
+            !fall_cancelled(1, 3.0, false, false),
+            "the gate is strict >"
+        );
+        assert!(fall_cancelled(1, 3.0001, false, false));
+        assert!(!fall_cancelled(0, 9.0, false, false), "no bounce worn");
+        assert!(
+            !fall_cancelled(1, 9.0, true, false),
+            "sneaking suppresses bounce"
+        );
+        assert!(
+            !fall_cancelled(1, 9.0, false, true),
+            "elytra flight suppresses bounce"
+        );
+    }
+}
+
+#[cfg(test)]
+mod station_recipe_tests {
+    use super::*;
+
+    fn pickaxe_head_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::CompoundPart,
+            r#"{"type":"silentgear:compound_part","category":"equipment","ingredients":[{"type":"silentgear:blueprint","gear_type":"silentgear:pickaxe","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:pickaxe","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:pickaxe","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:pickaxe","part_type":"silentgear:main"}],"result":{"count":1,"id":"silentgear:pickaxe_head"}}"#,
+        )
+        .unwrap()
+    }
+
+    fn pickaxe_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::GearCrafting,
+            r#"{"type":"silentgear:gear_crafting","category":"equipment","ingredients":[{"item":"silentgear:pickaxe_head"},{"type":"silentgear:part_type","part_type":"silentgear:rod"}],"result":{"count":1,"id":"silentgear:pickaxe"}}"#,
+        )
+        .unwrap()
+    }
+
+    fn iron_part(part_type: &str) -> PartData {
+        fold_part(&["silentgear:iron".to_owned()], part_type).unwrap()
+    }
+
+    #[test]
+    fn json_reads_the_jar_recipe_shape() {
+        let text = r#"{
+          "type": "silentgear:gear_crafting",
+          "ingredients": [{"item": "silentgear:pickaxe_head"},
+                          {"type": "silentgear:part_type", "part_type": "silentgear:rod"}],
+          "result": {"count": 1, "id": "silentgear:pickaxe"}
+        }"#;
+        let value = parse_json(text).unwrap();
+        assert_eq!(
+            value.get("type").and_then(Json::as_str),
+            Some("silentgear:gear_crafting")
+        );
+        assert_eq!(
+            value
+                .get("ingredients")
+                .and_then(Json::as_array)
+                .map(<[Json]>::len),
+            Some(2)
+        );
+        assert_eq!(
+            value
+                .get("result")
+                .and_then(|result| result.get("count"))
+                .and_then(Json::as_u32),
+            Some(1)
+        );
+        assert!(parse_json("{\"a\": }").is_none());
+        assert!(parse_json("[1, 2] trailing").is_none());
+    }
+
+    #[test]
+    fn a_gear_crafting_recipe_decodes_item_and_part_type_ingredients() {
+        let recipe = pickaxe_recipe();
+        assert_eq!(recipe.kind, StationKind::GearCrafting);
+        assert_eq!(
+            recipe.ingredients,
+            vec![
+                StationIngredient::Item("silentgear:pickaxe_head".to_owned()),
+                StationIngredient::PartType("silentgear:rod".to_owned()),
+            ]
+        );
+        assert_eq!(recipe.result, "silentgear:pickaxe");
+        assert_eq!(recipe.count, 1);
+    }
+
+    #[test]
+    fn a_compound_part_recipe_decodes_blueprint_and_material_ingredients() {
+        let recipe = pickaxe_head_recipe();
+        assert_eq!(recipe.kind, StationKind::CompoundPart);
+        assert_eq!(recipe.ingredients.len(), 4);
+        assert_eq!(
+            recipe.ingredients[0],
+            StationIngredient::Blueprint {
+                gear_type: "silentgear:pickaxe".to_owned(),
+                part_type: "silentgear:main".to_owned(),
+            }
+        );
+        assert_eq!(
+            recipe.ingredients[1],
+            StationIngredient::Material {
+                gear_type: "silentgear:pickaxe".to_owned(),
+                part_type: "silentgear:main".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn an_unknown_ingredient_type_is_refused() {
+        let json = r#"{"ingredients":[{"type":"silentgear:unknown","part_type":"silentgear:main"}],"result":{"id":"silentgear:pickaxe","count":1}}"#;
+        assert!(decode_station_recipe(StationKind::CompoundPart, json).is_err());
+        assert!(decode_station_recipe(StationKind::CompoundPart, "not json").is_err());
+        assert!(
+            decode_station_recipe(
+                StationKind::CompoundPart,
+                r#"{"ingredients":[],"result":{"id":"x","count":1}}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn the_blueprint_is_matched_by_the_gear_it_makes() {
+        assert_eq!(
+            blueprint_gear_type("silentgear:pickaxe_blueprint").as_deref(),
+            Some("silentgear:pickaxe")
+        );
+        assert_eq!(blueprint_gear_type("silentgear:rod"), None);
+        let ingredient = StationIngredient::Blueprint {
+            gear_type: "silentgear:pickaxe".to_owned(),
+            part_type: "silentgear:main".to_owned(),
+        };
+        assert!(ingredient_matches(
+            &ingredient,
+            &GridItem::new("silentgear:pickaxe_blueprint", None)
+        ));
+        assert!(!ingredient_matches(
+            &ingredient,
+            &GridItem::new("silentgear:axe_blueprint", None)
+        ));
+    }
+
+    #[test]
+    fn the_grid_must_be_exactly_the_recipes_multiset() {
+        let recipe = pickaxe_head_recipe();
+        let blueprint = GridItem::new("silentgear:pickaxe_blueprint", None);
+        let iron = GridItem::new("minecraft:iron_ingot", None);
+        let grid = [
+            Some(blueprint.clone()),
+            Some(iron.clone()),
+            Some(iron.clone()),
+            Some(iron.clone()),
+        ];
+        assert!(match_recipe(&recipe, &grid).is_some());
+        // one material short
+        assert!(match_recipe(&recipe, &grid[..3]).is_none());
+        // a non-material in a material cell
+        let wrong = [
+            Some(blueprint.clone()),
+            Some(iron.clone()),
+            Some(iron.clone()),
+            Some(GridItem::new("minecraft:dirt", None)),
+        ];
+        assert!(match_recipe(&recipe, &wrong).is_none());
+        // an extra cell
+        let extra = [
+            Some(blueprint),
+            Some(iron.clone()),
+            Some(iron.clone()),
+            Some(iron.clone()),
+            Some(iron),
+        ];
+        assert!(match_recipe(&recipe, &extra).is_none());
+    }
+
+    #[test]
+    fn the_compound_part_folds_its_materials() {
+        let recipe = pickaxe_head_recipe();
+        let blueprint = GridItem::new("silentgear:pickaxe_blueprint", None);
+        let iron = GridItem::new("minecraft:iron_ingot", None);
+        let part = compound_part(
+            &recipe,
+            &[
+                Some(blueprint.clone()),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron),
+            ],
+        )
+        .unwrap();
+        assert_eq!(part.part_type, "silentgear:main");
+        assert_eq!(part.materials, vec!["silentgear:iron".to_owned(); 3]);
+        assert_eq!(part.durability, 250);
+        assert_eq!(part.harvest_speed, 6.0);
+        assert_eq!(part.enchantment_value, 14);
+        assert_eq!(part.harvest_tier, HarvestTier::Iron);
+        let diamond = GridItem::new("minecraft:diamond", None);
+        let part = compound_part(
+            &recipe,
+            &[
+                Some(blueprint),
+                Some(diamond.clone()),
+                Some(diamond.clone()),
+                Some(diamond),
+            ],
+        )
+        .unwrap();
+        assert_eq!(part.durability, 1561);
+        assert_eq!(part.harvest_speed, 8.0);
+    }
+
+    #[test]
+    fn a_crafted_head_and_rod_assemble_the_pickaxe() {
+        let recipe = pickaxe_recipe();
+        let head = GridItem::new(
+            "silentgear:pickaxe_head",
+            Some(iron_part("silentgear:main")),
+        );
+        let rod = GridItem::new("silentgear:rod", None);
+        let record = station_gear(&recipe, &[Some(head.clone()), Some(rod.clone())]).unwrap();
+        assert_eq!(record.gear_type, "silentgear:pickaxe");
+        assert_eq!(record.stats.durability, 250);
+        assert_eq!(record.stats.harvest_speed, 6.0);
+        assert_eq!(record.stats.harvest_tier, HarvestTier::Iron);
+        assert_eq!(
+            record.parts,
+            vec![
+                (PartType::Main, "silentgear:iron".to_owned()),
+                (PartType::Rod, "silentgear:wood".to_owned()),
+            ]
+        );
+        // an axe head is not a pickaxe head
+        let axe = GridItem::new("silentgear:axe_head", Some(iron_part("silentgear:main")));
+        assert!(station_gear(&recipe, &[Some(axe), Some(rod.clone())]).is_none());
+        // a head without part data cannot fold
+        let bare = GridItem::new("silentgear:pickaxe_head", None);
+        assert!(station_gear(&recipe, &[Some(bare), Some(rod)]).is_none());
+    }
+
+    #[test]
+    fn part_data_round_trips_through_its_component_fields() {
+        let part = iron_part("silentgear:main");
+        assert_eq!(PartData::decode(&part.encode()), Ok(part));
+    }
+
+    // The sword chain (gap 4's remaining half): the station's second family.
+    // The jar's `gear/sword_head.json` is a compound part of a blueprint and
+    // TWO materials (not the pickaxe's three); `gear/sword.json` is the gear
+    // recipe of a blade + a rod.
+    fn sword_head_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::CompoundPart,
+            r#"{"type":"silentgear:compound_part","category":"equipment","ingredients":[{"type":"silentgear:blueprint","gear_type":"silentgear:sword","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:sword","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:sword","part_type":"silentgear:main"}],"result":{"count":1,"id":"silentgear:sword_blade"}}"#,
+        )
+        .unwrap()
+    }
+
+    fn sword_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::GearCrafting,
+            r#"{"type":"silentgear:gear_crafting","category":"equipment","ingredients":[{"item":"silentgear:sword_blade"},{"type":"silentgear:part_type","part_type":"silentgear:rod"}],"result":{"count":1,"id":"silentgear:sword"}}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_sword_chain_decodes_blueprint_material_and_part_type_ingredients() {
+        let head = sword_head_recipe();
+        assert_eq!(head.kind, StationKind::CompoundPart);
+        assert_eq!(head.ingredients.len(), 3);
+        assert_eq!(
+            head.ingredients[0],
+            StationIngredient::Blueprint {
+                gear_type: "silentgear:sword".to_owned(),
+                part_type: "silentgear:main".to_owned(),
+            }
+        );
+        assert_eq!(
+            head.ingredients[1],
+            StationIngredient::Material {
+                gear_type: "silentgear:sword".to_owned(),
+                part_type: "silentgear:main".to_owned(),
+            }
+        );
+        assert_eq!(head.result, "silentgear:sword_blade");
+        let gear = sword_recipe();
+        assert_eq!(
+            gear.ingredients,
+            vec![
+                StationIngredient::Item("silentgear:sword_blade".to_owned()),
+                StationIngredient::PartType("silentgear:rod".to_owned()),
+            ]
+        );
+        assert_eq!(gear.result, "silentgear:sword");
+    }
+
+    #[test]
+    fn the_sword_station_chain_assembles_from_its_parts() {
+        let blueprint = GridItem::new("silentgear:sword_blueprint", None);
+        let iron = GridItem::new("minecraft:iron_ingot", None);
+        let blade = compound_part(
+            &sword_head_recipe(),
+            &[Some(blueprint), Some(iron.clone()), Some(iron)],
+        )
+        .expect("two iron ingots fold into a sword blade");
+        assert_eq!(blade.part_type, "silentgear:main");
+        assert_eq!(blade.materials, vec!["silentgear:iron".to_owned(); 2]);
+        assert_eq!(blade.durability, 250);
+        assert_eq!(blade.harvest_speed, 6.0);
+        assert_eq!(blade.enchantment_value, 14);
+        assert_eq!(blade.harvest_tier, HarvestTier::Iron);
+        let blade = GridItem::new("silentgear:sword_blade", Some(blade));
+        let rod = GridItem::new("silentgear:rod", None);
+        let record = station_gear(&sword_recipe(), &[Some(blade), Some(rod)])
+            .expect("the sword assembles at the station");
+        assert_eq!(record.gear_type, "silentgear:sword");
+        assert_eq!(record.stats.durability, 250);
+        assert_eq!(record.stats.harvest_speed, 6.0);
+        assert_eq!(record.stats.enchantment_value, 14);
+        assert_eq!(record.stats.harvest_tier, HarvestTier::Iron);
+        assert_eq!(
+            record.parts,
+            vec![
+                (PartType::Main, "silentgear:iron".to_owned()),
+                (PartType::Rod, "silentgear:wood".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_sword_gear_recipe_refuses_a_pickaxe_head() {
+        let head = GridItem::new(
+            "silentgear:pickaxe_head",
+            Some(iron_part("silentgear:main")),
+        );
+        let rod = GridItem::new("silentgear:rod", None);
+        assert!(station_gear(&sword_recipe(), &[Some(head), Some(rod)]).is_none());
+    }
+
+    // The bow chain (gap 4's third station family): the jar's
+    // `gear/bow_main.json` is a compound part of a bow blueprint and THREE
+    // materials; `gear/bow.json` is the gear recipe of the limbs + a rod + a
+    // CORD - the first station gear that folds three different part types.
+    fn bow_main_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::CompoundPart,
+            r#"{"type":"silentgear:compound_part","category":"equipment","ingredients":[{"type":"silentgear:blueprint","gear_type":"silentgear:bow","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:bow","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:bow","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:bow","part_type":"silentgear:main"}],"result":{"count":1,"id":"silentgear:bow_limbs"}}"#,
+        )
+        .unwrap()
+    }
+
+    fn bow_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::GearCrafting,
+            r#"{"type":"silentgear:gear_crafting","category":"equipment","ingredients":[{"item":"silentgear:bow_limbs"},{"type":"silentgear:part_type","part_type":"silentgear:rod"},{"type":"silentgear:part_type","part_type":"silentgear:cord"}],"result":{"count":1,"id":"silentgear:bow"}}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_bow_chain_decodes_blueprint_material_and_three_part_types() {
+        let limbs = bow_main_recipe();
+        assert_eq!(limbs.kind, StationKind::CompoundPart);
+        assert_eq!(limbs.ingredients.len(), 4);
+        assert_eq!(
+            limbs.ingredients[0],
+            StationIngredient::Blueprint {
+                gear_type: "silentgear:bow".to_owned(),
+                part_type: "silentgear:main".to_owned(),
+            }
+        );
+        assert_eq!(limbs.result, "silentgear:bow_limbs");
+        let gear = bow_recipe();
+        assert_eq!(
+            gear.ingredients,
+            vec![
+                StationIngredient::Item("silentgear:bow_limbs".to_owned()),
+                StationIngredient::PartType("silentgear:rod".to_owned()),
+                StationIngredient::PartType("silentgear:cord".to_owned()),
+            ]
+        );
+        assert_eq!(gear.result, "silentgear:bow");
+    }
+
+    #[test]
+    fn a_uniform_part_material_keeps_the_materials_operations() {
+        // Three iron ingots fold to one main part; the gear fold must still see
+        // iron's own AVERAGE modifiers (not only the folded readback), and a
+        // bare cord stands for string's MULTIPLY_BASE draw modifier.
+        let iron = vec!["silentgear:iron".to_owned(); 3];
+        let limbs = fold_part(&iron, "silentgear:main").unwrap();
+        let material = part_material(&limbs);
+        assert_eq!(material.main.draw_speed, Some(Modifier::average(0.1)));
+        assert_eq!(material.main.ranged_damage, Some(Modifier::average(1.0)));
+        let cord = part_material(&bare_part(PartType::Cord));
+        assert_eq!(
+            cord.cord.draw_speed,
+            Some(Modifier::new(0.1, Operation::MultiplyBase))
+        );
+    }
+
+    #[test]
+    fn the_bow_station_chain_assembles_from_its_parts() {
+        let blueprint = GridItem::new("silentgear:bow_blueprint", None);
+        let iron = GridItem::new("minecraft:iron_ingot", None);
+        let limbs = compound_part(
+            &bow_main_recipe(),
+            &[
+                Some(blueprint),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron),
+            ],
+        )
+        .expect("three iron ingots fold into bow limbs");
+        assert_eq!(limbs.part_type, "silentgear:main");
+        assert_eq!(limbs.materials, vec!["silentgear:iron".to_owned(); 3]);
+        assert_eq!(limbs.durability, 250);
+        let limbs = GridItem::new("silentgear:bow_limbs", Some(limbs));
+        let rod = GridItem::new("silentgear:rod", None);
+        let cord = GridItem::new("silentgear:cord", None);
+        let record = station_gear(&bow_recipe(), &[Some(limbs), Some(rod), Some(cord)])
+            .expect("the bow assembles at the station");
+        assert_eq!(record.gear_type, "silentgear:bow");
+        assert_eq!(record.stats.durability, 250);
+        assert!(
+            (record.stats.draw_speed - 1.11).abs() < 1e-4,
+            "draw speed was {}",
+            record.stats.draw_speed
+        );
+        assert!(
+            (record.stats.ranged_damage - 2.0).abs() < 1e-4,
+            "ranged damage was {}",
+            record.stats.ranged_damage
+        );
+    }
+
+    #[test]
+    fn the_bow_gear_recipe_refuses_crossbow_limbs() {
+        let limbs = GridItem::new(
+            "silentgear:crossbow_limbs",
+            Some(iron_part("silentgear:main")),
+        );
+        let rod = GridItem::new("silentgear:rod", None);
+        let cord = GridItem::new("silentgear:cord", None);
+        assert!(station_gear(&bow_recipe(), &[Some(limbs), Some(rod), Some(cord)]).is_none());
+    }
+
+    #[test]
+    fn the_material_ingredient_accepts_material_items_only() {
+        // `silentgear:material` is the jar's PartMaterialIngredient, an
+        // INGREDIENT type (SgIngredientTypes.MATERIAL), not a recipe type:
+        // it accepts a stack the material's `crafting.ingredient` holds.
+        let ingredient = StationIngredient::Material {
+            gear_type: "silentgear:sword".to_owned(),
+            part_type: "silentgear:main".to_owned(),
+        };
+        assert!(ingredient_matches(
+            &ingredient,
+            &GridItem::new("minecraft:iron_ingot", None)
+        ));
+        assert!(ingredient_matches(
+            &ingredient,
+            &GridItem::new("minecraft:diamond", None)
+        ));
+        assert!(!ingredient_matches(
+            &ingredient,
+            &GridItem::new("minecraft:stick", None)
+        ));
+        assert!(!ingredient_matches(
+            &ingredient,
+            &GridItem::new("silentgear:sword_blueprint", None)
+        ));
+    }
+
+    // The helmet chain (the station's first armour family): the jar's
+    // `gear/helmet_plates.json` is a compound part of a helmet blueprint and
+    // FIVE materials (the most any chain folds); `gear/helmet_with_lining.json`
+    // is the gear recipe of the plates + a LINING part type - the first part
+    // type the station stands for by its bare item.
+    fn helmet_plates_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::CompoundPart,
+            r#"{"type":"silentgear:compound_part","category":"equipment","ingredients":[{"type":"silentgear:blueprint","gear_type":"silentgear:helmet","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:helmet","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:helmet","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:helmet","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:helmet","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:helmet","part_type":"silentgear:main"}],"result":{"count":1,"id":"silentgear:helmet_plates"}}"#,
+        )
+        .unwrap()
+    }
+
+    fn helmet_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::GearCrafting,
+            r#"{"type":"silentgear:gear_crafting","category":"equipment","ingredients":[{"item":"silentgear:helmet_plates"},{"type":"silentgear:part_type","part_type":"silentgear:lining"}],"result":{"count":1,"id":"silentgear:helmet"}}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_helmet_chain_decodes_blueprint_materials_and_lining() {
+        let plates = helmet_plates_recipe();
+        assert_eq!(plates.kind, StationKind::CompoundPart);
+        assert_eq!(plates.ingredients.len(), 6);
+        assert_eq!(
+            plates.ingredients[0],
+            StationIngredient::Blueprint {
+                gear_type: "silentgear:helmet".to_owned(),
+                part_type: "silentgear:main".to_owned(),
+            }
+        );
+        assert_eq!(plates.result, "silentgear:helmet_plates");
+        let gear = helmet_recipe();
+        assert_eq!(
+            gear.ingredients,
+            vec![
+                StationIngredient::Item("silentgear:helmet_plates".to_owned()),
+                StationIngredient::PartType("silentgear:lining".to_owned()),
+            ]
+        );
+        assert_eq!(gear.result, "silentgear:helmet");
+    }
+
+    #[test]
+    fn a_bare_lining_stands_for_leather() {
+        // The lining item carries no `silentgear:part` component; the jar's
+        // lining part is the leather one for every recipe this port carries,
+        // so a bare lining must contribute leather's lining section (traits
+        // only numerically), not nothing.
+        let lining = bare_part(PartType::Lining);
+        assert_eq!(lining.materials, vec!["silentgear:leather".to_owned()]);
+        assert_eq!(lining.part_type, "silentgear:lining");
+        // The rod and cord defaults are unchanged.
+        assert_eq!(
+            bare_part(PartType::Rod).materials,
+            vec!["silentgear:wood".to_owned()]
+        );
+        assert_eq!(
+            bare_part(PartType::Cord).materials,
+            vec!["silentgear:string".to_owned()]
+        );
+    }
+
+    #[test]
+    fn the_helmet_station_chain_assembles_from_its_parts() {
+        let blueprint = GridItem::new("silentgear:helmet_blueprint", None);
+        let iron = GridItem::new("minecraft:iron_ingot", None);
+        let plates = compound_part(
+            &helmet_plates_recipe(),
+            &[
+                Some(blueprint),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron),
+            ],
+        )
+        .expect("five iron ingots fold into helmet plates");
+        assert_eq!(plates.part_type, "silentgear:main");
+        assert_eq!(plates.materials, vec!["silentgear:iron".to_owned(); 5]);
+        assert_eq!(plates.durability, 250);
+        let plates = GridItem::new("silentgear:helmet_plates", Some(plates));
+        let lining = GridItem::new("silentgear:lining", None);
+        let record = station_gear(&helmet_recipe(), &[Some(plates), Some(lining)])
+            .expect("the helmet assembles at the station");
+        assert_eq!(record.gear_type, "silentgear:helmet");
+        assert_eq!(record.stats.durability, 165);
+        assert_eq!(record.stats.armor, 2.0);
+        assert_eq!(record.stats.armor_toughness, 0.0);
+        assert_eq!(
+            record.parts,
+            vec![
+                (PartType::Main, "silentgear:iron".to_owned()),
+                (PartType::Lining, "silentgear:leather".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_helmet_gear_recipe_refuses_a_sword_blade() {
+        let blade = GridItem::new("silentgear:sword_blade", Some(iron_part("silentgear:main")));
+        let lining = GridItem::new("silentgear:lining", None);
+        assert!(station_gear(&helmet_recipe(), &[Some(blade), Some(lining)]).is_none());
     }
 }

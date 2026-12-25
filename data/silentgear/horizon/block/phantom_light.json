@@ -1,0 +1,12 @@
+{
+  "template": "minecraft:light",
+  "properties": {
+    "hardness": 0.5,
+    "explosion_resistance": 6000000.0,
+    "light": 15,
+    "requires_tool": false,
+    "render_shape": "INVISIBLE",
+    "occludes": false,
+    "sounds": "minecraft:stone"
+  }
+}
