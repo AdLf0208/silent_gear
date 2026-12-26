@@ -10301,4 +10301,100 @@ mod station_recipe_tests {
         let lining = GridItem::new("silentgear:lining", None);
         assert!(station_gear(&helmet_recipe(), &[Some(blade), Some(lining)]).is_none());
     }
+
+    // The chestplate chain (the station's second armour family): the jar's
+    // `gear/chestplate_plates.json` folds a chestplate blueprint and EIGHT
+    // materials into `silentgear:chestplate_plates`;
+    // `gear/chestplate_with_lining.json` turns those plates + a LINING into
+    // `silentgear:chestplate` (240 = 16x15 durability, armor 6, toughness 0).
+    fn chestplate_plates_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::CompoundPart,
+            r#"{"type":"silentgear:compound_part","category":"equipment","ingredients":[{"type":"silentgear:blueprint","gear_type":"silentgear:chestplate","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:chestplate","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:chestplate","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:chestplate","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:chestplate","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:chestplate","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:chestplate","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:chestplate","part_type":"silentgear:main"},{"type":"silentgear:material","gear_type":"silentgear:chestplate","part_type":"silentgear:main"}],"result":{"count":1,"id":"silentgear:chestplate_plates"}}"#,
+        )
+        .unwrap()
+    }
+
+    fn chestplate_recipe() -> StationRecipe {
+        decode_station_recipe(
+            StationKind::GearCrafting,
+            r#"{"type":"silentgear:gear_crafting","category":"equipment","ingredients":[{"item":"silentgear:chestplate_plates"},{"type":"silentgear:part_type","part_type":"silentgear:lining"}],"result":{"count":1,"id":"silentgear:chestplate"}}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_chestplate_chain_decodes_blueprint_eight_materials_and_lining() {
+        let plates = chestplate_plates_recipe();
+        assert_eq!(plates.kind, StationKind::CompoundPart);
+        assert_eq!(plates.ingredients.len(), 9);
+        assert_eq!(
+            plates.ingredients[0],
+            StationIngredient::Blueprint {
+                gear_type: "silentgear:chestplate".to_owned(),
+                part_type: "silentgear:main".to_owned(),
+            }
+        );
+        assert_eq!(plates.result, "silentgear:chestplate_plates");
+        let gear = chestplate_recipe();
+        assert_eq!(
+            gear.ingredients,
+            vec![
+                StationIngredient::Item("silentgear:chestplate_plates".to_owned()),
+                StationIngredient::PartType("silentgear:lining".to_owned()),
+            ]
+        );
+        assert_eq!(gear.result, "silentgear:chestplate");
+    }
+
+    #[test]
+    fn the_chestplate_station_chain_assembles_from_its_parts() {
+        let blueprint = GridItem::new("silentgear:chestplate_blueprint", None);
+        let iron = GridItem::new("minecraft:iron_ingot", None);
+        let plates = compound_part(
+            &chestplate_plates_recipe(),
+            &[
+                Some(blueprint),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron.clone()),
+                Some(iron),
+            ],
+        )
+        .expect("eight iron ingots fold into chestplate plates");
+        assert_eq!(plates.part_type, "silentgear:main");
+        assert_eq!(plates.materials, vec!["silentgear:iron".to_owned(); 8]);
+        // Eight iron materials average to iron's `main.durability` 250, exactly
+        // as the helmet's five-material plates do; the chestplate's 240 arises
+        // later as 16 x iron's `armor_durability` 15 on gear assembly.
+        assert_eq!(plates.durability, 250);
+        assert_eq!(plates.harvest_speed, 6.0);
+        assert_eq!(plates.enchantment_value, 14);
+        let plates = GridItem::new("silentgear:chestplate_plates", Some(plates));
+        let lining = GridItem::new("silentgear:lining", None);
+        let record = station_gear(&chestplate_recipe(), &[Some(plates), Some(lining)])
+            .expect("the chestplate assembles at the station");
+        assert_eq!(record.gear_type, "silentgear:chestplate");
+        assert_eq!(record.stats.durability, 240);
+        assert_eq!(record.stats.armor, 6.0);
+        assert_eq!(record.stats.armor_toughness, 0.0);
+        assert_eq!(
+            record.parts,
+            vec![
+                (PartType::Main, "silentgear:iron".to_owned()),
+                (PartType::Lining, "silentgear:leather".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_chestplate_gear_recipe_refuses_a_sword_blade() {
+        let blade = GridItem::new("silentgear:sword_blade", Some(iron_part("silentgear:main")));
+        let lining = GridItem::new("silentgear:lining", None);
+        assert!(station_gear(&chestplate_recipe(), &[Some(blade), Some(lining)]).is_none());
+    }
 }

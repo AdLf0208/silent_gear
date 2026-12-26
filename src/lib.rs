@@ -3073,6 +3073,9 @@ const STATION_ITEMS: &[&str] = &[
     BOW_LIMBS,
     BOW_BLUEPRINT,
     CROSSBOW_LIMBS,
+    CHESTPLATE,
+    CHESTPLATE_PLATES,
+    CHESTPLATE_BLUEPRINT,
     HELMET,
     HELMET_PLATES,
     HELMET_BLUEPRINT,
@@ -3621,5 +3624,17 @@ mod tests {
             trident.other_heads.contains(&ARROW_HEADS),
             "trident refuses arrow heads by name"
         );
+    }
+
+    #[test]
+    fn the_station_items_declare_the_chestplate_chain() {
+        // Both carried chestplate recipes name these ids; a crafting callback
+        // has no host or registrar, so every one must be in STATION_ITEMS.
+        for id in [CHESTPLATE, CHESTPLATE_PLATES, CHESTPLATE_BLUEPRINT, LINING] {
+            assert!(
+                STATION_ITEMS.contains(&id),
+                "the station items omit {id} (chestplate chain)"
+            );
+        }
     }
 }

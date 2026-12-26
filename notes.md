@@ -6916,3 +6916,317 @@ the jar's `silentgear_materials/*.json`, `silentgear_parts/*.json`, recipes,
 models and lang. Full extraction and the pin comparison live in
 [`FINDINGS.md`](FINDINGS.md). This is a clean-room rewrite: no Java was copied
 or translated, and no jar was decompiled.
+
+## Station armour chain: helmet with lining (0.2.46, 2026-12-24/25)
+
+Gap 4's fourth station family at the adopted campaign pin `ee172b7` (mixins `4b21053b`,
+launcher `0.2.123`, game 26.4.1). Evidence: `ports/_shared/evidence/github-actions-probes/silentgear/run-51653523398/`
+(green default e2e + generic inverted SELFTEST), `run-51690668956/` (exact
+`SELFTEST=gear-station-helmet` inversion), `run-51454595528/` (red unit run), and
+`ports/_shared/evidence/silentgear/shots-<runid>/visual-verdict.txt` for the read-open frames.
+Report: `var/migration/slice-silentgear-helmet-with-lining.md`.
+
+Gate: `licence-gate.py` MIT dispatchable; `dispatch-gate.py` OURS on main (Update route);
+registry main newest entry 0.2.0, no open MR for silentgear before this slice, so **0.2.46**
+was unused (downloaded package 0.2.45, 251,484 B, sha256 `03494592…52c`, hosted green run
+51429202844). Re-cut with `repin_plan.py --mode apply --bump patch silentgear` (the
+`repin-port.sh` wrapper had a shell syntax error at line 55, so its Python backend performed
+the identical re-cut, gate green): `horizon-mod.toml` `[native] game 26.4.1`,
+`horizon ee172b7b26…`, `mixins 4b21053b49…`, version **0.2.46**, `.horizon/sdk/` from
+`ports/_shared/sdk/ee172b7/`.
+
+### Derivation (stated before the green run)
+
+- The jar's `data/silentgear/recipe/gear/helmet_plates.json` is a `silentgear:compound_part`
+  of a `silentgear:blueprint` (`gear_type: silentgear:helmet`, `part_type: silentgear:main`)
+  and **five** `silentgear:material` cells → `silentgear:helmet_plates`;
+  `gear/helmet_with_lining.json` is a `silentgear:gear_crafting` of the exact item
+  `silentgear:helmet_plates` + `{"type":"silentgear:part_type","part_type":"silentgear:lining"}`
+  → `silentgear:helmet`. Both are carried byte-identical from
+  `silent-gear-1.21.1-neoforge-4.2.1.1.jar` in this port's station wire form.
+- A bare `silentgear:lining` had an empty material list in `bare_part(PartType::Lining)`, so
+  `assemble_for_gear(HELMET)` folded no leather lining section (no traits, though the numeric
+  helmet fold itself was unaffected). The jar's carried lining is leather, so a bare lining now
+  stands for `silentgear:leather` and the station's helmet record matches the command's
+  `assemble helmet iron leather`: durability 165, armor 2, armor_toughness 0, parts main iron +
+  lining leather.
+
+### Landed
+
+- Content: `data/silentgear/recipe/gear/{helmet_plates,helmet_with_lining}.json`.
+- `runtime.rs`: `bare_part(PartType::Lining)` → `["silentgear:leather"]`.
+- `lib.rs`: `STATION_ITEMS` gains `HELMET`, `HELMET_PLATES`, `HELMET_BLUEPRINT`, `LINING`.
+- Manifests: **0.2.46** (`horizon-mod.toml` + `Cargo.toml`), description naming the helmet chain.
+- Unit **205 passed** (red run 51454595528: 203 passed, 2 failed on
+  `a_bare_lining_stands_for_leather` and `the_helmet_station_chain_assembles_from_its_parts`).
+
+### Hosted acceptance
+
+Green run **51653523398** (head `1f146214`, pin `ee172b7`): fmt `EXIT:0`; unit **205 passed**
+`EXIT:0`; clippy `-D warnings` `EXIT:0` (0 warnings); package build x2 `BUILD_CMP=identical`;
+`check` `EXIT:0`; `fits` `EXIT:0`; default e2e **PASS + `EXIT:0`**, `SHOT_GATE=PASS frames=13`;
+inverted `SELFTEST=1` **FAIL + `EXIT:1`**. Package `252798 B`, sha256
+`ff0246329ef6b89965a4f083b8dfc123d1866ee08ee151dd20827da1ab912b03`,
+`SDK_PIN=ee172b7b26ebc080a62d0914363e5e3c4de68c84`.
+Exact family inversion run **51690668956** (hosted test branch gained a `selftest_only`
+workflow-dispatch input only): ladder `success`, e2e `success`, `SHOT_GATE=PASS frames=3`,
+`FAIL: SELFTEST=gear-station-helmet: the sword blade on the helmet recipe gave an empty result
+slot, expected a helmet (selftest: must fail)` + `EXIT:1`.
+Two failed attempts kept in the record with no product change: run 51678697866 (the default full
+harness lost on the pre-existing FA self-repair lottery after 6 unchanged attempts) and run
+51686986300 (selftest-only workflow lacked `/tmp/opencode` on the runner, fixed by adding
+`mkdir -p /tmp/opencode` to that workflow step).
+
+Parsed GS helmet values (mirrored `e2e-human.log`):
+- helmet blueprint + 5 iron ingots → one `silentgear:helmet_plates` carrying
+  `silentgear:part {materials: ["silentgear:iron" x5], durability: 250, harvest_speed: 6.0d,
+  enchantment_value: 14, harvest_tier: "iron", part_type: "silentgear:main"}`; blueprint
+  returned (1), ingots consumed (0);
+- plates + bare lining → `silentgear:helmet` x1; shift-click left `helmet=1 plates=0 lining=0`;
+  server NBT `silentgear:gear {durability: 165, armor: 2.0d, armor_toughness: 0.0d, parts:
+  [{material: "silentgear:iron", part: "silentgear:main"}, {material: "silentgear:leather",
+  part: "silentgear:lining"}]}` with `minecraft:max_damage 165`,
+  `minecraft:enchantable {value: 14}` and head armor rows;
+- a sword blade on the helmet recipe read an empty result slot, inverted to `EXIT:1` under
+  `SELFTEST=gear-station-helmet`.
+
+### Coverage (station family, updated)
+
+| jar family | state |
+|---|---|
+| `silentgear:gear_crafting` serializer (pickaxe, sword, bow, helmet recipes) | tested (unit decode/match/assemble; in game result slot, consumption, shift-click for all four) |
+| `silentgear:compound_part` serializer (pickaxe_head, sword_blade, bow_limbs, helmet_plates) | tested (unit 3/2/3/5-iron folds; in game result slot + folded part NBT + blueprint return) |
+| `silentgear:material` ingredient type | tested (material-source table; unit accepts iron/diamond, refuses stick/blueprint) |
+| `blueprint` / `part_type` ingredient types | tested for all four chains, including `part_type: silentgear:lining` |
+| bare lining standing for leather | tested (unit `a_bare_lining_stands_for_leather`; in game helmet NBT lining part `silentgear:leather`) |
+| two-part armour fold (main + lining) | tested (helmet: durability 165, armor 2, armor_toughness 0 parsed from the crafted stack's component) |
+| mixed-material compound fold | not proven (proven legs are uniform; a mixed one stays the folded-average approximation) |
+| the other 66 `gear_crafting` / 42 `compound_part` recipes | not carried (only the pickaxe, sword, bow and helmet chains ship) |
+| the gear crafting station block | does not exist in the jar (no station blockstate): the vanilla crafting table is the station |
+
+### Changelog (0.2.46)
+
+Re-cut to Horizon `ee172b7` / mixins `4b21053b` / launcher `0.2.123` (game 26.4.1) and landed
+the station's first armour chain: carried `gear/helmet_plates.json` and
+`gear/helmet_with_lining.json`, added the helmet chain's items to the station serializers, and
+made a bare `silentgear:lining` stand for leather so the armour fold sees the lining part.
+Proven in game at a vanilla crafting table (blueprint + 5 iron → `helmet_plates` with folded
+part NBT; plates + lining → `helmet` x1 reading durability 165, armor 2, toughness 0 with parts
+iron main + leather lining; inputs consumed; sword blade mismatch empty;
+`SELFTEST=gear-station-helmet` inverts to `EXIT:1`). Unit 205 passed, red-first TDD.
+Published as `Update silentgear 0.2.46` (PR 4008); Cloudflare artefact validation PASS.
+
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 16 frame(s), sha256 e3a367c363aec73ba0d4cab44d3edd9c2373714279593194d917afe0b88e7072, 93d345da7303eadad1a76ddfe15455390e9300e75b093d5b8520d6e6f009a2d6, b859801bbe3ba87aa42433650c7c156ccad28c980be58b8285256be7fd9444b3, 625f889f6163546d38200cd03fa634221598e1312d876a166cbfb060be7322f8, 85a9931ba2a2cdae6b90d72e3b3f373b1b0e57f041daaaf64265b8237c69545c, 29ce952061c364d50a992b21cd455cfdb4c09bee13029edf80a60a814219f4c2, 5107f526d0808f0070b5305b4fbfb17c5ad0327b66c9821dea63216b40b11917, d2d74797dfab5677d5d3436f310f1858e786f6258f7b383a9dc44a11d9ddffd8, 0d4aca06c7775f2e3cbfae716742e96ca67fd53312f66f0a694d3467671fc8d5, a45b66444c8f43d77982378ac9b680231461318bbc2bc9af4231ccc7ce509b5d, d7fc2c2c09a6632f885a61898539de1c746345df2f87ac456f61b996a213bfaf, e09fc259f4941e805e9d2ce15454746c94d35c3ae5827dc2de2e1df6cb220982, 852819f352bfff3ce8f5f23d076cfc48b6f44c20fe78e4a82e3bbfdc1fda17ea, 265356afcbef182a52762fd0574800992ba163b6b665e5aaf9d107f9c27352ce, 2df1d16188fd6752569fbbad2c280c36aae0d5daba95c8920402834f2559cb5f, b71a16c0a8b2e563df13c4832e255608395a76ed0161e560ae77d9d7bd0357a7, verdict recorded, PNGs deleted
+(per-frame verdicts in `../_shared/evidence/silentgear/shots-51653523398/visual-verdict.txt` and
+`../_shared/evidence/silentgear/shots-51690668956/visual-verdict.txt`; the 13 default-leg frames
+include the GS helmet crafting GUI showing plates + lining → helmet result with the plates part
+NBT in chat and the mismatch frame with an empty result; the 3 inverted-leg frames show the same
+helmet chain and its empty sword-blade mismatch result. PNGs deleted locally.)
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full override=--backend (route said github), runs 51653523398 / 51690668956); single backend: no other backend tried
+
+## Cloudflare release validation (0.2.46)
+
+ROUTE_DECISION backend=cloudflare kind=release_validation_result mod=silentgear version=0.2.46 build=61a2631a-7908-4dea-a986-3c3ea8dc8333 trigger=push_event outcome=success version_id=929385d3-5778-4261-880b-002fadce8114 sha256=ff0246329ef6b89965a4f083b8dfc123d1866ee08ee151dd20827da1ab912b03 size=252798
+BUILD_UUID=61a2631a-7908-4dea-a986-3c3ea8dc8333
+VERSION_ID=929385d3-5778-4261-880b-002fadce8114
+LIVE_VALIDATION=PASS mod=silentgear version=0.2.46 sha256=ff0246329ef6b89965a4f083b8dfc123d1866ee08ee151dd20827da1ab912b03 size_bytes=252798
+EXIT:0
+
+## Next slice
+
+The station's second armour chain: the chestplate with lining. The gap line is gap 4,
+"Compound parts and the custom recipe types" — 0.2.43 landed the two serializers, 0.2.44 the
+general fold and sword chain, 0.2.45 the three-part bow chain, 0.2.46 the helmet with lining;
+the jar's `gear/chestplate_plates.json` (chestplate blueprint + eight materials →
+`silentgear:chestplate_plates`) and `gear/chestplate_with_lining.json` (plates + lining →
+`silentgear:chestplate`) are still not carried. It fits the same deep/content tier (native code
+over carried data, using the bare-lining rule landed in 0.2.46, no new engine surface). Exact
+in-game assertion: at the crafting table, a chestplate blueprint + 8 iron ingots compounds
+`silentgear:chestplate_plates` carrying its folded `silentgear:part` (durability 240,
+harvest_speed 6, enchantment_value 14, harvest_tier iron, eight iron materials), then that
+plates + a bare lining fills the result slot with `silentgear:chestplate` x1 whose server NBT
+gear component reads durability 240, armor 6, armor_toughness 0 with parts main iron + lining
+leather; shift-click it out and assert `ctl inventory` shows chestplate 1, plates/lining 0; a
+sword blade on the chestplate recipe reads an empty result slot;
+`SELFTEST=gear-station-chestplate` inverts that mismatch expectation to `EXIT:1`.
+
+## Station armour chain: chestplate with lining + texture compliance (0.2.47, 2026-12-25/26)
+
+Gap 4's fifth station family at the adopted campaign pin `ee172b7` (mixins `4b21053b`,
+launcher `0.2.123`, game 26.4.1), plus the PR #4008 reviewer's texture-compliance fix.
+Final hosted green run **51911118234** on `test/github-actions-silentgear` head
+`a3ec582c7875f2ff926e3271fd800110da3dc0e6`; evidence
+`ports/_shared/evidence/github-actions-probes/silentgear/run-51911118234/` and
+`ports/_shared/evidence/silentgear/shots-51911118234/`. Report:
+`var/migration/slice-silentgear-hy4.md`.
+
+Gate: `licence-gate.py silentgear` MIT dispatchable (exit 0); `dispatch-gate.py silentgear`
+OURS on main (Update route, exit 0); registry main head 0.2.46 in open PR **#4008**
+(`Update silentgear 0.2.46`, OPEN, head `submit/silentgear-0.2.46`); manifest already
+0.2.47 at `ee172b7`/`4b21053b`/26.4.1 (no re-cut needed). 0.2.47 is unused (main 0.2.45,
+open PR #4008 adds 0.2.46), so the new version appends to #4008.
+
+### Derivation (stated before the green run)
+
+- Jar (`silent-gear-1.21.1-neoforge-4.2.1.1.jar`):
+  `data/silentgear/recipe/gear/chestplate_plates.json` is a `silentgear:compound_part` of a
+  `silentgear:blueprint` (`gear_type: silentgear:chestplate`, `part_type: silentgear:main`)
+  and **eight** `silentgear:material` cells -> `silentgear:chestplate_plates`;
+  `gear/chestplate_with_lining.json` is a `silentgear:gear_crafting` of
+  `{"item": "silentgear:chestplate_plates"}` + `{"type": "silentgear:part_type",
+  "part_type": "silentgear:lining"}` -> `silentgear:chestplate`. Both are carried
+  byte-identical in this port's station wire form.
+- Red run **51696344952** (hosted, head `f278e8ee`, push-triggered): fmt `EXIT:0`; unit
+  `FAILED. 207 passed; 2 failed` (`EXIT:101`) on exactly
+  `runtime::station_recipe_tests::the_chestplate_station_chain_assembles_from_its_parts`
+  (`left: 250, right: 240`) and
+  `tests::the_station_items_declare_the_chestplate_chain`
+  (`the station items omit silentgear:chestplate (chestplate chain)`); e2e skipped
+  (`needs: ladder`).
+
+### Landed (0.2.47 product change)
+
+- Content: `data/silentgear/recipe/gear/{chestplate_plates,chestplate_with_lining}.json`.
+- `src/lib.rs`: `STATION_ITEMS` gains `CHESTPLATE`, `CHESTPLATE_PLATES`,
+  `CHESTPLATE_BLUEPRINT` (plus `tests::the_station_items_declare_the_chestplate_chain`).
+- `src/runtime.rs`: four station tests (`a_chestplate_chain_decodes_blueprint_eight_materials_and_lining`,
+  `the_chestplate_station_chain_assembles_from_its_parts`,
+  `the_chestplate_gear_recipe_refuses_a_sword_blade` and helpers); no production fold
+  change was needed — the 0.2.46 bare-lining rule and general station fold carry it.
+- Manifests: **0.2.47** (`horizon-mod.toml` + `Cargo.toml`), description naming the chestplate
+  chain.
+- Unit **209 passed** (+4 over 0.2.46's 205).
+
+### PR #4008 texture compliance fix (NikitaMGrimm review)
+
+The reviewer blocked the package because four carried textures were pixel-for-pixel Mojang
+iron-armour icons. Each was a 16x16 RGBA PNG pixel-identical to the prepared 26.4.1 vanilla
+texture (and byte-identical to the Silent Gear jar's copy):
+
+| deleted package path | old sha256 | size | pixel-identical to |
+|---|---|---:|---|
+| `assets/silentgear/textures/item/helmet/main_generic_hc.png` | `33a0d389f0c39dd2d387c521457f048a26460a6612d7e4b9464c3f1a64e5e566` | 300 B | `minecraft:item/iron_helmet` |
+| `assets/silentgear/textures/item/chestplate/main_generic_hc.png` | `007481f9ec3854219eaf1f2cde95c9a329c2ddc1c1c32e4083b281901ae99428` | 337 B | `minecraft:item/iron_chestplate` |
+| `assets/silentgear/textures/item/leggings/main_generic_hc.png` | `e2fe311b817eb300aaa11881482a554613d9fd65e577e88cc040b47de35b1104` | 286 B | `minecraft:item/iron_leggings` |
+| `assets/silentgear/textures/item/boots/main_generic_hc.png` | `43dc09e91284faf0a31572d12fc0162b8120942dd532f1b0b0cf8408147ed86f` | 270 B | `minecraft:item/iron_boots` |
+
+All four files are deleted from `ports/silentgear/assets/` and are absent from the final
+package. The eight models that named them now use the game's own textures as `layer0`
+(`minecraft:item/iron_helmet` / `iron_chestplate` / `iron_leggings` / `iron_boots`), keeping
+upstream `_highlight` layer1 and `part_marker` layer2:
+
+| model (`assets/silentgear/models/item/`) | old sha256 | new sha256 |
+|---|---|---|
+| `helmet.json` | `d4c54b7af51d7065b48ce1b96a1098d231a4f067ce6c3d0beb947751d7f6f6ab` | `cc1bfd3a73a62c5605790f918b1faaecfd81ae3e5eba7b4b2aec338df130e64f` |
+| `helmet_plates.json` | `2f3aab155a0975f2f67195123b42ebf6d90315890167f00f324d3b46532f62dc` | `8e5d71ff267e33f5d6ab96250daf4173a8c3519a69de9d7a438c144b273cec97` |
+| `chestplate.json` | `f8028ac91b4824e1944804b97c785188ba98a810e3ac79e7221032722f9e02c0` | `72bf137776c32720948a6b2c4db2fa55782fe33a6994d1848b798f18a53f11b4` |
+| `chestplate_plates.json` | `877c1eb3454994df6249bb25164f338d9c659e4269b9b13594853ff18c1743a0` | `5ede3b3910a6dfdeb06417aba2f1010ba161abf8cc6bff698d6081eaf9361e99` |
+| `leggings.json` | `65be6c34cab986df1b8a5bad7b92fe3fed4a686152e9a8fd9243561e2dd877b7` | `6e89d5321efcd99721caced67315f1fbda104f675379b1eccb416e55ed76b5d8` |
+| `legging_plates.json` | `852adacaa310bc52173193d7b6010ac08f6a11241690b27387d2f34ba560aa76` | `c54b5476e98c75d994454fa88d5314eccb286e42172d1fddbe12700c226fbf7a` |
+| `boots.json` | `123cee5067635ed22c6f5209408e27bf106ee20b29c15b03076e80d3ee98f10c` | `fb7f24205978f900db5be0f7e3f62549b281a3db88114cbbf20b7785c9a48dc1` |
+| `boot_plates.json` | `12193350a74392bc865fe1fbf4e96d5906a77c3d4de520ceba7900fa0cf90633` | `11f8b21a66bdee72b26ff3b99b64200dfb9b0545d5b66c1da8a05cdf8b1461d0` |
+
+Whole-tree scan: all 69 remaining `assets/**/*.png` files compared against the 4010 PNGs
+under the prepared 26.4.1 `assets/minecraft/textures` — **0 byte matches, 0 pixel matches**
+(and the final package's 69 PNGs also show 0/0). `PATCHES.md` records the removal.
+The earlier 0.2.47 run **51760082254** (and full run **51697848258**) built head `60e744c`
+before the fix: package `253,989 B` sha256
+`61c656da549cb01fe0b3682b5bf8da6b8ee70432ac906ce48183f5d5e892f84f` still contained the four
+Mojang files and is superseded by the new run's package.
+
+### Hosted acceptance (all on GitHub Actions, pin ee172b7)
+
+Green run **51911118234** (`workflow_dispatch`, `selftest_name=gear-station-chestplate`,
+head `a3ec582c7875f2ff926e3271fd800110da3dc0e6`, branch commit
+`silentgear 0.2.47: remove four Mojang iron armor textures; point models at minecraft:item/iron_*`):
+ladder `success` — fmt `EXIT:0`; unit **209 passed** `EXIT:0`; clippy `-D warnings`
+`EXIT:0` (0 warnings); package build x2 `BUILD_CMP=identical`; `check` `EXIT:0`;
+`fits` `EXIT:0`; e2e `success` — default e2e **PASS + `EXIT:0`**, targeted inverted
+`SELFTEST=gear-station-chestplate` **FAIL + `EXIT:1`**, `SHOT_GATE=PASS frames=18`;
+deployed package **251,963 B**, sha256
+`d9647b9914ce1cceef4692f3348240a5ee13bd0f9f35d71b847cce76ea5fe15c`,
+`SDK_PIN=ee172b7b26ebc080a62d0914363e5e3c4de68c84`, `CHECK_EXIT=0`, `FITS_EXIT=0`.
+Final package verification: 335 entries; none of the four deleted texture paths present; all
+eight models' `layer0` is `minecraft:item/iron_*`.
+
+### Parsed GS chestplate values (run 51911118234 `e2e-human.log`)
+
+- Chestplate blueprint + eight iron ingots -> one `silentgear:chestplate_plates` carrying
+  `silentgear:part {harvest_tier: "iron", materials: ["silentgear:iron" x8], durability: 250,
+  enchantment_value: 14, harvest_speed: 6.0d, part_type: "silentgear:main"}`;
+  `GS after the chestplate compound: blueprint=1 plates=1 ingot=0`.
+- Plates + a bare `silentgear:lining` filled the `gear_crafting` result slot with
+  `silentgear:chestplate`; shift-click left `chestplate=1 plates=0 lining=0`. Server NBT
+  `silentgear:gear {durability: 240, armor: 6.0d, armor_toughness: 0.0d, parts:
+  [{material: "silentgear:iron", part: "silentgear:main"}, {material: "silentgear:leather",
+  part: "silentgear:lining"}], gear_type: "silentgear:chestplate"}`, with
+  `minecraft:max_damage 240`, `minecraft:enchantable {value: 14}` and chest attribute rows.
+- A sword blade on the chestplate recipe read an empty result slot;
+  `SELFTEST=gear-station-chestplate` inverted that expectation to `FAIL` + `EXIT:1`.
+
+### Coverage (station family, updated)
+
+| jar family | state |
+|---|---|
+| `silentgear:gear_crafting` serializer (pickaxe, sword, bow, helmet, chestplate recipes) | tested (unit decode/match/assemble; in game result slot, consumption, shift-click for all five) |
+| `silentgear:compound_part` serializer (pickaxe_head, sword_blade, bow_limbs, helmet_plates, chestplate_plates) | tested (unit 3/2/3/5/8-iron folds; in game result slot + folded part NBT + blueprint return) |
+| `silentgear:material` ingredient type | tested (material-source table; unit accepts iron/diamond, refuses stick/blueprint) |
+| `blueprint` / `part_type` ingredient types | tested for all five chains, including `part_type: silentgear:lining` |
+| bare lining standing for leather | tested (unit `a_bare_lining_stands_for_leather`; in game helmet and chestplate NBT lining part `silentgear:leather`) |
+| two-part armour fold (main + lining) | tested (helmet 165/2/0; chestplate 240/6/0 parsed from the crafted stack's component) |
+| texture compliance (zero Mojang-derived texture bytes) | tested (all 69 assets PNGs vs 4010 prepared 26.4.1 vanilla PNGs: 0 byte / 0 pixel matches; four removed files absent from package; eight models point at `minecraft:item/iron_*`) |
+| mixed-material compound fold | not proven (proven legs are uniform; a mixed one stays the folded-average approximation) |
+| the other 65 `gear_crafting` / 41 `compound_part` recipes | not carried (only the pickaxe, sword, bow, helmet and chestplate chains ship) |
+| the gear crafting station block | does not exist in the jar (no station blockstate): the vanilla crafting table is the station |
+
+### Changelog (0.2.47)
+
+Landed the station's second armour chain: carried `gear/chestplate_plates.json` and
+`gear/chestplate_with_lining.json` from the jar, added the chestplate chain's items to the
+station serializers' key table, and added the four chestplate station tests. Proven in game
+at a vanilla crafting table (chestplate blueprint + 8 iron -> `chestplate_plates` with folded
+part NBT eight iron materials durability 250; plates + lining -> `chestplate` x1 reading
+durability 240, armor 6, toughness 0 with parts iron main + leather lining; inputs consumed;
+sword blade mismatch empty; `SELFTEST=gear-station-chestplate` inverts to `EXIT:1`).
+Fixed the PR #4008 reviewer block: deleted four pixel-for-pixel Mojang iron-armour textures
+and pointed the eight helmet/chestplate/leggings/boots models at `minecraft:item/iron_*`;
+full tree/package scan confirms zero vanilla texture bytes. Unit 209 passed, red-first TDD.
+Published as `Update silentgear 0.2.47` appended to open PR #4008; Cloudflare artefact
+validation PASS.
+
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 18 frame(s), sha256 93e295048d13df6e4eefcb4c31025c16563939df97c69fa26279369ec58cb2ff, 3eb47a1bd4d0046536812f90fdc0bca9f911ad20492baaa54be6d4c4f4108339, df32ec77cc2e7a61ce7b84b0ec866dc3468a2820601757db947f70f1666cc3db, c3a77825eb635eaacca0237bdc6e75f96b5eea9582619193752d8b3e15d768b9, ade828f4b54baad621aeef7e641c97ee616477d1ce0756788e92913bf8fc0248, 84ab00de274cc9e2f0967a0ddcd024e4991b576f6aa690b759febdce1ead3606, 1dd6baffe9fbede2279eca0e8a17735742e4c26a0f28e1b517f744bcb63b633b, b976e2cf6086d7a9038766dd539e0c4cd14d51a2b6c20d302517e12645961412, 95948c1e8a660c72fa51b6d4922429d077b2344d0174869b1d09880687add2c1, a6647cc505a8b5fb13e97d1646e4f5cb1eefdf02a99c84f2cde67609317f7bd7, 971cffe35905aa2d0aedcc26437f0cd7712cfe15830a16c8af0ab5919c800451, 0cd296a252752dc65129f56a057951f94e62f53c193f11ad5c050c8a6a8e24f4, e5dfd2fc5e91e304ddc76ad317e66e5bc47db56a21e83331188974b1845ab04c, 85915a4a5c1df60e5e8d2bffe77db21f24a4563524963a82ddfa4bc69626c49e, 0db46c66e0fe7f988b056d9c47d9b0d1672f29ccb69a62860681634288e94e2e, 36b4ea89f4ff59f89dc062e411af0ba9d4cd1d015f9e1b50d38d6d3637db0005, ad778c43cff992e867aa2c98cfbe29a8fd1ebde814fd3b82c8ba8ccc57caa5a8, a02a8933bcbacfb82169a207f0b972ec1286e536e5a254ade38572d8710ff5b7, verdict recorded, PNGs deleted
+(per-frame verdicts in `../_shared/evidence/silentgear/shots-51911118234/visual-verdict.txt`;
+the 14 default-leg frames include the GS chestplate crafting GUI showing plates + lining ->
+chestplate result with the vanilla iron-chestplate sprite + highlight, the helmet/bow frames
+and the empty sword-recipe mismatch frame, plus the prior families; the 4 targeted
+SELFTEST=gear-station-chestplate frames show the same chestplate/helmet/bow chain and the
+empty sword-blade mismatch result. PNGs deleted locally; hashes also in
+`../_shared/evidence/SCREENSHOT-HASHES.txt`.)
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full override=--backend (route said github), run 51911118234); single backend: no other backend tried
+
+## Next slice
+
+The station's third armour chain: the leggings with lining. The gap line is gap 4,
+"Compound parts and the custom recipe types" — 0.2.43 landed the two serializers, 0.2.44 the
+general fold and sword chain, 0.2.45 the three-part bow chain, 0.2.46 the helmet with lining,
+0.2.47 the chestplate with lining; the jar's `gear/legging_plates.json` (leggings blueprint +
+**seven** materials -> `silentgear:legging_plates`; singular file/item name, verified from the
+jar) and `gear/leggings_with_lining.json` (legging_plates + lining -> `silentgear:leggings`)
+are still not carried. It fits the same deep/content tier (native code over carried data,
+using the bare-lining rule landed in 0.2.46, no new engine surface); `STATION_ITEMS` needs
+`LEGGINGS`, `LEGGING_PLATES`, `LEGGINGS_BLUEPRINT` added (currently absent). Exact in-game
+assertion: at the crafting table, a leggings blueprint + 7 iron ingots compounds
+`silentgear:legging_plates` carrying its folded `silentgear:part` (materials seven
+`silentgear:iron`, durability 250, harvest_speed 6, enchantment_value 14, harvest_tier iron,
+part_type main; blueprint returned 1, ingots consumed 0), then that plates + a bare lining
+fills the result slot with `silentgear:leggings` x1 whose server NBT gear component reads
+durability 225, armor 5.0, armor_toughness 0 with parts main iron + lining leather and
+`minecraft:max_damage 225`; shift-click it out and assert `ctl inventory` shows leggings 1,
+plates/lining 0; a sword blade on the leggings recipe reads an empty result slot;
+`SELFTEST=gear-station-leggings` inverts that mismatch expectation to `EXIT:1`.

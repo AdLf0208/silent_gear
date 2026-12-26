@@ -1,7 +1,7 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "silentgear:item/helmet/main_generic_hc",
+    "layer0": "minecraft:item/iron_helmet",
     "layer1": "silentgear:item/helmet/_highlight"
   }
 }
