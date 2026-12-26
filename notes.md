@@ -7210,6 +7210,14 @@ empty sword-blade mismatch result. PNGs deleted locally; hashes also in
 
 CI: backend=github (ROUTE_DECISION backend=github kind=full override=--backend (route said github), run 51911118234); single backend: no other backend tried
 
+## Cloudflare release validation (0.2.47)
+
+ROUTE_DECISION backend=cloudflare kind=release_validation_result mod=silentgear version=0.2.47 build=446ea3b8-02ff-4a91-a2a0-9af50806f5d5 trigger=push_event outcome=success version_id=bcab98b9-3409-4a1b-a574-f9517d0e2b2d sha256=d9647b9914ce1cceef4692f3348240a5ee13bd0f9f35d71b847cce76ea5fe15c size=251963
+BUILD_UUID=446ea3b8-02ff-4a91-a2a0-9af50806f5d5
+VERSION_ID=bcab98b9-3409-4a1b-a574-f9517d0e2b2d
+LIVE_VALIDATION=PASS mod=silentgear version=0.2.47 sha256=d9647b9914ce1cceef4692f3348240a5ee13bd0f9f35d71b847cce76ea5fe15c size_bytes=251963
+EXIT:0
+
 ## Next slice
 
 The station's third armour chain: the leggings with lining. The gap line is gap 4,
@@ -7229,4 +7237,181 @@ fills the result slot with `silentgear:leggings` x1 whose server NBT gear compon
 durability 225, armor 5.0, armor_toughness 0 with parts main iron + lining leather and
 `minecraft:max_damage 225`; shift-click it out and assert `ctl inventory` shows leggings 1,
 plates/lining 0; a sword blade on the leggings recipe reads an empty result slot;
+`SELFTEST=gear-station-leggings` inverts that mismatch expectation to `EXIT:1`.
+
+## PR #4008 second texture round: own drawings + vanilla refs, record cleanup (0.2.48, 2026-12-26)
+
+PR #4008 reviewer second round (NikitaMGrimm, 2026-12-26T07:56:11Z), at the adopted
+campaign pin `ee172b7` (mixins `4b21053b`, launcher `0.2.123`, game 26.4.1). Evidence:
+`ports/_shared/evidence/github-actions-probes/silentgear/run-51952681555/` and
+`ports/_shared/evidence/silentgear/shots-51952681555/`. Report:
+`var/migration/slice-silentgear-0.2.48.md`.
+
+Gate: `licence-gate.py silentgear` MIT dispatchable (exit 0); `dispatch-gate.py silentgear`
+OURS on main (Update route, exit 0); registry `main` head 0.2.45; open PR **#4008**
+(`Update silentgear 0.2.48`, OPEN, head `submit/silentgear-0.2.46` in
+`AdLf0208/horizon-mods`); version 0.2.48 is unused. Manifest already at
+`ee172b7`/`4b21053b`/26.4.1 (no re-cut needed); bumped patch 0.2.47 -> 0.2.48.
+
+### Reviewer block: eleven Minecraft-derived item textures
+
+The four iron-armour icons fixed in 0.2.47 were confirmed; the reviewer found eleven more
+files under `assets/silentgear/textures/item/` that were recoloured or cropped copies of
+Minecraft's own item sprites. All eleven are removed from the package: `elytra/main_generic_hc.png`
+and `part/rod.png` are deleted and their models name `minecraft:item/elytra` and
+`minecraft:item/stick`; the nine tool textures are repainted with our own silhouettes and
+blue-steel/wood palette by `tools/gen_textures.py` (with matching own `_highlight` overlays):
+
+| package path (`assets/silentgear/`) | old sha256 (0.2.47) | new sha256 (0.2.48) | disposition |
+|---|---|---|---|
+| `textures/item/elytra/main_generic_hc.png` | `6123081f22a02af55678349cd5ec5e21e395c94560346f27ae584a95b87c7cca` | `ABSENT` | deleted; model layer0 -> `minecraft:item/elytra` |
+| `textures/item/sword/main_generic_hc.png` | `0ac46c72c24fba7abadc18c2dbe6f633f36caf8d6ebbc31b5748edc969cd5ecb` | `e4304699dbe5905408904d99b32534a1974bf93436d4d2a7ba6c71fbe699a3b6` | own generated art |
+| `textures/item/pickaxe/main_generic_hc.png` | `e935d83e896e19efb27ad4a6fb1c76e609c81f08df38a2522ea448e248b05f02` | `d1b85e5ad336a5d3d5a37b4df0b57e68e85559fda0256ffb1f57514d4789ed4b` | own generated art |
+| `textures/item/axe/main_generic_hc.png` | `07b8f96d079eeccc1239511417e49e1a95c45b2137fc9c3e43761f5c8b5a1129` | `4de73ba648021507b04f097b621c2fa423d4bdfa1c6a8f70118a786e89536a4e` | own generated art |
+| `textures/item/shovel/main_generic_hc.png` | `d6fd9fabdb505945f867217c501cbf5ed4924c207cf9b4e982b473359856d62e` | `e6af2471889c2bbc919f3c0106423833b52dd0b82af8d820a520a7e3db69f6a9` | own generated art |
+| `textures/item/hoe/main_generic_hc.png` | `45cf343beadeb6e2316a20bfb90b2a9afed5f1cb9dc09597dfc9bd69e2d98020` | `38ec368198807ab155a44d3383c30ddbf85afa7ef555cdf086e0efae39aa75a0` | own generated art |
+| `textures/item/trident/main_generic_hc.png` | `c5759212197d3b842a4d433f712fde0a8c45ad277bba2c292409e4c37c701dc1` | `980f849553513dad58debab1febd6be90f8f313d7d8ea0a0ca7ab5acb81455a9` | own generated art |
+| `textures/item/crossbow/main_generic_hc.png` | `66b77f19676e569e096844df4735726dc07c5b044e1b34084104286781f07df7` | `72feed4f9ea0bde0d0548b3611649ceafa222055250425577d688acf80600b22` | own generated art |
+| `textures/item/shears/main_generic_hc.png` | `15206fdaea4b3e52950335c53d9f2f0bc97b01ed090598cbf69990299882c072` | `17d70622cc0848d335bec097f88c2ad3613d9260e643e3f463aff41e366f6f98` | own generated art |
+| `textures/item/bow/main_generic_hc.png` | `91774aaa7f922bf9397cf8e67a92724a33aa0138637fd2764df16e01e0d6c727` | `40410aacaa5ee642313ee782b778a5bc1b78dc76419abcc7a8ca698233cdb5e6` | own generated art |
+| `textures/item/part/rod.png` | `2e71ac264ec3ffa6b757903f313652a4200639322ebcb2117f67e5ec4bb52569` | `ABSENT` | deleted; model layer0 -> `minecraft:item/stick` |
+| `textures/item/dagger/main_generic_hc.png` | `07d28cbdec194bd47f71b27b1ccf8a472abbe16054c4f7db39fa9f827d2ec326` | `e0dd67a74706a1a04191694871842b8a55e5669fc5ef64bedc73122331b5bf8e` | own generated art |
+| `textures/item/arrow/main_generic_hc.png` | `420104f1cdc100d11c4cc553b42522ecb714d4dc72b0f37af2252d51e39e342a` | `106a40a16ffee6ea4e27eb13894c8e92f4339aa4faac45af19e179aa1003a9cb` | own generated art |
+| `textures/item/part/fletching.png` | `a32ef015289675998322192686488ac5a34074e999a6f40fbcdb35db72cbb3d6` | `6a3eee1983b1bf56e5f04e1292c437f5e067f1d578988a057e551347c082f5f8` | own generated art |
+| `textures/item/part/lining_cloth.png` | `cb72eabaedba0d279de14bd966f328942f6c860f54ef701632436239155124c5` | `4f79f62fbd23daad4a7f3da4846aeea35831f2dfaa2e8d069f9014f75495f869` | own generated art |
+| `textures/item/shield/main_generic_hc.png` | `cb88e222611406f49996b4de37f9cf1e1cdad8b9418e3f28cfdf1c632cbd1274` | `c3c2cf8534ab634df6ef26ca2e5eb70338687dc9b372d8ad5e0b41826ca96668` | own generated art |
+| `textures/item/blueprint.png` | `fa09bd8caf5fe2779426be8fa12e29f24a2fed9a8b34325033d447de36f3db8e` | `e2cea298263bb3d15bc9a69697c1d3076a2b25a00191a8bacb8294a7e51e72d7` | own generated art |
+| `textures/item/blueprint_paper.png` | `074e5177800fbc02b6d03427219b879087a4e1332f7e586834fbcecc1551fdbe` | `850e68aba84ac41b5fd5ca2a69746d41b55ceea862a2981e00729a76b687eb81` | own generated art |
+| `textures/item/blueprint_arrow.png` | `055e2a84e2653cf0d24667ee9c6142443d7ddd9cf2b89f46fb8636a885ec9b90` | `94e9959e88173c171fa25b72043ea0992cf747df0380b2720448e8a4b104d1ba` | own two-tone stencil |
+| `textures/item/blueprint_axe.png` | `8b25c06865dcadb1dfde2cf610211abd02986c883e6236f7a7b9935760d41729` | `e28b6d7101ef9097a7711ccc904003cd5520fd0c7dcc8177911c5a7aa9a82df6` | own two-tone stencil |
+| `textures/item/blueprint_boots.png` | `05069389258206df690dd02c964ad9d20fbea232c2bd0c83e5c598d03113eb6c` | `9a222b04eec2b2fffdd84163195322bc00a07fe4175a9ee0416d1866bd52db4d` | own two-tone stencil |
+| `textures/item/blueprint_bow.png` | `e3b43b586f010dbac0e6daaa5b3a7fd27b41f7385177c5b203e06c315e4ee144` | `0658e07598b8c8662996cac72defa6061d8824e93fc3047f62afc8b20a852b5b` | own two-tone stencil |
+| `textures/item/blueprint_chestplate.png` | `50a52aaa34ba5b273ab25045705a219e0745520a9d0e6393f505e8e9dbfda83b` | `28755676dd51b19eb0fe73fabeb841b687fe756878acdc27649bd56738e2f093` | own two-tone stencil |
+| `textures/item/blueprint_crossbow.png` | `d90b7c704426487e2f3912bea70c75712d9279d9078ba59b23249e487bf78bb0` | `ac45a6180cbcbb91f1954f5c9b9e6d5bfdc610746809848f5551edd59ed235f8` | own two-tone stencil |
+| `textures/item/blueprint_dagger.png` | `a869db311f27230d40910d46238a2fe452bca25a820108c12d1d793a9adc2a9b` | `49c2e5463d09f5ad98f21c4fe20a8e3f3731c933f50e998c9d3e1987924dceb0` | own two-tone stencil |
+| `textures/item/blueprint_elytra.png` | `75caa7db82182aa422efdb3398cb8cc49bbc5767f19d1dd1fb62394bc4312238` | `a7904d667346506490a062dd2e3a7adbb920aef289d0512ac5972dee89c073dc` | own two-tone stencil |
+| `textures/item/blueprint_excavator.png` | `a6492aa7f308ae95b8efb284594f741d59b249ef12e543a888b8f0632af04a70` | `6698f484f803d7317faa1df36140b5cfe02393bb6977302fa3ad40129e7ee4e6` | own two-tone stencil |
+| `textures/item/blueprint_fishing_rod.png` | `dc66d5eb4fdaf9223886a0d7f6d680e42d3d2e8fb13582dfbe1a7f79b9546968` | `cc71a08ffa29510eff234e8a60093ca5ee84e32d91d34552117f047bc44a261c` | own two-tone stencil |
+| `textures/item/blueprint_hammer.png` | `b4f5de75099dd8a82f40b5dc0a573ec69a60d0065e87b24551a7c63f57dcd4b1` | `8aedf785461d5a71187fbf94ee2b0ca61cf647298f56a10a13c0dc2873983374` | own two-tone stencil |
+| `textures/item/blueprint_helmet.png` | `9a663a00ec5e842a21e2dde9e26b46c7e21b025933eb45d5b65d717484537be6` | `5480e823c86ba0538610ca0135bd2273eb09f24b3e1b3f3b0c8ebbc6c126cad7` | own two-tone stencil |
+| `textures/item/blueprint_hoe.png` | `185c4af1fc8dd0331fe6abb76b077fef17f5c3abf5fc7b08d94eb78b54ca11f6` | `07bafab817bc8953695b0b7072286547135ec59e2f8220a9d7a3c2f81af57b17` | own two-tone stencil |
+| `textures/item/blueprint_leggings.png` | `e7651b38a140d969358fe8c9466a4fb3501655901e6d416244f0b188d0b50b71` | `0fdf7006eedbcde43ebaa830563c37c57b01eee95a013bca72681c8e4ce30c61` | own two-tone stencil |
+| `textures/item/blueprint_pickaxe.png` | `580245bf73bdff7491d69ef067a46c7e8d56bc254aab0a493b291efaa8304e8a` | `062d8c7f8afe2013aa9781a6f80804e078ee85d5d1cf7968acc79ee8e64003ba` | own two-tone stencil |
+| `textures/item/blueprint_shears.png` | `7d469733d343b4f878daa483b3f0e7317b282a51fdd6f97d38d8701ee809263f` | `7e098d32c7ea2f8f980dcd041ad8139f34d0a84b6785769176ce87488add43ca` | own two-tone stencil |
+| `textures/item/blueprint_shield.png` | `45f3772e9852e092781401738371a981bbc017d5cee585083085a65579400ca3` | `d25eb12fd10f44760c7345ecc87c3149b0953af6de5ecd17697cd3cba4820b45` | own two-tone stencil |
+| `textures/item/blueprint_shovel.png` | `7c4bef92dd85924290130e231aba25c74901dfc9cd25dec9285a5516913d47d5` | `4fb4e780425ca324e73ac9591082274f3455ec2d3cb128e805e5f5fb280d68b6` | own two-tone stencil |
+| `textures/item/blueprint_sickle.png` | `b4b7a14231cfaf23d00e531355824308cb139e0d0492a00cf3466f273878eb98` | `4c555800dd05dac71773fef336aad78bb1ba2eacb55fd02d396412fc8fcbb49c` | own two-tone stencil |
+| `textures/item/blueprint_sword.png` | `224344a2838db6e4ddd9384fa5483b5a499e5600a63da0fb257d1e17c0bf7acf` | `cdc3305d1f3f54eb2214a5b67bd7a8c5e3143cc67b44f56a187770dabc69ab26` | own two-tone stencil |
+| `textures/item/blueprint_trident.png` | `67a9dcfc59da9c0a6722cb14575c629d2b33c7348d3c0f37a0263a89fdfe15a8` | `f889fdc653881d0946b140e5bb0bbb2ab0adfc6a75db84073aea575dbf0c8fda` | own two-tone stencil |
+| `textures/item/axe/_highlight.png` | `6ff330eb5d16d04a8361fb86a7795b2634d71a04821a4ddb7ceb179cbc00be68` | `e1c34c708071d22f94fdf9561d7b903aecc39875019c2f88c98ea26527713b7f` | own highlight overlay (new art) |
+| `textures/item/bow/_highlight.png` | `65869ba62862d6308baf6fab982008c1e8babcdf6dececb0b77ea7058e921dcc` | `8c69ec9390d5b1adf08bddb6a221f5adbc68e6ce5c71fa2457cdd5115cdb65a2` | own highlight overlay (new art) |
+| `textures/item/crossbow/_highlight.png` | `5bf5a89abe4ca71f646ae49f8fe105647eb66f47a44db3c116bb4da33c122784` | `1a63045f943c959b46931b7f91ea19ee59dc7de6c2d9f9c7eb4c7cc28836d871` | own highlight overlay (new art) |
+| `textures/item/hoe/_highlight.png` | `128cf83077e9aa8c49bfe17fda5267a40b60e547ca826879085899b10d8f32c7` | `7a70e644cb8e21fc4c442d2f3d436fbae45ac9aafa56de94430afc3e4861abd8` | own highlight overlay (new art) |
+| `textures/item/pickaxe/_highlight.png` | `bac4f3c775450a403bb8cf42df6df5bc21e6343cbffa012492acfdb0d54ef45e` | `3ffffa96e93e5a4b164c648cb0dbc9f64e990bcc742ed4fb5e18e96f4eceea0f` | own highlight overlay (new art) |
+| `textures/item/shears/_highlight.png` | `0f5a4576e2bd2361b7475eb3f967e9bb19ffef921aacfe7c0ae207084940d109` | `459a228b1aeb6df3e823462e8e050f3b706f3e4b4d59b0f0158757bd578627bc` | own highlight overlay (new art) |
+| `textures/item/shovel/_highlight.png` | `4bc66fc136c8dc19d184d612e347054a92c713ecb9572714b7f33b9c9d49cb9e` | `e1c34c708071d22f94fdf9561d7b903aecc39875019c2f88c98ea26527713b7f` | own highlight overlay (new art) |
+| `textures/item/sword/_highlight.png` | `b5fa8af0fd2f7a5a441a3dfc55cdc3a5965eab6908f72295de83e9066d70f0ec` | `10361c0d8225bedd47b1c9b5a9874b536303482196034f0bfde165762f0a43d8` | own highlight overlay (new art) |
+| `textures/item/trident/_highlight.png` | `d80ea264717abe58d463afd2ac187d0d95e46ceb7fad684865fab429bfeb7e0a` | `c3bc5057395643cee7d78804f76f585b5dc4d18fa04606f2c9a3af9c68a82215` | own highlight overlay (new art) |
+
+### Wider assets scan: other vanilla-derived textures found and fixed
+
+The whole `ports/silentgear/assets/` tree was scanned against the 4010 prepared 26.4.1
+vanilla PNGs (2265 at 16x16): exact bytes, exact pixels, alpha-mask/shift/crop matches,
+grayscale/luminance recolours, and colour-mapping recolours. The same defect was found in
+`dagger/main_generic_hc.png` (cropped from `iron_sword`), `arrow/main_generic_hc.png`
+(arrowhead cropped from `arrow`), `part/fletching.png` (recoloured `feather`),
+`part/lining_cloth.png` (recoloured `leather` hide), `shield/main_generic_hc.png`, and the
+whole blueprint set: `blueprint.png`/`blueprint_paper.png` (sheet silhouette/recolour) and
+all 21 `blueprint_<gear>.png` icons (white recolours whose alpha masks matched vanilla
+item/GUI-slot sprites). All are repainted as our own art; blueprint icons use a two-tone
+ink-rim/pale-cyan stencil. Models `elytra.json`, `elytra_wings.json` and `rod.json` changed
+only their `layer0` to the vanilla sprite ids.
+
+- `python3 tools/gen_textures.py --check` -> `OK` (exit 0).
+- Tree scan after the fix: 67 `assets/**/*.png`; 0 exact byte matches, 0 exact pixel matches,
+  0 recolour/crop/shift derivatives against the 4010 prepared vanilla PNGs; none of the 24
+  original vanilla source/GUI-slot masks has an alpha IoU >= 0.85 with any shipped texture.
+- Final package scan: 67 PNGs in `silentgear.hmod`; 0 vanilla byte/pixel matches; the
+  `elytra/main_generic_hc.png` and `part/rod.png` paths are absent.
+
+### PR #4008 version-record cleanup
+
+Per the reviewer: "When you add the new version here, please also remove the 0.2.46 and
+0.2.47 entries, because both packages contain these files." After publishing 0.2.48 on the
+existing PR #4008 branch, the 0.2.46 and 0.2.47 `[[versions]]` records were removed from
+`mods/silentgear.toml` (newest-first order preserved, nothing else touched), so the PR's
+versions list is `['0.2.48', '0.2.45', ...]`; PR title/body were rewritten and a comment
+posted.
+
+### Hosted acceptance (GitHub Actions, pin ee172b7)
+
+Green run **51952681555** (`workflow_dispatch`, `selftest_name=gear-station-chestplate`, head
+`27ba705ba4991abc30cf83d59e201a4db818906a`, branch `test/github-actions-silentgear`, repo `AdLf0208/silent_gear`):
+
+- ladder `success`: fmt `EXIT:0`; unit **209 passed** / 0 failed `EXIT:0`; clippy
+  `-D warnings` `EXIT:0` (0 warnings); package build x2 `BUILD_CMP=identical`;
+  `check` `EXIT:0`; `fits` `EXIT:0`.
+- e2e `success`: default e2e **PASS + `EXIT:0`**; inverted
+  `SELFTEST=gear-station-chestplate` **FAIL + `EXIT:1`**; `SHOT_GATE=PASS` frames=18.
+- Deployed package **246,033 B**, sha256
+  `4c373594b016cb283580087fba650fd080811cb476eaa7d35e5c7f4486e6634a`, `SDK_PIN=ee172b7b26ebc080a62d0914363e5e3c4de68c84`,
+  `CHECK_EXIT=0`, `FITS_EXIT=0`.
+
+### Coverage (station family, updated)
+
+| jar family | state |
+|---|---|
+| `silentgear:gear_crafting` serializer (pickaxe, sword, bow, helmet, chestplate recipes) | tested (unit decode/match/assemble; in game result slot, consumption, shift-click for all five) |
+| `silentgear:compound_part` serializer (pickaxe_head, sword_blade, bow_limbs, helmet_plates, chestplate_plates) | tested (unit 3/2/3/5/8-iron folds; in game result slot + folded part NBT + blueprint return) |
+| `silentgear:material` ingredient type | tested (material-source table; unit accepts iron/diamond, refuses stick/blueprint) |
+| `blueprint` / `part_type` ingredient types | tested for all five chains, including `part_type: silentgear:lining` |
+| bare lining standing for leather | tested (unit `a_bare_lining_stands_for_leather`; in game helmet and chestplate NBT lining part `silentgear:leather`) |
+| two-part armour fold (main + lining) | tested (helmet 165/2/0; chestplate 240/6/0 parsed from the crafted stack's component) |
+| texture compliance (zero Mojang-derived texture bytes) | tested (67 assets PNGs vs 4010 prepared 26.4.1 vanilla PNGs: 0 byte / 0 pixel / 0 recolour-crop-shift derivatives; 11 reviewer files fixed, plus dagger/arrow/fletching/lining_cloth/shield/blueprint set; `gen_textures.py --check` exit 0; final package 67 PNGs, 0 vanilla matches) |
+| mixed-material compound fold | not proven (proven legs are uniform; a mixed one stays the folded-average approximation) |
+| the other 65 `gear_crafting` / 41 `compound_part` recipes | not carried (only the pickaxe, sword, bow, helmet and chestplate chains ship) |
+| the gear crafting station block | does not exist in the jar (no station blockstate): the vanilla crafting table is the station |
+
+### Changelog (0.2.48)
+
+Second PR #4008 texture compliance round: replaced the 11 reviewer-flagged Minecraft-derived
+item textures with our own drawings (9 tools) or direct vanilla model refs (elytra, rod), and
+replaced the wider-scan findings (dagger, arrow, fletching, lining cloth, shield, blueprint
+sheet + 21 blueprint icons) with own art via `tools/gen_textures.py --check`; 67-PNG tree and
+package have zero vanilla byte/pixel/recolour/crop/shift matches. Removed the noncompliant
+0.2.46 and 0.2.47 records from PR #4008 per review; 0.2.48 is the only new version record.
+Hosted green run 51952681555 (209 tests, fmt/clippy EXIT:0, package x2 byte-identical, check/fits
+EXIT:0, default e2e PASS + EXIT:0, SELFTEST=gear-station-chestplate FAIL + EXIT:1,
+SHOT_GATE=PASS). Package 246,033 B sha256 `4c373594b016cb283580087fba650fd080811cb476eaa7d35e5c7f4486e6634a`. Cloudflare release validation PASS.
+
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 18 frame(s), sha256 95fd13642a59bd1a98de047425d0d33e5315d0553a3aece2ee6b7f08d23dfddf, 6fa516de259e1a96264e1e5388cddd4c63d077a4d3d99613d2f8fa3a533d8e4a, af93c7060761d8609de3beee5371f80827c16b338a088aebafcb184f914f3f2f, 7921606c9e25ce497921cbc6e970a59fed6de4482b778d220bbebd1837881caf, a2ab88f6e600b0803f7536744ee5a239df2cd98f0073cecab064f6462fc4b732, d15d5aed103577eae50d52c159bff7c6c16755e3a5c071eb457f448bfc58cc66, f7442b4ca84e86ce208d5fbe81bd9cb598de6df977e463496007bc7f5debb34e, 26330d2f0990b80adf914efc750fc9ffa40d5ad049399c47390be06ed6554e3c, 3377f8f12cce9a1357a73f2f8a5c031bda5149e6d2f22832a1c36d5e90e00827, 4bf08d5d201befe157f443c589d5c416fb168a1d00c4beef8f693f25eb19efbb, 84b72f9a88b001d8208aafbad631a1d62bdaa2e8d074762600dd10a3ac2458f1, 7379e73fa81ba48b07b7bab57d18ee4d9a5e76d538c7068cd18eb744153f0bac, 859ce1aee307f48abbf44dbb24fa8249c177026f71ac09f86e2e6843cde17eb6, edf3dd672e37c9546f026883a9c766ec6e62ec3a9e22a3091bc1822129062ea3, bbb3750d35fa113e1b60a68a92df149e9fca15b210766f102f05de1b35ea24d1, 93c4836228a3e410d091249b0684ba1e7952800fad78b4305a818c4d737e7a8e, 146e49fe1d4140ed8af95fca6f33291938184db27833269a23e3bf2ec812e349, 75721c8e22b28d4098d418e89ed611c9f31f36228c6e136331df4a565fa78e94, verdict recorded, PNGs deleted
+(per-frame verdicts in `../_shared/evidence/silentgear/shots-51952681555/visual-verdict.txt`; the
+default-leg frames show the repainted own-art tool/bow/blueprint sprites and the crafted
+chestplate/helmet/bow GUI; the targeted `SELFTEST=gear-station-chestplate` frames show the
+same chain and the empty sword-blade mismatch result. PNGs deleted locally; hashes also in
+`../_shared/evidence/SCREENSHOT-HASHES.txt`.)
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full override=--backend (route said github), run 51952681555); single backend: no other backend tried
+
+## Next slice
+
+The station's third armour chain: the leggings with lining. The gap line is gap 4,
+"Compound parts and the custom recipe types" — 0.2.43 landed the two serializers, 0.2.44 the
+general fold and sword chain, 0.2.45 the three-part bow chain, 0.2.46 the helmet with lining,
+0.2.47 the chestplate with lining, and 0.2.48 closed the PR #4008 texture round; the jar's
+`gear/legging_plates.json` (leggings blueprint + **seven** materials -> `silentgear:legging_plates`;
+singular file/item name, verified from the jar) and `gear/leggings_with_lining.json`
+(legging_plates + lining -> `silentgear:leggings`) are still not carried. It fits the same
+deep/content tier (native code over carried data, using the bare-lining rule landed in 0.2.46,
+no new engine surface); `STATION_ITEMS` needs `LEGGINGS`, `LEGGING_PLATES`, `LEGGINGS_BLUEPRINT`
+added (currently absent). Exact in-game assertion: at the crafting table, a leggings blueprint
++ 7 iron ingots compounds `silentgear:legging_plates` carrying its folded `silentgear:part`
+(materials seven `silentgear:iron`, durability 250, harvest_speed 6, enchantment_value 14,
+harvest_tier iron, part_type main; blueprint returned 1, ingots consumed 0), then that plates
++ a bare lining fills the result slot with `silentgear:leggings` x1 whose server NBT gear
+component reads durability 225, armor 5.0, armor_toughness 0 with parts main iron + lining
+leather and `minecraft:max_damage 225`; shift-click it out and assert `ctl inventory` shows
+leggings 1, plates/lining 0; a sword blade on the leggings recipe reads an empty result slot;
 `SELFTEST=gear-station-leggings` inverts that mismatch expectation to `EXIT:1`.
